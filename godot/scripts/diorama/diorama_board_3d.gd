@@ -14,14 +14,15 @@ var _hover_container: Node3D
 var _ghost_unit: NavalUnitMesh3D
 var _fog_mesh: MeshInstance3D
 var _title_label: Label3D
-var _flame_nodes: Array[Node3D] = []
+var _ember_nodes: Array[Node3D] = []
+var _radar_ring_nodes: Array[Node3D] = []
 var _sonar_nodes: Array[Node3D] = []
 var _pulse_time: float = 0.0
 
 var _miss_mat: StandardMaterial3D
 var _hit_mat: StandardMaterial3D
-var _flame_mat: StandardMaterial3D
-var _smoke_mat: StandardMaterial3D
+var _ember_mat: StandardMaterial3D
+var _char_mat: StandardMaterial3D
 var _sonar_mat: StandardMaterial3D
 
 func _ready() -> void:
@@ -48,11 +49,15 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
-	for i in range(_flame_nodes.size()):
-		var fn := _flame_nodes[i]
-		if is_instance_valid(fn):
-			var s := 0.85 + sin(_pulse_time * 7.5 + float(i) * 1.3) * 0.22
-			fn.scale = Vector3(s, 0.9 + cos(_pulse_time * 9.0 + float(i)) * 0.28, s)
+	for i in range(_ember_nodes.size()):
+		var en := _ember_nodes[i]
+		if is_instance_valid(en):
+			var s := 0.88 + sin(_pulse_time * 5.2 + float(i) * 1.4) * 0.16
+			en.scale = Vector3(s, 0.36 + cos(_pulse_time * 6.0 + float(i)) * 0.08, s)
+	for i in range(_radar_ring_nodes.size()):
+		var rn := _radar_ring_nodes[i]
+		if is_instance_valid(rn):
+			rn.rotate_y(delta * 0.85)
 	for i in range(_sonar_nodes.size()):
 		var sn := _sonar_nodes[i]
 		if is_instance_valid(sn):
@@ -74,18 +79,16 @@ func _init_shared_materials() -> void:
 	_hit_mat.emission = Color("#FF3B5C")
 	_hit_mat.emission_energy_multiplier = 1.4
 
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.albedo_color = Color("#FF9F1C")
-	_flame_mat.emission_enabled = true
-	_flame_mat.emission = Color("#FF6B35")
-	_flame_mat.emission_energy_multiplier = 2.0
-	_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flame_mat.albedo_color.a = 0.88
+	_ember_mat = StandardMaterial3D.new()
+	_ember_mat.albedo_color = Color("#FF7B29")
+	_ember_mat.emission_enabled = true
+	_ember_mat.emission = Color("#FF5A1F")
+	_ember_mat.emission_energy_multiplier = 2.1
+	_ember_mat.roughness = 0.45
 
-	_smoke_mat = StandardMaterial3D.new()
-	_smoke_mat.albedo_color = Color(0.16, 0.18, 0.22, 0.72)
-	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_smoke_mat.roughness = 0.95
+	_char_mat = StandardMaterial3D.new()
+	_char_mat.albedo_color = Color("#1A1315")
+	_char_mat.roughness = 0.92
 
 	_sonar_mat = StandardMaterial3D.new()
 	_sonar_mat.albedo_color = Color("#FFE66D")
@@ -246,11 +249,18 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 		child.queue_free()
 
 	var commander_id := String(board.get("commanderId", "SPLITTER"))
+	var sunk_cell_keys: Dictionary = {}
 	for unit in board.get("units", []):
 		if not bool(unit.get("placed", false)):
 			continue
 		var is_sunk := bool(unit.get("isSunk", false))
-		var should_draw := show_hidden_ships or reveal_all_ships or is_sunk
+		if is_sunk:
+			# Hide sunken 3D ship model completely so it never occludes nearby cells
+			if not bool(unit.get("isDecoy", false)):
+				for pt in unit.get("cells", []):
+					sunk_cell_keys["%d,%d" % [int(pt["x"]), int(pt["y"])]] = true
+			continue
+		var should_draw := show_hidden_ships or reveal_all_ships
 		if not should_draw:
 			continue
 		var ax := int(unit.get("anchorX", -1))
@@ -267,10 +277,11 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 		_units_container.add_child(ship)
 		ship.build_from_unit(unit, commander_id, false, true)
 
-	# Rebuild cell markers (miss pegs, hit flames/smoke, sonar pings)
+	# Rebuild cell markers (miss pegs, radar+ember hits, flat sunk-wreck tiles, sonar pings)
 	for child in _markers_container.get_children():
 		child.queue_free()
-	_flame_nodes.clear()
+	_ember_nodes.clear()
+	_radar_ring_nodes.clear()
 	_sonar_nodes.clear()
 
 	var cells_grid: Array = board.get("cells", [])
@@ -279,7 +290,10 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 			var c: Dictionary = cells_grid[y][x]
 			if bool(c.get("isShot", false)):
 				if bool(c.get("isHit", false)):
-					_spawn_hit_marker(x, y)
+					if sunk_cell_keys.has("%d,%d" % [x, y]):
+						_spawn_sunk_cell_marker(x, y)
+					else:
+						_spawn_hit_marker(x, y)
 				else:
 					_spawn_miss_marker(x, y)
 			elif bool(c.get("sonarDetected", false)):
@@ -311,42 +325,90 @@ func _spawn_miss_marker(x: int, y: int) -> void:
 	root.add_child(peg)
 
 func _spawn_hit_marker(x: int, y: int) -> void:
+	# Style 1: Low-profile glowing crimson Radar Target Ring + pulsing Scorched Ember Core
+	var y_off := 0.42 if show_hidden_ships else 0.06
 	var root := Node3D.new()
-	root.position = cell_to_local(x, y, 0.06)
+	root.position = cell_to_local(x, y, y_off)
 	_markers_container.add_child(root)
 
-	# Crimson tactical peg
-	var peg := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.14
-	cyl.bottom_radius = 0.20
-	cyl.height = 0.28
-	peg.mesh = cyl
-	peg.position = Vector3(0, 0.14, 0)
-	peg.material_override = _hit_mat
-	root.add_child(peg)
+	# Rotating crimson radar target ring with 4 cardinal reticle ticks
+	var ring_group := Node3D.new()
+	root.add_child(ring_group)
+	_radar_ring_nodes.append(ring_group)
 
-	# Stylized flame cone
-	var flame := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.02
-	cone.bottom_radius = 0.20
-	cone.height = 0.48
-	flame.mesh = cone
-	flame.position = Vector3(0, 0.42, 0)
-	flame.material_override = _flame_mat
-	root.add_child(flame)
-	_flame_nodes.append(flame)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.34
+	torus.outer_radius = 0.39
+	ring.mesh = torus
+	ring.material_override = _hit_mat
+	ring_group.add_child(ring)
 
-	# Stylized dark smoke puff above flame
-	var smoke := MeshInstance3D.new()
+	for tick in [
+		[Vector3(0.14, 0.03, 0.045), Vector3(0.39, 0.01, 0)],
+		[Vector3(0.14, 0.03, 0.045), Vector3(-0.39, 0.01, 0)],
+		[Vector3(0.045, 0.03, 0.14), Vector3(0, 0.01, 0.39)],
+		[Vector3(0.045, 0.03, 0.14), Vector3(0, 0.01, -0.39)]
+	]:
+		var t_mi := MeshInstance3D.new()
+		var tb := BoxMesh.new()
+		tb.size = tick[0]
+		t_mi.mesh = tb
+		t_mi.position = tick[1]
+		t_mi.material_override = _hit_mat
+		ring_group.add_child(t_mi)
+
+	# Dark charred scorch disc in center
+	var char_disc := MeshInstance3D.new()
+	var disc_cyl := CylinderMesh.new()
+	disc_cyl.top_radius = 0.24
+	disc_cyl.bottom_radius = 0.26
+	disc_cyl.height = 0.03
+	char_disc.mesh = disc_cyl
+	char_disc.material_override = _char_mat
+	root.add_child(char_disc)
+
+	# Low pulsing glowing orange-red ember core
+	var ember := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.20
-	sph.height = 0.34
-	smoke.mesh = sph
-	smoke.position = Vector3(0.05, 0.78, -0.04)
-	smoke.material_override = _smoke_mat
-	root.add_child(smoke)
+	sph.radius = 0.16
+	sph.height = 0.32
+	ember.mesh = sph
+	ember.position = Vector3(0, 0.04, 0)
+	ember.scale = Vector3(1.0, 0.36, 1.0)
+	ember.material_override = _ember_mat
+	root.add_child(ember)
+	_ember_nodes.append(ember)
+
+func _spawn_sunk_cell_marker(x: int, y: int) -> void:
+	# Low-profile scorched wreck tile at waterline (never occludes adjacent cells)
+	var root := Node3D.new()
+	root.position = cell_to_local(x, y, 0.04)
+	_markers_container.add_child(root)
+
+	var tile := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.84, 0.05, 0.84)
+	tile.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#4A1822")
+	mat.roughness = 0.82
+	mat.emission_enabled = true
+	mat.emission = Color("#8F1D2C")
+	mat.emission_energy_multiplier = 0.35
+	tile.material_override = mat
+	root.add_child(tile)
+
+	# Subtle X cross marking confirmed sunk cell
+	for ang in [45.0, -45.0]:
+		var bar := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.62, 0.03, 0.09)
+		bar.mesh = b
+		bar.position = Vector3(0, 0.04, 0)
+		bar.rotation_degrees = Vector3(0, ang, 0)
+		bar.material_override = _hit_mat
+		root.add_child(bar)
 
 func _spawn_sonar_marker(x: int, y: int) -> void:
 	var mi := MeshInstance3D.new()

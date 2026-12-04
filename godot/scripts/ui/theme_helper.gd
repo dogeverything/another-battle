@@ -12,6 +12,33 @@ const COL_PURPLE := Color("#C77DFF")
 const COL_TEXT := Color("#EAF4F8")
 const COL_TEXT_DIM := Color("#8BA4B8")
 
+static var _display_font: Font = null
+static var _button_font: Font = null
+static var _body_font: Font = null
+
+static func get_display_font() -> Font:
+	if _display_font == null and ResourceLoader.exists("res://assets/fonts/ChakraPetch-Bold.ttf"):
+		var base: FontFile = load("res://assets/fonts/ChakraPetch-Bold.ttf")
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.spacing_glyph = 3
+		_display_font = fv
+	return _display_font
+
+static func get_button_font() -> Font:
+	if _button_font == null and ResourceLoader.exists("res://assets/fonts/ChakraPetch-SemiBold.ttf"):
+		var base: FontFile = load("res://assets/fonts/ChakraPetch-SemiBold.ttf")
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.spacing_glyph = 1
+		_button_font = fv
+	return _button_font
+
+static func get_body_font() -> Font:
+	if _body_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-SemiBold.ttf"):
+		_body_font = load("res://assets/fonts/BeVietnamPro-SemiBold.ttf")
+	return _body_font
+
 static func make_panel_style(
 	bg_color: Color = COL_PANEL,
 	border_color: Color = Color(0.83, 0.64, 0.35, 0.55),
@@ -62,6 +89,9 @@ static func style_button(btn: Button, accent: Color = COL_CYAN, filled: bool = f
 	btn.add_theme_color_override("font_color", COL_TEXT)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.5, 0.55, 0.8))
+	var bf := get_button_font()
+	if bf != null:
+		btn.add_theme_font_override("font", bf)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 static func make_label(text: String, font_size: int = 16, color: Color = COL_TEXT, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -70,6 +100,26 @@ static func make_label(text: String, font_size: int = 16, color: Color = COL_TEX
 	lbl.horizontal_alignment = align
 	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", color)
+	var f := get_display_font() if font_size >= 24 else get_body_font()
+	if f != null:
+		lbl.add_theme_font_override("font", f)
+	return lbl
+
+static func make_title_label(text: String, font_size: int = 36, color: Color = COL_CYAN) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.12, 0.95))
+	lbl.add_theme_constant_override("outline_size", 6)
+	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.75, 0.72, 0.35))
+	lbl.add_theme_constant_override("shadow_offset_x", 0)
+	lbl.add_theme_constant_override("shadow_offset_y", 3)
+	lbl.add_theme_constant_override("shadow_outline_size", 6)
+	var df := get_display_font()
+	if df != null:
+		lbl.add_theme_font_override("font", df)
 	return lbl
 
 static func load_texture_safe(res_path: String) -> Texture2D:
@@ -117,6 +167,7 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 
 	var tr := TextureRect.new()
 	tr.name = "PortraitTex"
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL

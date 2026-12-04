@@ -1,7 +1,10 @@
 extends Node
 
+const RadarOverlayWidgetScript := preload("res://scripts/ui/radar_overlay_widget.gd")
+
 var _stage: DioramaStage3D
 var _mute_btn: Button
+var _fx_timer: float = 1.8
 
 func _ready() -> void:
 	AudioManager.play_bgm("menu")
@@ -13,6 +16,19 @@ func _ready() -> void:
 
 	_build_ui()
 
+func _process(delta: float) -> void:
+	_fx_timer -= delta
+	if _fx_timer <= 0.0 and _stage != null and _stage.allied_board != null:
+		_fx_timer = randf_range(2.8, 4.6)
+		var rx := randi_range(1, 8)
+		var ry := randi_range(1, 8)
+		var target := _stage.allied_board.cell_to_world(rx, ry, 0.15)
+		if randf() < 0.6:
+			_stage.spawn_sonar_wave(target)
+		else:
+			var from := Vector3(randf_range(-8.0, 8.0), 3.2, randf_range(-8.0, 8.0))
+			_stage.spawn_projectile_arc(from, target, Color("#00F5D4"), 0.55, false)
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -21,54 +37,59 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	# Subtle left vignette gradient panel
+	# Top-Left Compact Audio Icon Button
+	_mute_btn = Button.new()
+	_mute_btn.text = "🔇" if AudioManager.muted else "🔊"
+	_mute_btn.tooltip_text = "Tắt / Bật âm thanh"
+	_mute_btn.add_theme_font_size_override("font_size", 20)
+	_mute_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_mute_btn.offset_left = 22
+	_mute_btn.offset_top = 20
+	_mute_btn.offset_right = 68
+	_mute_btn.offset_bottom = 66
+	ThemeHelper.style_button(_mute_btn, ThemeHelper.COL_BRASS, false)
+	_mute_btn.pressed.connect(func() -> void:
+		var m := AudioManager.toggle_mute()
+		_mute_btn.text = "🔇" if m else "🔊"
+	)
+	root.add_child(_mute_btn)
+
+	# Top-Right Minimalist Live Radar Disc
+	var radar: Control = RadarOverlayWidgetScript.new()
+	radar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	radar.offset_left = -152
+	radar.offset_right = -22
+	radar.offset_top = 20
+	radar.offset_bottom = 150
+	root.add_child(radar)
+
+	# Ultra-Clean Compact Centered Menu Card
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.86), ThemeHelper.COL_BRASS, 14, 2))
-	card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	card.offset_left = 56
-	card.offset_right = 510
-	card.offset_top = -270
-	card.offset_bottom = 270
+	card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.84), ThemeHelper.COL_BRASS, 14, 2))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -205
+	card.offset_right = 205
+	card.offset_top = -182
+	card.offset_bottom = 182
 	root.add_child(card)
 
 	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 14)
 	card.add_child(vbox)
 
-	var badge := ThemeHelper.make_label("PHÒNG CHỈ HUY HẢI QUÂN • GODOT 3D DIORAMA", 12, ThemeHelper.COL_BRASS)
-	vbox.add_child(badge)
-
-	var title := ThemeHelper.make_label("ANOTHER BATTLE", 42, ThemeHelper.COL_CYAN)
+	var title := ThemeHelper.make_title_label("ANOTHER BATTLE", 36, ThemeHelper.COL_CYAN)
 	vbox.add_child(title)
 
-	var subtitle := ThemeHelper.make_label("Sa Bàn Hải Chiến Chiến Thuật 2.5D", 18, ThemeHelper.COL_TEXT)
-	vbox.add_child(subtitle)
-
-	var sep := HSeparator.new()
-	vbox.add_child(sep)
-
-	var info := ThemeHelper.make_label(
-		"• Bản đồ 10x10 — Đội hình 6 đơn vị (22 ô)\n• 3 loại đạn: Thường 1x1, Chùm 3x3, Đạn Nảy +2\n• 5 Chỉ huy & Kỹ năng chiến thuật đặc biệt",
-		13,
-		ThemeHelper.COL_TEXT_DIM
-	)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(info)
-
-	# 5 Commander Avatars Showcase Row
-	var avatar_row := HBoxContainer.new()
-	avatar_row.add_theme_constant_override("separation", 10)
-	avatar_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_child(avatar_row)
-	for cid in GameConstants.COMMANDER_ORDER:
-		var cmd := GameConstants.get_commander(cid)
-		var av := ThemeHelper.make_avatar_frame(String(cmd["portraitPath"]), cmd["accentColor"], Vector2(68, 68))
-		av.tooltip_text = "%s — %s (%s)" % [cmd["name"], cmd["title"], cmd["skillName"]]
-		avatar_row.add_child(av)
+	var accent_line := ColorRect.new()
+	accent_line.color = Color(0.83, 0.64, 0.35, 0.75)
+	accent_line.custom_minimum_size = Vector2(180, 2)
+	accent_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(accent_line)
 
 	var btn_pve := Button.new()
-	btn_pve.text = "⚔  CHIẾN ĐẤU VỚI AI (PvE)"
-	btn_pve.custom_minimum_size = Vector2(0, 52)
+	btn_pve.text = "⚔  CHƠI VỚI AI"
+	btn_pve.custom_minimum_size = Vector2(0, 50)
 	btn_pve.add_theme_font_size_override("font_size", 17)
 	ThemeHelper.style_button(btn_pve, ThemeHelper.COL_CYAN, true)
 	btn_pve.pressed.connect(func() -> void:
@@ -78,8 +99,8 @@ func _build_ui() -> void:
 	vbox.add_child(btn_pve)
 
 	var btn_local := Button.new()
-	btn_local.text = "👥  ĐẤU 2 NGƯỜI CÙNG MÁY (LOCAL PvP)"
-	btn_local.custom_minimum_size = Vector2(0, 50)
+	btn_local.text = "👥  ĐẤU 2 NGƯỜI"
+	btn_local.custom_minimum_size = Vector2(0, 48)
 	btn_local.add_theme_font_size_override("font_size", 16)
 	ThemeHelper.style_button(btn_local, ThemeHelper.COL_AMBER, false)
 	btn_local.pressed.connect(func() -> void:
@@ -89,8 +110,8 @@ func _build_ui() -> void:
 	vbox.add_child(btn_local)
 
 	var btn_online := Button.new()
-	btn_online.text = "🌐  ĐẤU TRỰC TUYẾN (ONLINE PvP)"
-	btn_online.custom_minimum_size = Vector2(0, 50)
+	btn_online.text = "🌐  ĐẤU ONLINE"
+	btn_online.custom_minimum_size = Vector2(0, 48)
 	btn_online.add_theme_font_size_override("font_size", 16)
 	ThemeHelper.style_button(btn_online, ThemeHelper.COL_PURPLE, false)
 	btn_online.pressed.connect(func() -> void:
@@ -99,25 +120,12 @@ func _build_ui() -> void:
 	)
 	vbox.add_child(btn_online)
 
-	var bottom_row := HBoxContainer.new()
-	bottom_row.add_theme_constant_override("separation", 10)
-	vbox.add_child(bottom_row)
-
-	_mute_btn = Button.new()
-	_mute_btn.text = "🔇 Tắt âm" if AudioManager.muted else "🔊 Âm thanh: BẬT"
-	_mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ThemeHelper.style_button(_mute_btn, ThemeHelper.COL_BRASS, false)
-	_mute_btn.pressed.connect(func() -> void:
-		var m := AudioManager.toggle_mute()
-		_mute_btn.text = "🔇 Âm thanh: TẮT" if m else "🔊 Âm thanh: BẬT"
-	)
-	bottom_row.add_child(_mute_btn)
-
-	var btn_quit := Button.new()
-	btn_quit.text = "Thoát"
-	btn_quit.custom_minimum_size = Vector2(110, 0)
-	ThemeHelper.style_button(btn_quit, ThemeHelper.COL_CRIMSON, false)
-	btn_quit.pressed.connect(func() -> void:
-		get_tree().quit()
-	)
-	bottom_row.add_child(btn_quit)
+	if not OS.has_feature("web"):
+		var btn_quit := Button.new()
+		btn_quit.text = "Thoát"
+		btn_quit.custom_minimum_size = Vector2(0, 38)
+		ThemeHelper.style_button(btn_quit, ThemeHelper.COL_CRIMSON, false)
+		btn_quit.pressed.connect(func() -> void:
+			get_tree().quit()
+		)
+		vbox.add_child(btn_quit)

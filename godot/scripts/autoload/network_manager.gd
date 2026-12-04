@@ -66,9 +66,9 @@ func _process(delta: float) -> void:
 
 	if state == WebSocketPeer.STATE_CONNECTING:
 		_connect_timer += delta
-		if _connect_timer > 6.0:
+		if _connect_timer > 45.0:
 			disconnect_from_server(false)
-			connection_error.emit("Hết thời gian kết nối tới %s. Hãy chạy `npm run dev:server`!" % server_url)
+			connection_error.emit("Hết thời gian kết nối tới %s. Vui lòng bấm Kết nối lại!" % server_url)
 		return
 
 	if state == WebSocketPeer.STATE_OPEN:

@@ -1,6 +1,6 @@
 extends Node
 
-var _selected_id: String = "SPLITTER"
+var _selected_id: String = ""
 var _cards: Dictionary = {}
 var _header_lbl: Label
 var _detail_name: Label
@@ -14,7 +14,7 @@ var _selecting_player: int = 0
 func _ready() -> void:
 	_selecting_player = 0
 	_build_ui()
-	_select_commander("SPLITTER", false)
+	_clear_selection()
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
@@ -144,6 +144,22 @@ func _get_header_text() -> String:
 		return "CHỌN CHỈ HUY — PHÒNG [%s]" % GameState.online_room_code
 	return "CHỌN CHỈ HUY HẠM ĐỘI"
 
+func _clear_selection() -> void:
+	_selected_id = ""
+	for id in _cards.keys():
+		var card: PanelContainer = _cards[id]
+		card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.06, 0.10, 0.17, 0.88), Color(0.24, 0.34, 0.45, 0.55), 12, 1))
+	_detail_name.text = "CHƯA CHỌN CHỈ HUY"
+	_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT_DIM)
+	_detail_skill.text = "Hãy click vào chân dung 1 trong 5 Chỉ huy phía trên"
+	_detail_desc.text = "Mỗi chỉ huy có một kỹ năng chiến thuật đặc biệt và thiết kế hạm đội riêng."
+	_detail_quote.text = ""
+	if _detail_avatar != null:
+		_detail_avatar.visible = false
+	_confirm_btn.disabled = true
+	_confirm_btn.text = "CHỌN 1 CHỈ HUY"
+	ThemeHelper.style_button(_confirm_btn, ThemeHelper.COL_BRASS, false)
+
 func _select_commander(cmd_id: String, play_voice: bool) -> void:
 	_selected_id = cmd_id
 	var cmd := GameConstants.get_commander(cmd_id)
@@ -162,18 +178,23 @@ func _select_commander(cmd_id: String, play_voice: bool) -> void:
 	_detail_desc.text = String(cmd["description"])
 	_detail_quote.text = String(cmd["quote"])
 	if _detail_avatar != null:
+		_detail_avatar.visible = true
 		var pt := _detail_avatar.get_node_or_null("PortraitTex") as TextureRect
 		if pt != null:
 			pt.texture = ThemeHelper.load_texture_safe(String(cmd["portraitPath"]))
 		var sb := _detail_avatar.get_theme_stylebox("panel") as StyleBoxFlat
 		if sb != null:
 			sb.border_color = accent
+	_confirm_btn.disabled = false
+	_confirm_btn.text = "XÁC NHẬN CHỈ HUY →"
 	ThemeHelper.style_button(_confirm_btn, accent, true)
 
 	if play_voice:
 		AudioManager.play_commander_voice(cmd_id, "select")
 
 func _on_confirm() -> void:
+	if _selected_id == "":
+		return
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		GameState.commanders[0] = _selected_id
 		GameState.commanders[1] = TacticalAI.pick_ai_commander()
@@ -185,7 +206,7 @@ func _on_confirm() -> void:
 		if _selecting_player == 0:
 			_selecting_player = 1
 			_header_lbl.text = _get_header_text()
-			_select_commander("PHANTOM", false)
+			_clear_selection()
 		else:
 			GameState.active_setup_player = 0
 			GameState.go_to_scene("res://scenes/deploy_scene.tscn")

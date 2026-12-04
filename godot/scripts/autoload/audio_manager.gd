@@ -1,7 +1,9 @@
 extends Node
 
 var muted: bool = false
-var _bgm_player: AudioStreamPlayer
+var _bgm_decks: Array[AudioStreamPlayer] = []
+var _active_deck: int = 0
+var _crossfading: bool = false
 var _voice_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cache: Dictionary = {}
@@ -10,6 +12,8 @@ var _current_bgm_key: String = ""
 var _bgm_tween: Tween = null
 
 const BGM_VOLUME_DB := -11.0
+const SILENT_DB := -42.0
+const LOOP_CROSSFADE_SEC := 2.2
 
 const BGM_PATHS := {
 	"menu": "res://assets/sound/bgm_menu.wav",
@@ -25,11 +29,13 @@ const SFX_PATHS := {
 }
 
 func _ready() -> void:
-	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.bus = "Master"
-	_bgm_player.volume_db = BGM_VOLUME_DB
-	_bgm_player.finished.connect(_on_bgm_finished)
-	add_child(_bgm_player)
+	for i in range(2):
+		var deck := AudioStreamPlayer.new()
+		deck.bus = "Master"
+		deck.volume_db = BGM_VOLUME_DB
+		deck.finished.connect(_on_deck_finished.bind(i))
+		add_child(deck)
+		_bgm_decks.append(deck)
 
 	_voice_player = AudioStreamPlayer.new()
 	_voice_player.bus = "Master"
@@ -53,42 +59,95 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			var stream = load(path)
 			if stream is AudioStreamMP3:
-				stream.loop = true
+				stream.loop = false
 			_bgm_cache[key] = stream
 
-func _on_bgm_finished() -> void:
-	if not muted and _bgm_player.stream != null:
-		_bgm_player.play()
+func _process(_delta: float) -> void:
+	if muted or _crossfading or _current_bgm_key == "":
+		return
+	var cur := _bgm_decks[_active_deck]
+	if not cur.playing or cur.stream == null:
+		return
+	var total_len := cur.stream.get_length()
+	if total_len <= LOOP_CROSSFADE_SEC + 1.0:
+		return
+	var pos := cur.get_playback_position()
+	if total_len - pos <= LOOP_CROSSFADE_SEC:
+		_crossfade_to_stream(cur.stream, LOOP_CROSSFADE_SEC)
+
+func _on_deck_finished(deck_idx: int) -> void:
+	# Safety fallback if a short track finishes without triggering crossfade
+	if deck_idx == _active_deck and not _crossfading and not muted and _current_bgm_key != "":
+		var cur := _bgm_decks[_active_deck]
+		if cur.stream != null:
+			cur.volume_db = BGM_VOLUME_DB
+			cur.play()
+
+func _crossfade_to_stream(next_stream: AudioStream, duration: float) -> void:
+	var prev_idx := _active_deck
+	var next_idx := 1 - _active_deck
+	var prev_deck := _bgm_decks[prev_idx]
+	var next_deck := _bgm_decks[next_idx]
+
+	_active_deck = next_idx
+	_crossfading = true
+
+	if _bgm_tween != null and _bgm_tween.is_valid():
+		_bgm_tween.kill()
+
+	next_deck.stop()
+	next_deck.stream = next_stream
+	next_deck.volume_db = SILENT_DB
+	next_deck.play()
+
+	_bgm_tween = create_tween()
+	_bgm_tween.set_parallel(true)
+	_bgm_tween.tween_property(next_deck, "volume_db", BGM_VOLUME_DB, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if prev_deck.playing:
+		_bgm_tween.tween_property(prev_deck, "volume_db", SILENT_DB, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_bgm_tween.chain().tween_callback(func() -> void:
+		if prev_idx != _active_deck:
+			prev_deck.stop()
+		_crossfading = false
+	)
 
 func play_bgm(track_key: String = "menu") -> void:
 	var target_key := track_key if _bgm_cache.has(track_key) else "menu"
 	if not _bgm_cache.has(target_key):
 		return
 
-	if _current_bgm_key == target_key and _bgm_player.playing:
+	var cur := _bgm_decks[_active_deck]
+	if _current_bgm_key == target_key and cur.playing:
 		return
 
 	_current_bgm_key = target_key
 	var next_stream: AudioStream = _bgm_cache[target_key]
 
-	if _bgm_tween != null and _bgm_tween.is_valid():
-		_bgm_tween.kill()
-
-	_bgm_player.stop()
-	_bgm_player.stream = next_stream
 	if muted:
+		cur.stop()
+		cur.stream = next_stream
 		return
 
-	_bgm_player.volume_db = -28.0
-	_bgm_player.play()
-	_bgm_tween = create_tween()
-	_bgm_tween.tween_property(_bgm_player, "volume_db", BGM_VOLUME_DB, 0.75)
+	if cur.playing:
+		_crossfade_to_stream(next_stream, 0.9)
+	else:
+		if _bgm_tween != null and _bgm_tween.is_valid():
+			_bgm_tween.kill()
+		_crossfading = false
+		cur.stream = next_stream
+		cur.volume_db = SILENT_DB
+		cur.play()
+		_bgm_tween = create_tween()
+		_bgm_tween.tween_property(cur, "volume_db", BGM_VOLUME_DB, 0.75)
 
 func ensure_bgm_playing() -> void:
 	if _current_bgm_key == "":
 		play_bgm("menu")
-	elif not muted and _bgm_player.stream != null and not _bgm_player.playing:
-		_bgm_player.play()
+	elif not muted:
+		var cur := _bgm_decks[_active_deck]
+		if cur.stream != null and not cur.playing:
+			cur.volume_db = BGM_VOLUME_DB
+			cur.play()
 
 func set_muted(value: bool) -> void:
 	muted = value

@@ -67,6 +67,35 @@ function broadcastRoom(room, type, payloadBuilder) {
   });
 }
 
+function getPublicRoomList() {
+  const list = [];
+  for (const [code, r] of rooms.entries()) {
+    if (r.phase === 'LOBBY' && r.players[0] && r.players[0].ws.readyState !== 1) {
+      rooms.delete(code);
+      continue;
+    }
+    if (!r.isQuickMatch && r.phase === 'LOBBY' && r.players[0] && !r.players[1]) {
+      list.push({
+        roomCode: r.code,
+        roomName: r.roomName || `Phòng ${r.code}`,
+        hostName: r.players[0].name || 'Chỉ Huy 1',
+        hasPassword: Boolean(r.password),
+        playersCount: 1
+      });
+    }
+  }
+  return list;
+}
+
+function broadcastRoomList() {
+  const roomsPayload = { rooms: getPublicRoomList() };
+  for (const client of wss.clients) {
+    if (client.readyState === 1 && !client.roomCode) {
+      sendTo(client, 'ROOM_LIST', roomsPayload);
+    }
+  }
+}
+
 /**
  * Sanitizes enemy board for Fog of War before sending to client:
  * - Only reveals unit positions if unit isSunk === true
@@ -121,6 +150,9 @@ wss.on('connection', (ws) => {
   ws.roomCode = null;
   ws.playerIndex = -1;
 
+  // Immediately push current waiting rooms to newly connected lobby client
+  sendTo(ws, 'ROOM_LIST', { rooms: getPublicRoomList() });
+
   ws.on('message', (raw) => {
     let msg;
     try {
@@ -131,17 +163,24 @@ wss.on('connection', (ws) => {
 
     const { type, payload = {} } = msg;
 
-    if (type === 'CREATE_ROOM') {
+    if (type === 'LIST_ROOMS') {
+      sendTo(ws, 'ROOM_LIST', { rooms: getPublicRoomList() });
+    } else if (type === 'CREATE_ROOM') {
       const code = generateRoomCode();
+      const hostName = String(payload.playerName || 'Chỉ Huy 1').trim() || 'Chỉ Huy 1';
+      const roomName = String(payload.roomName || '').trim() || `Phòng của ${hostName}`;
+      const password = String(payload.password || '').trim();
       const room = {
         code,
+        roomName,
+        password,
         isQuickMatch: false,
         phase: 'LOBBY',
         currentTurn: 0,
         players: [
           {
             ws,
-            name: payload.playerName || 'Chỉ Huy 1',
+            name: hostName,
             commanderId: null,
             board: null,
             ready: false
@@ -155,31 +194,42 @@ wss.on('connection', (ws) => {
 
       sendTo(ws, 'ROOM_CREATED', {
         roomCode: code,
+        roomName,
+        hasPassword: Boolean(password),
         playerIndex: 0,
         isHost: true
       });
       broadcastRoom(room, 'ROOM_UPDATED', (idx) => ({
         roomCode: code,
+        roomName,
+        hasPassword: Boolean(password),
         playerIndex: idx,
         isHost: idx === 0,
         playersCount: room.players.filter(Boolean).length,
         players: room.players.map((p) => (p ? { name: p.name } : null))
       }));
+      broadcastRoomList();
     } else if (type === 'JOIN_ROOM') {
       const code = String(payload.roomCode || '').trim().toUpperCase();
       const room = rooms.get(code);
       if (!room) {
         sendTo(ws, 'ROOM_ERROR', { message: `Không tìm thấy phòng [${code}]!` });
+        sendTo(ws, 'ROOM_LIST', { rooms: getPublicRoomList() });
         return;
       }
       if (room.players[1] !== null || room.phase !== 'LOBBY') {
         sendTo(ws, 'ROOM_ERROR', { message: `Phòng [${code}] đã đầy hoặc đang trong trận!` });
+        sendTo(ws, 'ROOM_LIST', { rooms: getPublicRoomList() });
+        return;
+      }
+      if (room.password && String(payload.password || '').trim() !== room.password) {
+        sendTo(ws, 'ROOM_ERROR', { message: 'Mật khẩu phòng không chính xác!' });
         return;
       }
 
       room.players[1] = {
         ws,
-        name: payload.playerName || 'Chỉ Huy 2',
+        name: String(payload.playerName || 'Chỉ Huy 2').trim() || 'Chỉ Huy 2',
         commanderId: null,
         board: null,
         ready: false
@@ -189,16 +239,54 @@ wss.on('connection', (ws) => {
 
       sendTo(ws, 'ROOM_JOINED', {
         roomCode: code,
+        roomName: room.roomName,
+        hasPassword: Boolean(room.password),
         playerIndex: 1,
         isHost: false
       });
       broadcastRoom(room, 'ROOM_UPDATED', (idx) => ({
         roomCode: code,
+        roomName: room.roomName,
+        hasPassword: Boolean(room.password),
         playerIndex: idx,
         isHost: idx === 0,
         playersCount: 2,
         players: room.players.map((p) => (p ? { name: p.name } : null))
       }));
+      broadcastRoomList();
+    } else if (type === 'LEAVE_ROOM') {
+      if (ws.roomCode && rooms.has(ws.roomCode)) {
+        const room = rooms.get(ws.roomCode);
+        const oppIdx = ws.playerIndex === 0 ? 1 : 0;
+        const opp = room.players[oppIdx];
+        if (ws.playerIndex === 0) {
+          // Host left -> dissolve room and notify guest
+          if (opp && opp.ws) {
+            opp.ws.roomCode = null;
+            opp.ws.playerIndex = -1;
+            sendTo(opp.ws, 'OPPONENT_LEFT', { message: 'Chủ phòng đã đóng phòng.' });
+          }
+          rooms.delete(ws.roomCode);
+        } else {
+          // Guest left -> return room to 1/2 open state
+          room.players[1] = null;
+          if (opp && opp.ws) {
+            broadcastRoom(room, 'ROOM_UPDATED', (idx) => ({
+              roomCode: room.code,
+              roomName: room.roomName,
+              hasPassword: Boolean(room.password),
+              playerIndex: idx,
+              isHost: idx === 0,
+              playersCount: 1,
+              players: room.players.map((p) => (p ? { name: p.name } : null))
+            }));
+          }
+        }
+        ws.roomCode = null;
+        ws.playerIndex = -1;
+      }
+      sendTo(ws, 'ROOM_LEFT', {});
+      broadcastRoomList();
     } else if (type === 'QUICK_MATCH') {
       // Remove any previous waiting quick-match room owned by this socket
       if (ws.roomCode && rooms.has(ws.roomCode)) {
@@ -210,11 +298,27 @@ wss.on('connection', (ws) => {
         ws.playerIndex = -1;
       }
 
+      // Clean up any stale/dead waiting rooms first
+      for (const [rCode, r] of rooms.entries()) {
+        if (r.phase === 'LOBBY' && r.players[0] && r.players[0].ws.readyState !== 1) {
+          rooms.delete(rCode);
+        }
+      }
+
+      // 1. Prefer another waiting Quick Match player; 2. Fallback to any open LOBBY room
       let openRoom = null;
       for (const r of rooms.values()) {
-        if (r.isQuickMatch && r.phase === 'LOBBY' && r.players[0] && !r.players[1] && r.players[0].ws !== ws) {
+        if (r.isQuickMatch && r.phase === 'LOBBY' && r.players[0] && !r.players[1] && r.players[0].ws !== ws && r.players[0].ws.readyState === 1) {
           openRoom = r;
           break;
+        }
+      }
+      if (!openRoom) {
+        for (const r of rooms.values()) {
+          if (!r.password && r.phase === 'LOBBY' && r.players[0] && !r.players[1] && r.players[0].ws !== ws && r.players[0].ws.readyState === 1) {
+            openRoom = r;
+            break;
+          }
         }
       }
 
@@ -430,6 +534,7 @@ wss.on('connection', (ws) => {
         });
       }
       rooms.delete(ws.roomCode);
+      broadcastRoomList();
     }
   });
 });

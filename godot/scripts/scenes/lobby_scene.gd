@@ -3,15 +3,26 @@ extends Node
 var _stage: DioramaStage3D
 var _server_input: LineEdit
 var _name_input: LineEdit
+var _room_name_input: LineEdit
+var _room_pass_input: LineEdit
 var _code_input: LineEdit
 var _status_label: Label
+
+var _main_columns: HBoxContainer
+var _rooms_list_box: VBoxContainer
 var _room_panel: PanelContainer
+var _room_title_lbl: Label
 var _room_code_lbl: Label
 var _players_lbl: Label
 var _start_btn: Button
 var _quick_panel: PanelContainer
-var _action_box: VBoxContainer
-var _connect_btn: Button
+var _pass_modal: PanelContainer
+var _pass_modal_lbl: Label
+var _pass_modal_input: LineEdit
+var _pass_modal_room_code: String = ""
+
+var _pending_msg_type: String = ""
+var _pending_payload: Dictionary = {}
 
 func _ready() -> void:
 	_stage = DioramaStage3D.new()
@@ -46,23 +57,32 @@ func _build_ui() -> void:
 	layer.add_child(root)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.92), ThemeHelper.COL_PURPLE, 14, 2))
+	panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), ThemeHelper.COL_PURPLE, 14, 2))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -330
-	panel.offset_right = 330
-	panel.offset_top = -275
-	panel.offset_bottom = 275
+	panel.offset_left = -470
+	panel.offset_right = 470
+	panel.offset_top = -310
+	panel.offset_bottom = 310
 	root.add_child(panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 10)
 	panel.add_child(vbox)
 
+	# Header
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
 	vbox.add_child(header)
-	var title := ThemeHelper.make_label("🌐 PHÒNG CHỜ ONLINE PvP", 26, ThemeHelper.COL_PURPLE)
+	var title := ThemeHelper.make_label("🌐 PHÒNG CHỜ ONLINE PvP", 24, ThemeHelper.COL_PURPLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
+
+	var name_lbl := ThemeHelper.make_label("Tên Chỉ Huy:", 13, ThemeHelper.COL_TEXT_DIM)
+	header.add_child(name_lbl)
+	_name_input = LineEdit.new()
+	_name_input.text = GameState.player_name
+	_name_input.custom_minimum_size = Vector2(165, 34)
+	header.add_child(_name_input)
 
 	var back_btn := Button.new()
 	back_btn.text = "← Menu"
@@ -73,136 +93,334 @@ func _build_ui() -> void:
 	)
 	header.add_child(back_btn)
 
-	# Server URL row
+	# Server bar
 	var srv_row := HBoxContainer.new()
 	srv_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(srv_row)
-	srv_row.add_child(ThemeHelper.make_label("Server:", 14, ThemeHelper.COL_TEXT_DIM))
+	srv_row.add_child(ThemeHelper.make_label("Server:", 13, ThemeHelper.COL_TEXT_DIM))
 	_server_input = LineEdit.new()
 	_server_input.text = NetworkManager.server_url
 	_server_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	srv_row.add_child(_server_input)
-	_connect_btn = Button.new()
-	_connect_btn.text = "Kết nối"
-	ThemeHelper.style_button(_connect_btn, ThemeHelper.COL_CYAN, false)
-	_connect_btn.pressed.connect(_connect_now)
-	srv_row.add_child(_connect_btn)
+	var connect_btn := Button.new()
+	connect_btn.text = "Kết nối"
+	ThemeHelper.style_button(connect_btn, ThemeHelper.COL_CYAN, false)
+	connect_btn.pressed.connect(_connect_now)
+	srv_row.add_child(connect_btn)
 
-	_status_label = ThemeHelper.make_label("Đang kết nối tới máy chủ WebSocket...", 14, ThemeHelper.COL_AMBER)
+	_status_label = ThemeHelper.make_label("Đang kết nối tới máy chủ WebSocket...", 13, ThemeHelper.COL_AMBER)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(_status_label)
 
 	vbox.add_child(HSeparator.new())
 
-	# Player name
-	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(name_row)
-	name_row.add_child(ThemeHelper.make_label("Tên Chỉ Huy:", 14, ThemeHelper.COL_TEXT))
-	_name_input = LineEdit.new()
-	_name_input.text = GameState.player_name
-	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_row.add_child(_name_input)
+	# MAIN 2-COLUMN LOBBY AREA
+	_main_columns = HBoxContainer.new()
+	_main_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_main_columns.add_theme_constant_override("separation", 16)
+	vbox.add_child(_main_columns)
 
-	# Room actions
-	_action_box = VBoxContainer.new()
-	_action_box.add_theme_constant_override("separation", 10)
-	vbox.add_child(_action_box)
+	# LEFT COLUMN: Waiting Rooms List
+	var left_col := VBoxContainer.new()
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.size_flags_stretch_ratio = 1.25
+	left_col.add_theme_constant_override("separation", 8)
+	_main_columns.add_child(left_col)
 
-	var top_btns := HBoxContainer.new()
-	top_btns.add_theme_constant_override("separation", 10)
-	_action_box.add_child(top_btns)
-
-	var create_btn := Button.new()
-	create_btn.text = "➕ TẠO PHÒNG MỚI"
-	create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	create_btn.custom_minimum_size = Vector2(0, 46)
-	ThemeHelper.style_button(create_btn, ThemeHelper.COL_CYAN, true)
-	create_btn.pressed.connect(func() -> void:
-		GameState.player_name = _name_input.text.strip_edges() if _name_input.text.strip_edges() != "" else "Chỉ Huy 1"
-		NetworkManager.send_message("CREATE_ROOM", {"playerName": GameState.player_name})
+	var list_hdr := HBoxContainer.new()
+	left_col.add_child(list_hdr)
+	var lh_lbl := ThemeHelper.make_label("📋 PHÒNG ĐANG CHỜ", 16, ThemeHelper.COL_CYAN)
+	lh_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_hdr.add_child(lh_lbl)
+	var refresh_btn := Button.new()
+	refresh_btn.text = "↻ Làm mới"
+	ThemeHelper.style_button(refresh_btn, ThemeHelper.COL_BRASS, false)
+	refresh_btn.pressed.connect(func() -> void:
+		_send_or_queue("LIST_ROOMS", {})
 	)
-	top_btns.add_child(create_btn)
+	list_hdr.add_child(refresh_btn)
+
+	var list_frame := PanelContainer.new()
+	list_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_frame.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.07, 0.13, 0.90), Color(0.25, 0.35, 0.48, 0.6), 10, 1))
+	left_col.add_child(list_frame)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_frame.add_child(scroll)
+
+	_rooms_list_box = VBoxContainer.new()
+	_rooms_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rooms_list_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(_rooms_list_box)
+	_render_room_list([])
+
+	# RIGHT COLUMN: Quick Match + Create Room + Join by Code
+	var right_col := VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_stretch_ratio = 0.95
+	right_col.add_theme_constant_override("separation", 10)
+	_main_columns.add_child(right_col)
 
 	var quick_btn := Button.new()
-	quick_btn.text = "⚡ GHÉP NHANH"
-	quick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quick_btn.custom_minimum_size = Vector2(0, 46)
-	ThemeHelper.style_button(quick_btn, ThemeHelper.COL_AMBER, false)
+	quick_btn.text = "⚡  GHÉP NHANH (TỰ ĐỘNG)"
+	quick_btn.custom_minimum_size = Vector2(0, 48)
+	quick_btn.add_theme_font_size_override("font_size", 15)
+	ThemeHelper.style_button(quick_btn, ThemeHelper.COL_AMBER, true)
 	quick_btn.pressed.connect(func() -> void:
-		GameState.player_name = _name_input.text.strip_edges() if _name_input.text.strip_edges() != "" else "Chỉ Huy"
-		NetworkManager.send_message("QUICK_MATCH", {"playerName": GameState.player_name})
+		GameState.player_name = _get_player_name("Chỉ Huy")
+		_send_or_queue("QUICK_MATCH", {"playerName": GameState.player_name})
 	)
-	top_btns.add_child(quick_btn)
+	right_col.add_child(quick_btn)
+
+	right_col.add_child(HSeparator.new())
+	right_col.add_child(ThemeHelper.make_label("➕ TẠO PHÒNG MỚI", 15, ThemeHelper.COL_CYAN))
+
+	_room_name_input = LineEdit.new()
+	_room_name_input.placeholder_text = "Tên phòng (VD: Hạm đội Sài Gòn)..."
+	right_col.add_child(_room_name_input)
+
+	_room_pass_input = LineEdit.new()
+	_room_pass_input.placeholder_text = "Mật khẩu (để trống nếu công khai)..."
+	_room_pass_input.secret = true
+	right_col.add_child(_room_pass_input)
+
+	var create_btn := Button.new()
+	create_btn.text = "TẠO PHÒNG"
+	create_btn.custom_minimum_size = Vector2(0, 44)
+	ThemeHelper.style_button(create_btn, ThemeHelper.COL_CYAN, true)
+	create_btn.pressed.connect(func() -> void:
+		GameState.player_name = _get_player_name("Chỉ Huy 1")
+		_send_or_queue("CREATE_ROOM", {
+			"playerName": GameState.player_name,
+			"roomName": _room_name_input.text.strip_edges(),
+			"password": _room_pass_input.text.strip_edges()
+		})
+	)
+	right_col.add_child(create_btn)
+
+	right_col.add_child(HSeparator.new())
+	right_col.add_child(ThemeHelper.make_label("🔑 VÀO NHANH BẰNG MÃ", 14, ThemeHelper.COL_PURPLE))
 
 	var join_row := HBoxContainer.new()
-	join_row.add_theme_constant_override("separation", 10)
-	_action_box.add_child(join_row)
+	join_row.add_theme_constant_override("separation", 8)
+	right_col.add_child(join_row)
 	_code_input = LineEdit.new()
-	_code_input.placeholder_text = "Nhập mã phòng (VD: AB12)..."
+	_code_input.placeholder_text = "Mã phòng (VD: AB12)"
 	_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join_row.add_child(_code_input)
 	var join_btn := Button.new()
-	join_btn.text = "VÀO PHÒNG"
-	join_btn.custom_minimum_size = Vector2(140, 42)
+	join_btn.text = "VÀO"
+	join_btn.custom_minimum_size = Vector2(90, 38)
 	ThemeHelper.style_button(join_btn, ThemeHelper.COL_PURPLE, true)
 	join_btn.pressed.connect(func() -> void:
-		GameState.player_name = _name_input.text.strip_edges() if _name_input.text.strip_edges() != "" else "Chỉ Huy 2"
 		var code := _code_input.text.strip_edges().to_upper()
 		if code == "":
-			_status_label.text = "Hãy nhập mã phòng 4 ký tự!"
+			_status_label.text = "⚠ Hãy nhập mã phòng!"
 			return
-		NetworkManager.send_message("JOIN_ROOM", {"roomCode": code, "playerName": GameState.player_name})
+		GameState.player_name = _get_player_name("Chỉ Huy 2")
+		_send_or_queue("JOIN_ROOM", {
+			"roomCode": code,
+			"playerName": GameState.player_name,
+			"password": ""
+		})
 	)
 	join_row.add_child(join_btn)
 
-	# Room Waiting Panel (hidden until joined/created)
+	# WAITING ROOM PANEL (when inside a created/joined room)
 	_room_panel = PanelContainer.new()
 	_room_panel.visible = false
-	_room_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.24, 0.95), ThemeHelper.COL_CYAN, 10, 2))
+	_room_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_room_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.24, 0.95), ThemeHelper.COL_CYAN, 12, 2))
 	vbox.add_child(_room_panel)
 
 	var rvbox := VBoxContainer.new()
-	rvbox.add_theme_constant_override("separation", 10)
+	rvbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	rvbox.add_theme_constant_override("separation", 14)
 	_room_panel.add_child(rvbox)
 
-	_room_code_lbl = ThemeHelper.make_label("MÃ PHÒNG: ----", 26, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_room_title_lbl = ThemeHelper.make_label("PHÒNG CHỜ", 24, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	rvbox.add_child(_room_title_lbl)
+
+	_room_code_lbl = ThemeHelper.make_label("MÃ PHÒNG: ----", 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	rvbox.add_child(_room_code_lbl)
 
-	_players_lbl = ThemeHelper.make_label("Đang chờ đối thủ...", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_players_lbl = ThemeHelper.make_label("Đang chờ đối thủ...", 16, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	rvbox.add_child(_players_lbl)
+
+	var room_btns := HBoxContainer.new()
+	room_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	room_btns.add_theme_constant_override("separation", 12)
+	rvbox.add_child(room_btns)
 
 	_start_btn = Button.new()
 	_start_btn.text = "▶  VÀO GAME"
-	_start_btn.custom_minimum_size = Vector2(0, 48)
+	_start_btn.custom_minimum_size = Vector2(240, 48)
 	_start_btn.disabled = true
 	ThemeHelper.style_button(_start_btn, ThemeHelper.COL_CYAN, true)
 	_start_btn.pressed.connect(func() -> void:
 		NetworkManager.send_message("START_MATCH", {})
 	)
-	rvbox.add_child(_start_btn)
+	room_btns.add_child(_start_btn)
 
-	# Quick Match Searching Panel (no room code needed!)
+	var leave_btn := Button.new()
+	leave_btn.text = "← Rời phòng"
+	leave_btn.custom_minimum_size = Vector2(140, 48)
+	ThemeHelper.style_button(leave_btn, ThemeHelper.COL_CRIMSON, false)
+	leave_btn.pressed.connect(func() -> void:
+		NetworkManager.send_message("LEAVE_ROOM", {})
+	)
+	room_btns.add_child(leave_btn)
+
+	# QUICK MATCH SEARCHING PANEL
 	_quick_panel = PanelContainer.new()
 	_quick_panel.visible = false
-	_quick_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.24, 0.95), ThemeHelper.COL_AMBER, 10, 2))
+	_quick_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_quick_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.24, 0.95), ThemeHelper.COL_AMBER, 12, 2))
 	vbox.add_child(_quick_panel)
 
 	var qv := VBoxContainer.new()
-	qv.add_theme_constant_override("separation", 12)
+	qv.alignment = BoxContainer.ALIGNMENT_CENTER
+	qv.add_theme_constant_override("separation", 14)
 	_quick_panel.add_child(qv)
 
-	qv.add_child(ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 22, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER))
-	qv.add_child(ThemeHelper.make_label("Đang tìm đối thủ cùng bấm Ghép Nhanh.\nTrận đấu sẽ tự động bắt đầu ngay khi tìm thấy!", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	qv.add_child(ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 24, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER))
+	qv.add_child(ThemeHelper.make_label("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 
 	var cancel_quick_btn := Button.new()
 	cancel_quick_btn.text = "✕  HỦY TÌM TRẬN"
-	cancel_quick_btn.custom_minimum_size = Vector2(0, 44)
+	cancel_quick_btn.custom_minimum_size = Vector2(220, 46)
+	cancel_quick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(cancel_quick_btn, ThemeHelper.COL_CRIMSON, false)
 	cancel_quick_btn.pressed.connect(func() -> void:
 		NetworkManager.send_message("CANCEL_QUICK_MATCH", {})
 	)
 	qv.add_child(cancel_quick_btn)
+
+	# PASSWORD MODAL OVERLAY (for joining locked rooms)
+	_pass_modal = PanelContainer.new()
+	_pass_modal.visible = false
+	_pass_modal.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.17, 0.98), ThemeHelper.COL_AMBER, 12, 2))
+	_pass_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_pass_modal.offset_left = -210
+	_pass_modal.offset_right = 210
+	_pass_modal.offset_top = -95
+	_pass_modal.offset_bottom = 95
+	root.add_child(_pass_modal)
+
+	var pmv := VBoxContainer.new()
+	pmv.add_theme_constant_override("separation", 10)
+	_pass_modal.add_child(pmv)
+
+	_pass_modal_lbl = ThemeHelper.make_label("🔒 Nhập mật khẩu phòng", 17, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	pmv.add_child(_pass_modal_lbl)
+
+	_pass_modal_input = LineEdit.new()
+	_pass_modal_input.placeholder_text = "Mật khẩu..."
+	_pass_modal_input.secret = true
+	pmv.add_child(_pass_modal_input)
+
+	var pm_btns := HBoxContainer.new()
+	pm_btns.add_theme_constant_override("separation", 10)
+	pmv.add_child(pm_btns)
+
+	var pm_ok := Button.new()
+	pm_ok.text = "Vào phòng"
+	pm_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(pm_ok, ThemeHelper.COL_CYAN, true)
+	pm_ok.pressed.connect(func() -> void:
+		var pw := _pass_modal_input.text.strip_edges()
+		_pass_modal.visible = false
+		GameState.player_name = _get_player_name("Chỉ Huy 2")
+		_send_or_queue("JOIN_ROOM", {
+			"roomCode": _pass_modal_room_code,
+			"playerName": GameState.player_name,
+			"password": pw
+		})
+	)
+	pm_btns.add_child(pm_ok)
+
+	var pm_cancel := Button.new()
+	pm_cancel.text = "Hủy"
+	pm_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(pm_cancel, ThemeHelper.COL_CRIMSON, false)
+	pm_cancel.pressed.connect(func() -> void:
+		_pass_modal.visible = false
+	)
+	pm_btns.add_child(pm_cancel)
+
+func _get_player_name(fallback: String) -> String:
+	var n := _name_input.text.strip_edges()
+	return n if n != "" else fallback
+
+func _render_room_list(rooms_arr: Array) -> void:
+	for child in _rooms_list_box.get_children():
+		child.queue_free()
+
+	if rooms_arr.is_empty():
+		var empty_lbl := ThemeHelper.make_label(
+			"Chưa có phòng nào đang chờ.\nHãy tạo phòng mới bên phải hoặc bấm ⚡ Ghép Nhanh!",
+			14,
+			ThemeHelper.COL_TEXT_DIM,
+			HORIZONTAL_ALIGNMENT_CENTER
+		)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_rooms_list_box.add_child(empty_lbl)
+		return
+
+	for r in rooms_arr:
+		var code := String(r.get("roomCode", ""))
+		var rname := String(r.get("roomName", "Phòng " + code))
+		var host := String(r.get("hostName", "Chỉ Huy"))
+		var locked := bool(r.get("hasPassword", false))
+
+		var row_panel := PanelContainer.new()
+		row_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.23, 0.92), ThemeHelper.COL_AMBER if locked else ThemeHelper.COL_CYAN, 8, 1))
+		_rooms_list_box.add_child(row_panel)
+
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 10)
+		row_panel.add_child(rh)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rh.add_child(info_v)
+
+		var icon := "🔒 " if locked else "🌐 "
+		info_v.add_child(ThemeHelper.make_label(icon + rname, 15, ThemeHelper.COL_TEXT))
+		info_v.add_child(ThemeHelper.make_label("Chủ phòng: %s  •  Mã: %s  •  1/2" % [host, code], 12, ThemeHelper.COL_TEXT_DIM))
+
+		var join_b := Button.new()
+		join_b.text = "VÀO"
+		join_b.custom_minimum_size = Vector2(78, 36)
+		ThemeHelper.style_button(join_b, ThemeHelper.COL_AMBER if locked else ThemeHelper.COL_CYAN, true)
+		join_b.pressed.connect(func() -> void:
+			if locked:
+				_pass_modal_room_code = code
+				_pass_modal_lbl.text = "🔒 Mật khẩu phòng: %s" % rname
+				_pass_modal_input.text = ""
+				_pass_modal.visible = true
+				_pass_modal_input.grab_focus()
+			else:
+				GameState.player_name = _get_player_name("Chỉ Huy 2")
+				_send_or_queue("JOIN_ROOM", {
+					"roomCode": code,
+					"playerName": GameState.player_name,
+					"password": ""
+				})
+		)
+		rh.add_child(join_b)
+
+func _send_or_queue(msg_type: String, payload: Dictionary) -> void:
+	if NetworkManager.is_connected_to_server():
+		NetworkManager.send_message(msg_type, payload)
+		return
+	_pending_msg_type = msg_type
+	_pending_payload = payload
+	_status_label.text = "⏳ Đang kết nối máy chủ (Render có thể mất 15–30s đánh thức)..."
+	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
+	NetworkManager.connect_to_server(_server_input.text.strip_edges())
 
 func _connect_now() -> void:
 	_status_label.text = "Đang kết nối tới %s..." % _server_input.text.strip_edges()
@@ -210,28 +428,43 @@ func _connect_now() -> void:
 	NetworkManager.connect_to_server(_server_input.text.strip_edges())
 
 func _on_connected() -> void:
-	_status_label.text = "✓ Đã kết nối máy chủ Online PvP! Hãy tạo hoặc vào phòng."
+	_status_label.text = "✓ Đã kết nối máy chủ Online PvP! Chọn phòng đang chờ, tạo phòng hoặc Ghép Nhanh."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+	if _pending_msg_type != "":
+		var t := _pending_msg_type
+		var p := _pending_payload
+		_pending_msg_type = ""
+		_pending_payload = {}
+		NetworkManager.send_message(t, p)
 
 func _on_disconnected() -> void:
 	_status_label.text = "Đã ngắt kết nối khỏi máy chủ."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 	_room_panel.visible = false
 	_quick_panel.visible = false
-	_action_box.visible = true
+	_pass_modal.visible = false
+	_main_columns.visible = true
 
 func _on_connection_error(reason: String) -> void:
 	_status_label.text = "⚠ " + reason
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 func _on_message(msg_type: String, payload: Dictionary) -> void:
-	if msg_type == "ROOM_CREATED" or msg_type == "ROOM_JOINED":
+	if msg_type == "ROOM_LIST":
+		_render_room_list(payload.get("rooms", []))
+
+	elif msg_type == "ROOM_CREATED" or msg_type == "ROOM_JOINED":
 		GameState.online_room_code = String(payload.get("roomCode", ""))
 		GameState.online_player_index = int(payload.get("playerIndex", 0))
 		GameState.online_is_host = bool(payload.get("isHost", false))
-		_action_box.visible = false
+		var rname := String(payload.get("roomName", "Phòng " + GameState.online_room_code))
+		var locked := bool(payload.get("hasPassword", false))
+		_main_columns.visible = false
+		_quick_panel.visible = false
+		_pass_modal.visible = false
 		_room_panel.visible = true
-		_room_code_lbl.text = "MÃ PHÒNG: %s" % GameState.online_room_code
+		_room_title_lbl.text = ("🔒 " if locked else "🌐 ") + rname
+		_room_code_lbl.text = "MÃ PHÒNG: %s  (%s)" % [GameState.online_room_code, "Có mật khẩu" if locked else "Công khai"]
 
 	elif msg_type == "ROOM_UPDATED":
 		var count := int(payload.get("playersCount", 1))
@@ -249,12 +482,19 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 			_start_btn.disabled = true
 			_start_btn.text = "Đang chờ Chủ phòng bấm Bắt đầu..."
 
+	elif msg_type == "ROOM_LEFT":
+		_room_panel.visible = false
+		_quick_panel.visible = false
+		_main_columns.visible = true
+		_status_label.text = "Đã rời phòng. Chọn phòng khác hoặc tạo phòng mới!"
+		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+
 	elif msg_type == "ROOM_ERROR":
 		_status_label.text = "⚠ " + String(payload.get("message", "Lỗi phòng"))
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 	elif msg_type == "QUICK_MATCH_WAITING":
-		_action_box.visible = false
+		_main_columns.visible = false
 		_room_panel.visible = false
 		_quick_panel.visible = true
 		_status_label.text = "⚡ Đang tìm đối thủ Ghép Nhanh..."
@@ -262,8 +502,8 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 
 	elif msg_type == "QUICK_MATCH_CANCELLED":
 		_quick_panel.visible = false
-		_action_box.visible = true
-		_status_label.text = "Đã hủy tìm trận. Chọn chế độ khác hoặc bấm Ghép Nhanh lại!"
+		_main_columns.visible = true
+		_status_label.text = "Đã hủy tìm trận."
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 
 	elif msg_type == "MATCH_STARTED":
@@ -276,4 +516,4 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 		_room_panel.visible = false
 		_quick_panel.visible = false
-		_action_box.visible = true
+		_main_columns.visible = true

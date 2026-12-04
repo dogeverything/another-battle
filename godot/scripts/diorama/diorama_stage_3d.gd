@@ -9,6 +9,8 @@ var allied_board: DioramaBoard3D
 var enemy_board: DioramaBoard3D
 
 var _vfx_container: Node3D
+var _props_container: Node3D
+var _compass_needle: Node3D
 var _orbit_angle: float = 0.0
 var _shake_amount: float = 0.0
 var _base_cam_pos: Vector3 = Vector3(0, 17.5, 16.5)
@@ -39,9 +41,10 @@ func setup_layout(new_layout: StageLayout) -> void:
 		allied_board.configure(false, "ANOTHER BATTLE", true)
 		var demo_board := TacticalAI.setup_ai_board("SPLITTER")
 		allied_board.sync_from_board(demo_board, true, false)
-		_base_cam_pos = Vector3(11.0, 10.5, 11.0)
-		_base_cam_look = Vector3(0, 0.3, 0)
-		camera.fov = 34.0
+		_build_menu_desk_props()
+		_base_cam_pos = Vector3(12.2, 10.8, 12.2)
+		_base_cam_look = Vector3(0, 0.25, 0)
+		camera.fov = 35.0
 
 	elif layout == StageLayout.SINGLE_DEPLOY:
 		allied_board = DioramaBoard3D.new()
@@ -137,13 +140,13 @@ func _build_war_table_surface() -> void:
 	add_child(table_root)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#121A24")
-	mat.roughness = 0.68
-	mat.metallic = 0.22
+	mat.albedo_color = Color("#2A1D15") if layout == StageLayout.MENU_SHOWCASE else Color("#121A24")
+	mat.roughness = 0.58 if layout == StageLayout.MENU_SHOWCASE else 0.68
+	mat.metallic = 0.08 if layout == StageLayout.MENU_SHOWCASE else 0.22
 
 	var table_mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(32.0, 0.6, 18.0) if layout == StageLayout.DUAL_BATTLE else Vector3(18.0, 0.6, 18.0)
+	box.size = Vector3(32.0, 0.6, 18.0) if layout == StageLayout.DUAL_BATTLE else Vector3(22.0, 0.6, 19.0)
 	table_mi.mesh = box
 	table_mi.position = Vector3(0, -0.52, 0)
 	table_mi.material_override = mat
@@ -162,12 +165,149 @@ func _build_war_table_surface() -> void:
 		div_mi.material_override = brass
 		table_root.add_child(div_mi)
 
+func _build_menu_desk_props() -> void:
+	if _props_container != null:
+		_props_container.queue_free()
+	_props_container = Node3D.new()
+	_props_container.name = "DeskProps"
+	add_child(_props_container)
+	_compass_needle = null
+
+	var table_y := -0.22
+
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color("#CFA052")
+	brass.metallic = 0.85
+	brass.roughness = 0.26
+
+	var paper := StandardMaterial3D.new()
+	paper.albedo_color = Color("#E6DCC4")
+	paper.roughness = 0.88
+
+	var blueprint := StandardMaterial3D.new()
+	blueprint.albedo_color = Color("#193D5E")
+	blueprint.roughness = 0.78
+
+	var ink_line := StandardMaterial3D.new()
+	ink_line.albedo_color = Color("#7AD7F0")
+	ink_line.emission_enabled = true
+	ink_line.emission = Color("#58C4E6")
+	ink_line.emission_energy_multiplier = 0.4
+
+	var dark_metal := StandardMaterial3D.new()
+	dark_metal.albedo_color = Color("#1F252E")
+	dark_metal.metallic = 0.65
+	dark_metal.roughness = 0.35
+
+	var crimson := StandardMaterial3D.new()
+	crimson.albedo_color = Color("#C9343E")
+	crimson.roughness = 0.4
+
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color("#3D251A")
+	leather.roughness = 0.72
+
+	var lens_mat := StandardMaterial3D.new()
+	lens_mat.albedo_color = Color("#1F6F9C")
+	lens_mat.metallic = 0.9
+	lens_mat.roughness = 0.1
+
+	# 1. Brass Desk Outer Border Trim
+	for b_cfg in [
+		[Vector3(22.1, 0.14, 0.16), Vector3(0, -0.22, -9.5)],
+		[Vector3(22.1, 0.14, 0.16), Vector3(0, -0.22, 9.5)],
+		[Vector3(0.16, 0.14, 19.0), Vector3(-11.0, -0.22, 0)],
+		[Vector3(0.16, 0.14, 19.0), Vector3(11.0, -0.22, 0)]
+	]:
+		_prop_box(b_cfg[0], b_cfg[1], brass)
+
+	# 2. Naval Brass Compass (Right-Front corner: +7.8, +4.2)
+	var comp_pos := Vector3(7.6, table_y, 3.8)
+	_prop_cyl(0.86, 0.92, 0.22, comp_pos + Vector3(0, 0.11, 0), brass)
+	_prop_cyl(0.72, 0.72, 0.04, comp_pos + Vector3(0, 0.23, 0), paper)
+	# Compass cardinal ticks
+	for t_pos in [Vector3(0.56, 0.26, 0), Vector3(-0.56, 0.26, 0), Vector3(0, 0.26, 0.56), Vector3(0, 0.26, -0.56)]:
+		_prop_box(Vector3(0.10, 0.02, 0.10), comp_pos + t_pos, dark_metal)
+	# Animated Compass Needle
+	_compass_needle = Node3D.new()
+	_compass_needle.position = comp_pos + Vector3(0, 0.27, 0)
+	_props_container.add_child(_compass_needle)
+	_prop_box(Vector3(0.58, 0.03, 0.09), Vector3(0.26, 0, 0), crimson, Vector3.ZERO, _compass_needle)
+	_prop_box(Vector3(0.58, 0.03, 0.09), Vector3(-0.26, 0, 0), dark_metal, Vector3.ZERO, _compass_needle)
+	_prop_cyl(0.09, 0.09, 0.08, Vector3.ZERO, brass, Vector3.ZERO, _compass_needle)
+
+	# 3. Fanned Naval Documents, Blueprint Chart & Fountain Pen (Right side: +7.9, -2.0)
+	_prop_box(Vector3(3.2, 0.04, 4.2), Vector3(7.9, table_y + 0.02, -1.8), leather, Vector3(0, -10, 0))
+	_prop_box(Vector3(2.8, 0.03, 3.7), Vector3(7.95, table_y + 0.055, -1.75), paper, Vector3(0, -6, 0))
+	_prop_box(Vector3(2.5, 0.03, 3.2), Vector3(7.75, table_y + 0.085, -2.05), blueprint, Vector3(0, 8, 0))
+	# Blueprint schematic grid lines
+	for i in range(4):
+		_prop_box(Vector3(2.1, 0.015, 0.04), Vector3(7.75, table_y + 0.11, -3.0 + float(i) * 0.65), ink_line, Vector3(0, 8, 0))
+	# Brass Paperweight on documents
+	_prop_cyl(0.28, 0.34, 0.18, Vector3(8.55, table_y + 0.18, -3.1), brass)
+
+	# Fountain Pen & Brass Ruler beside chart
+	_prop_cyl(0.045, 0.055, 1.85, Vector3(6.8, table_y + 0.14, 0.8), dark_metal, Vector3(0, 28, 90))
+	_prop_cyl(0.052, 0.052, 0.25, Vector3(7.2, table_y + 0.14, 0.58), brass, Vector3(0, 28, 90))
+	_prop_box(Vector3(0.32, 0.04, 3.1), Vector3(9.45, table_y + 0.03, 1.6), brass, Vector3(0, -14, 0))
+
+	# 4. Naval Officer Binoculars (Top-Left corner behind board: -7.5, -4.6)
+	var bino := Node3D.new()
+	bino.position = Vector3(-7.4, table_y + 0.24, -4.4)
+	bino.rotation_degrees = Vector3(0, 32, 0)
+	_props_container.add_child(bino)
+	for bz in [-0.30, 0.30]:
+		_prop_cyl(0.18, 0.25, 1.25, Vector3(0, 0, bz), dark_metal, Vector3(0, 0, 90), bino)
+		_prop_cyl(0.21, 0.21, 0.08, Vector3(-0.62, 0, bz), brass, Vector3(0, 0, 90), bino)
+		_prop_cyl(0.16, 0.16, 0.04, Vector3(-0.65, 0, bz), lens_mat, Vector3(0, 0, 90), bino)
+	_prop_box(Vector3(0.45, 0.10, 0.52), Vector3(0.05, 0.06, 0), brass, Vector3.ZERO, bino)
+
+	# 5. Officer Ceramic Coffee Mug & Tactical Folder (Left-Front: -7.6, +3.6)
+	var mug_pos := Vector3(-7.6, table_y, 3.6)
+	_prop_cyl(0.54, 0.54, 0.04, mug_pos + Vector3(0, 0.02, 0), brass)
+	_prop_cyl(0.38, 0.34, 0.72, mug_pos + Vector3(0, 0.40, 0), paper)
+	_prop_cyl(0.32, 0.32, 0.04, mug_pos + Vector3(0, 0.73, 0), leather)
+	_prop_box(Vector3(0.12, 0.36, 0.08), mug_pos + Vector3(0.42, 0.40, 0), paper)
+
+	# Extra stack of mission files & red tactical markers (-7.8, -0.4)
+	_prop_box(Vector3(2.4, 0.12, 3.0), Vector3(-7.9, table_y + 0.06, -0.4), leather, Vector3(0, 12, 0))
+	_prop_box(Vector3(2.2, 0.03, 2.7), Vector3(-7.85, table_y + 0.135, -0.35), paper, Vector3(0, 16, 0))
+	for px in [0, 1, 2]:
+		_prop_cyl(0.08, 0.10, 0.26, Vector3(-6.9 + float(px) * 0.28, table_y + 0.13, 1.9), crimson if px < 2 else brass)
+
+func _prop_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	(parent if parent != null else _props_container).add_child(mi)
+	return mi
+
+func _prop_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = top_r
+	c.bottom_radius = bot_r
+	c.height = height
+	c.radial_segments = 16
+	mi.mesh = c
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	(parent if parent != null else _props_container).add_child(mi)
+	return mi
+
 func _process(delta: float) -> void:
 	if layout == StageLayout.MENU_SHOWCASE:
-		_orbit_angle += delta * 0.22
-		var r := 14.5
-		var pos := Vector3(cos(_orbit_angle) * r, 10.2, sin(_orbit_angle) * r)
+		_orbit_angle += delta * 0.18
+		var r := 15.6
+		var pos := Vector3(cos(_orbit_angle) * r, 10.6, sin(_orbit_angle) * r)
 		camera.look_at_from_position(pos, _base_cam_look, Vector3.UP)
+		if _compass_needle != null:
+			_compass_needle.rotation.y = sin(_orbit_angle * 2.5) * 0.25
 		return
 
 	if _shake_amount > 0.001:
