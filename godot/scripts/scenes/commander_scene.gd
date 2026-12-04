@@ -62,40 +62,45 @@ func _build_ui() -> void:
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.07, 0.12, 0.2, 0.92), Color(0.25, 0.35, 0.45, 0.6), 12, 2))
+		card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_select_commander(cmd_id, true)
+		)
 		cards_row.add_child(card)
 		_cards[cmd_id] = card
 
 		var cv := VBoxContainer.new()
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_theme_constant_override("separation", 8)
 		card.add_child(cv)
 
 		var tex_rect := TextureRect.new()
+		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tex_rect.custom_minimum_size = Vector2(0, 210)
+		tex_rect.custom_minimum_size = Vector2(0, 240)
 		var ppath := String(cmd["portraitPath"])
 		tex_rect.texture = ThemeHelper.load_texture_safe(ppath)
 		cv.add_child(tex_rect)
 
 		var cname := ThemeHelper.make_label(String(cmd["name"]), 18, cmd["accentColor"], HORIZONTAL_ALIGNMENT_CENTER)
+		cname.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(cname)
 
 		var ctitle := ThemeHelper.make_label(String(cmd["title"]), 12, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		ctitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ctitle)
 
 		var cskill := ThemeHelper.make_label("★ " + String(cmd["skillName"]), 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		cskill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(cskill)
 
 		var cphase := ThemeHelper.make_label(String(cmd["phaseLabel"]), 11, ThemeHelper.COL_BRASS, HORIZONTAL_ALIGNMENT_CENTER)
+		cphase.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(cphase)
-
-		var pick_btn := Button.new()
-		pick_btn.text = "CHỌN"
-		ThemeHelper.style_button(pick_btn, cmd["accentColor"], false)
-		pick_btn.pressed.connect(_select_commander.bind(cmd_id, true))
-		cv.add_child(pick_btn)
 
 	# Bottom Detail & Confirm Bar
 	var detail_panel := PanelContainer.new()

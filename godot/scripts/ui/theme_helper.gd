@@ -75,16 +75,31 @@ static func make_label(text: String, font_size: int = 16, color: Color = COL_TEX
 static func load_texture_safe(res_path: String) -> Texture2D:
 	if res_path == "":
 		return null
+	var base_tex: Texture2D = null
 	if ResourceLoader.exists(res_path):
 		var res = load(res_path)
 		if res is Texture2D:
-			return res
-	var abs_path := ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_path):
-		var img := Image.new()
-		if img.load(abs_path) == OK:
-			return ImageTexture.create_from_image(img)
-	return null
+			base_tex = res
+	if base_tex == null:
+		var abs_path := ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.new()
+			if img.load(abs_path) == OK:
+				base_tex = ImageTexture.create_from_image(img)
+	if base_tex == null:
+		return null
+
+	# Auto-apply face-centered AtlasTexture crop for commander portraits
+	for cid in GameConstants.COMMANDER_ORDER:
+		var cmd := GameConstants.get_commander(cid)
+		if String(cmd.get("portraitPath", "")) == res_path and cmd.has("faceRect"):
+			var fr: Rect2 = cmd["faceRect"]
+			var sz := base_tex.get_size()
+			var atlas := AtlasTexture.new()
+			atlas.atlas = base_tex
+			atlas.region = Rect2(fr.position.x * sz.x, fr.position.y * sz.y, fr.size.x * sz.x, fr.size.y * sz.y)
+			return atlas
+	return base_tex
 
 static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: Vector2 = Vector2(68, 68)) -> PanelContainer:
 	var frame := PanelContainer.new()
@@ -103,7 +118,7 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 	var tr := TextureRect.new()
 	tr.name = "PortraitTex"
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tr.texture = load_texture_safe(portrait_path)

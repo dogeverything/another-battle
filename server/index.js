@@ -135,6 +135,7 @@ wss.on('connection', (ws) => {
       const code = generateRoomCode();
       const room = {
         code,
+        isQuickMatch: false,
         phase: 'LOBBY',
         currentTurn: 0,
         players: [
@@ -199,9 +200,19 @@ wss.on('connection', (ws) => {
         players: room.players.map((p) => (p ? { name: p.name } : null))
       }));
     } else if (type === 'QUICK_MATCH') {
+      // Remove any previous waiting quick-match room owned by this socket
+      if (ws.roomCode && rooms.has(ws.roomCode)) {
+        const prev = rooms.get(ws.roomCode);
+        if (prev.isQuickMatch && prev.phase === 'LOBBY' && !prev.players[1]) {
+          rooms.delete(ws.roomCode);
+        }
+        ws.roomCode = null;
+        ws.playerIndex = -1;
+      }
+
       let openRoom = null;
       for (const r of rooms.values()) {
-        if (r.phase === 'LOBBY' && r.players[0] && !r.players[1]) {
+        if (r.isQuickMatch && r.phase === 'LOBBY' && r.players[0] && !r.players[1] && r.players[0].ws !== ws) {
           openRoom = r;
           break;
         }
@@ -217,22 +228,19 @@ wss.on('connection', (ws) => {
         };
         ws.roomCode = openRoom.code;
         ws.playerIndex = 1;
-        sendTo(ws, 'ROOM_JOINED', {
-          roomCode: openRoom.code,
-          playerIndex: 1,
-          isHost: false
-        });
-        broadcastRoom(openRoom, 'ROOM_UPDATED', (idx) => ({
+        // Auto-start match immediately without requiring room code or manual Start button
+        openRoom.phase = 'COMMANDER_SELECT';
+        broadcastRoom(openRoom, 'MATCH_STARTED', (idx) => ({
           roomCode: openRoom.code,
           playerIndex: idx,
-          isHost: idx === 0,
-          playersCount: 2,
+          isQuickMatch: true,
           players: openRoom.players.map((p) => (p ? { name: p.name } : null))
         }));
       } else {
         const code = generateRoomCode();
         const room = {
           code,
+          isQuickMatch: true,
           phase: 'LOBBY',
           currentTurn: 0,
           players: [
@@ -249,19 +257,20 @@ wss.on('connection', (ws) => {
         rooms.set(code, room);
         ws.roomCode = code;
         ws.playerIndex = 0;
-        sendTo(ws, 'ROOM_CREATED', {
-          roomCode: code,
-          playerIndex: 0,
-          isHost: true
+        sendTo(ws, 'QUICK_MATCH_WAITING', {
+          playerIndex: 0
         });
-        broadcastRoom(room, 'ROOM_UPDATED', (idx) => ({
-          roomCode: code,
-          playerIndex: idx,
-          isHost: idx === 0,
-          playersCount: 1,
-          players: room.players.map((p) => (p ? { name: p.name } : null))
-        }));
       }
+    } else if (type === 'CANCEL_QUICK_MATCH') {
+      if (ws.roomCode && rooms.has(ws.roomCode)) {
+        const room = rooms.get(ws.roomCode);
+        if (room.isQuickMatch && room.phase === 'LOBBY' && !room.players[1]) {
+          rooms.delete(ws.roomCode);
+        }
+        ws.roomCode = null;
+        ws.playerIndex = -1;
+      }
+      sendTo(ws, 'QUICK_MATCH_CANCELLED', {});
     } else if (type === 'START_MATCH') {
       const room = rooms.get(ws.roomCode);
       if (!room || !room.players[0] || !room.players[1]) {

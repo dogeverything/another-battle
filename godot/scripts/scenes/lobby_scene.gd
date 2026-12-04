@@ -9,6 +9,7 @@ var _room_panel: PanelContainer
 var _room_code_lbl: Label
 var _players_lbl: Label
 var _start_btn: Button
+var _quick_panel: PanelContainer
 var _action_box: VBoxContainer
 var _connect_btn: Button
 
@@ -181,6 +182,28 @@ func _build_ui() -> void:
 	)
 	rvbox.add_child(_start_btn)
 
+	# Quick Match Searching Panel (no room code needed!)
+	_quick_panel = PanelContainer.new()
+	_quick_panel.visible = false
+	_quick_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.14, 0.24, 0.95), ThemeHelper.COL_AMBER, 10, 2))
+	vbox.add_child(_quick_panel)
+
+	var qv := VBoxContainer.new()
+	qv.add_theme_constant_override("separation", 12)
+	_quick_panel.add_child(qv)
+
+	qv.add_child(ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 22, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER))
+	qv.add_child(ThemeHelper.make_label("Đang tìm đối thủ cùng bấm Ghép Nhanh.\nTrận đấu sẽ tự động bắt đầu ngay khi tìm thấy!", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+
+	var cancel_quick_btn := Button.new()
+	cancel_quick_btn.text = "✕  HỦY TÌM TRẬN"
+	cancel_quick_btn.custom_minimum_size = Vector2(0, 44)
+	ThemeHelper.style_button(cancel_quick_btn, ThemeHelper.COL_CRIMSON, false)
+	cancel_quick_btn.pressed.connect(func() -> void:
+		NetworkManager.send_message("CANCEL_QUICK_MATCH", {})
+	)
+	qv.add_child(cancel_quick_btn)
+
 func _connect_now() -> void:
 	_status_label.text = "Đang kết nối tới %s..." % _server_input.text.strip_edges()
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
@@ -194,6 +217,7 @@ func _on_disconnected() -> void:
 	_status_label.text = "Đã ngắt kết nối khỏi máy chủ."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 	_room_panel.visible = false
+	_quick_panel.visible = false
 	_action_box.visible = true
 
 func _on_connection_error(reason: String) -> void:
@@ -229,7 +253,21 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_status_label.text = "⚠ " + String(payload.get("message", "Lỗi phòng"))
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
+	elif msg_type == "QUICK_MATCH_WAITING":
+		_action_box.visible = false
+		_room_panel.visible = false
+		_quick_panel.visible = true
+		_status_label.text = "⚡ Đang tìm đối thủ Ghép Nhanh..."
+		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
+
+	elif msg_type == "QUICK_MATCH_CANCELLED":
+		_quick_panel.visible = false
+		_action_box.visible = true
+		_status_label.text = "Đã hủy tìm trận. Chọn chế độ khác hoặc bấm Ghép Nhanh lại!"
+		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+
 	elif msg_type == "MATCH_STARTED":
+		GameState.online_room_code = String(payload.get("roomCode", GameState.online_room_code))
 		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.go_to_scene("res://scenes/commander_scene.tscn")
 
@@ -237,4 +275,5 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_status_label.text = "⚠ " + String(payload.get("message", "Đối phương đã rời phòng."))
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 		_room_panel.visible = false
+		_quick_panel.visible = false
 		_action_box.visible = true
