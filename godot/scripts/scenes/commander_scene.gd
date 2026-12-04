@@ -79,9 +79,9 @@ func _build_ui() -> void:
 		var tex_rect := TextureRect.new()
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tex_rect.custom_minimum_size = Vector2(0, 240)
+		tex_rect.custom_minimum_size = Vector2(0, 220)
 		var ppath := String(cmd["portraitPath"])
 		tex_rect.texture = ThemeHelper.load_texture_safe(ppath)
 		cv.add_child(tex_rect)
