@@ -13,8 +13,7 @@ const BGM_VOLUME_DB := -11.0
 
 const BGM_PATHS := {
 	"menu": "res://assets/sound/bgm_menu.wav",
-	"battle": "res://assets/sound/bgm_battle.wav",
-	"fallback": "res://assets/sound/background.mp3"
+	"battle": "res://assets/sound/bgm_battle.wav"
 }
 
 const SFX_PATHS := {
@@ -62,7 +61,7 @@ func _on_bgm_finished() -> void:
 		_bgm_player.play()
 
 func play_bgm(track_key: String = "menu") -> void:
-	var target_key := track_key if _bgm_cache.has(track_key) else "fallback"
+	var target_key := track_key if _bgm_cache.has(track_key) else "menu"
 	if not _bgm_cache.has(target_key):
 		return
 

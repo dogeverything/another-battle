@@ -68,8 +68,7 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 		"white": _make_steel_mat(Color("#DCE3E8"), 0.15, 0.76, 1.0, ghost_mode, ghost_valid, is_decoy),
 		"trim": _make_std_mat(trim_col, 0.4, 0.35, ghost_mode, ghost_valid, is_decoy, true, 0.85),
 		"red_nav": _make_std_mat(Color("#FF3B5C"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2),
-		"green_nav": _make_std_mat(Color("#2CEAA3"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2),
-		"wake": _make_wake_mat(ghost_mode, is_decoy)
+		"green_nav": _make_std_mat(Color("#2CEAA3"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2)
 	}
 
 	var unit_type := String(unit.get("type", "ship"))
@@ -158,15 +157,6 @@ func _make_std_mat(
 		m.emission_energy_multiplier = emission_energy
 	return m
 
-func _make_wake_mat(ghost_mode: bool, decoy: bool) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.80, 0.58, 1.0, 0.32) if decoy else Color(0.82, 0.94, 1.0, 0.34)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if ghost_mode:
-		m.albedo_color.a = 0.0
-	return m
-
 func _add_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -202,15 +192,6 @@ func _add_sphere(radius: float, pos: Vector3, mat: Material, parent: Node3D = nu
 	mi.position = pos
 	(parent if parent != null else _model_root).add_child(mi)
 	return mi
-
-func _add_wake_collar(length: float, width: float, pos: Vector3, mat: Material) -> void:
-	# Pointed oval-ish wake foam following the sculpted hull
-	var mesh := _create_flared_hull_mesh(length, width, 0.025, 1.0)
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	_model_root.add_child(mi)
 
 func _create_flared_hull_mesh(length: float, beam: float, height: float, bottom_taper: float = 0.82) -> ArrayMesh:
 	# Smooth 16-point curved naval hull profile: gracefully rounded prow, smooth beam curve, beveled stern

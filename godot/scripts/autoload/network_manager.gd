@@ -5,11 +5,21 @@ signal disconnected()
 signal connection_error(reason: String)
 signal message_received(msg_type: String, payload: Dictionary)
 
+# Replace with your deployed Render.com WebSocket URL (e.g. "wss://another-battle-ws.onrender.com")
+const DEFAULT_WEB_SERVER_URL := "wss://another-battle-ws.onrender.com"
+
 var server_url: String = "ws://127.0.0.1:3006"
 var _socket: WebSocketPeer = null
 var _was_connected: bool = false
 var _connecting: bool = false
 var _connect_timer: float = 0.0
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		server_url = DEFAULT_WEB_SERVER_URL
+		var query_ws = JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('ws') || ''")
+		if query_ws is String and query_ws.strip_edges() != "":
+			server_url = query_ws.strip_edges()
 
 func is_connected_to_server() -> bool:
 	return _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN

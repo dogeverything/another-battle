@@ -1,3 +1,5 @@
+import http from 'node:http';
+import os from 'node:os';
 import { WebSocketServer } from 'ws';
 import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
@@ -6,10 +8,37 @@ import {
   useFogSkill
 } from '../src/shared/CommanderSkills.js';
 
-const PORT = process.env.PORT || 3006;
-const wss = new WebSocketServer({ port: PORT });
-
+const PORT = Number(process.env.PORT) || 3006;
 const rooms = new Map();
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/' || req.url === '/health') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*'
+    });
+    res.end(JSON.stringify({ status: 'ok', service: 'another-battle-ws', activeRooms: rooms.size }));
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+const wss = new WebSocketServer({ server });
+
+// Keep WebSocket connections alive behind cloud proxies (Render/Cloudflare/Railway)
+const heartbeat = setInterval(() => {
+  for (const client of wss.clients) {
+    if (client.isAlive === false) {
+      client.terminate();
+      continue;
+    }
+    client.isAlive = false;
+    client.ping();
+  }
+}, 25000);
+
+wss.on('close', () => clearInterval(heartbeat));
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -85,6 +114,10 @@ function sanitizeEnemyBoardForViewer(enemyBoard) {
 }
 
 wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
   ws.roomCode = null;
   ws.playerIndex = -1;
 
@@ -392,5 +425,15 @@ wss.on('connection', (ws) => {
   });
 });
 
-console.log(`[AnotherBattle WS Server] Listening on ws://localhost:${PORT}`);
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`[AnotherBattle WS Server] Local:  ws://127.0.0.1:${PORT}`);
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        console.log(`[AnotherBattle WS Server] LAN:    ws://${net.address}:${PORT}`);
+      }
+    }
+  }
+});
 
