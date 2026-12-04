@@ -30,6 +30,9 @@
 | **[TASK-08](TASK-08_TACTICAL_RADAR_BATTLE_SCENE.md)** | Màn hình Chiến Đấu Radar Đôi, Vũ khí, Kỹ năng & Local PvP | `src/scenes/BattleScene.js`, `src/utils/RadarRenderer.js` | **P0 (Critical)** | ✅ Hoàn thành |
 | **[TASK-09](TASK-09_WEBSOCKET_MULTIPLAYER_SERVER.md)** | Máy chủ WebSocket Online PvP & Đồng bộ Fog-of-War | `server/index.js`, `src/network/NetworkManager.js` | P1 (High) | ✅ Hoàn thành |
 | **[TASK-10](TASK-10_TACTICAL_AI_AND_AUDIO_VFX_POLISH.md)** | Trí tuệ nhân tạo PvE, Âm thanh WebAudio, Kết quả & Unit Tests | `src/shared/TacticalAI.js`, `src/utils/SoundSynthesizer.js`, `tests/` | P1 (High) | ✅ Hoàn thành |
+| **[TASK-11](TASK-11_THREEJS_3D_FLEET_AND_NATIONAL_FACTIONS.md)** | Đồ họa 3D Three.js, Bàn đấu 2.5D Duel Field & Đặc trưng Quốc gia theo Chỉ huy | `src/three/`, `src/utils/RadarRenderer.js`, `src/scenes/` | P1 (High) | ✅ Hoàn thành |
+| **[TASK-12](TASK-12_MODERN_CIC_3D_MODELS_AND_OCEAN_LIGHTING.md)** | Modern Naval CIC: Nâng cấp Model 3D PBR, Đèn Hàng Hải, Wake Sóng & Ánh Sáng | `src/three/NavalUnits3D.js`, `src/three/ThreeBoardStage.js`, `preview-3d.html` | P1 (High) | ✅ Hoàn thành |
+| **[TASK-13](TASK-13_MODERN_CIC_UI_SYSTEM_AND_HUD.md)** | Modern Naval CIC: Hệ thống Giao diện HUD, Chamfered Glass & Đồng bộ Scenes | `index.html`, `src/utils/RadarRenderer.js`, `src/scenes/` | P1 (High) | ✅ Hoàn thành |
 
 ---
 

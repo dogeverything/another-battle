@@ -39,49 +39,68 @@ export class MenuScene extends Phaser.Scene {
       muteBtn.setText(muted ? '🔇 ÂM THANH: TẮT' : '🔊 ÂM THANH: BẬT');
     });
 
-    // Main Title Banner
-    const titleBox = this.add.rectangle(width / 2, 138, 760, 112, 0x07172b, 0.9);
-    titleBox.setStrokeStyle(2, 0x00f5d4, 0.8);
+    // Main Title Banner (Modern Naval CIC Chamfered Header)
+    const bannerG = this.add.graphics();
+    const bx = width / 2;
+    const by = 138;
+    const bw = 780;
+    const bh = 114;
+    const cut = 14;
+    const pts = [
+      { x: bx - bw / 2 + cut, y: by - bh / 2 },
+      { x: bx + bw / 2, y: by - bh / 2 },
+      { x: bx + bw / 2, y: by + bh / 2 - cut },
+      { x: bx + bw / 2 - cut, y: by + bh / 2 },
+      { x: bx - bw / 2, y: by + bh / 2 },
+      { x: bx - bw / 2, y: by - bh / 2 + cut }
+    ];
+    bannerG.fillStyle(0x0b1728, 0.92);
+    bannerG.fillPoints(pts, true);
+    bannerG.lineStyle(1.5, 0x26415e, 0.95);
+    bannerG.strokePoints(pts, true);
+    bannerG.fillStyle(0x2dd4bf, 0.9);
+    bannerG.fillRect(bx - bw / 2 + 2, by - bh / 2 + cut + 2, 4, bh - cut - 4);
+    bannerG.fillStyle(0xf59e0b, 0.9);
+    bannerG.fillRect(bx + bw / 2 - 6, by - bh / 2 + 4, 4, bh - cut - 6);
 
     this.add.text(width / 2, 118, 'ANOTHER BATTLE', {
       fontFamily: '"Chakra Petch", sans-serif',
       fontSize: '48px',
       fontStyle: '700',
-      color: '#00F5D4',
-      stroke: '#041020',
+      color: '#E2EDF8',
+      stroke: '#040B16',
       strokeThickness: 6
     }).setOrigin(0.5);
 
-    this.add.text(width / 2, 166, 'HẢI CHIẾN RADAR THEO LƯỢT • 22 Ô ĐƠN VỊ • 3 LOẠI ĐẠN • 5 CHỈ HUY', {
+    this.add.text(width / 2, 166, 'MODERN NAVAL CIC • 22 Ô ĐƠN VỊ • 3 LOẠI ĐẠN • 5 CHỈ HUY QUỐC GIA', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '13px',
-      color: '#94A3B8'
+      fontSize: '12.5px',
+      color: '#2DD4BF'
     }).setOrigin(0.5);
 
-    // 3 Game Mode Buttons (Center Column)
+    // 3 Game Mode Buttons (Center Column — Clean, No Redundant Subtitles)
     createTacticalButton(
       this,
       width / 2,
-      260,
+      262,
       440,
-      58,
+      54,
       '🌐 ĐẤU TRỰC TUYẾN (ONLINE PVP)',
       () => {
         this.scene.start('LobbyScene');
       },
       {
-        primaryColor: 0x00f5d4,
-        fontSize: '18px',
-        subLabel: 'Tạo Phòng / Nhập Mã Phòng -> Vào Game -> Chọn Chỉ Huy'
+        primaryColor: 0x2dd4bf,
+        fontSize: '17px'
       }
     );
 
     createTacticalButton(
       this,
       width / 2,
-      336,
+      332,
       440,
-      58,
+      54,
       '⚔️ ĐẤU 2 NGƯỜI CÙNG MÁY (LOCAL PVP)',
       () => {
         this.scene.start('CommanderScene', {
@@ -89,35 +108,33 @@ export class MenuScene extends Phaser.Scene {
         });
       },
       {
-        primaryColor: 0x00bbf9,
-        fontSize: '18px',
-        subLabel: 'Luân phiên 2 Chỉ huy trên 1 thiết bị (Có màn chắn bảo mật)'
+        primaryColor: 0x38bdf8,
+        fontSize: '17px'
       }
     );
 
     createTacticalButton(
       this,
       width / 2,
-      412,
+      402,
       440,
-      58,
-      '🤖 CHIẾN ĐẤU VỚI AI (PVE TACTICAL BOT)',
+      54,
+      '🤖 ĐẤU VỚI AI (PVE)',
       () => {
         this.scene.start('CommanderScene', {
           mode: GAME_MODES.PVE_AI
         });
       },
       {
-        primaryColor: 0xffe66d,
-        fontSize: '18px',
-        subLabel: 'Rèn luyện chiến thuật đối đầu Trí tuệ nhân tạo Hải quân'
+        primaryColor: 0xf59e0b,
+        fontSize: '17px'
       }
     );
 
     // Commander Roster Showcase Strip at Bottom
-    this.add.text(width / 2, 488, '— DANH SÁCH 5 CHỈ HUY HẠM ĐỘI —', {
+    this.add.text(width / 2, 488, 'CHỈ HUY HẠM ĐỘI', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '15px',
+      fontSize: '14px',
       fontStyle: '700',
       color: '#7DD3FC'
     }).setOrigin(0.5);
@@ -129,29 +146,23 @@ export class MenuScene extends Phaser.Scene {
       const cx = startX + idx * spacing;
       const cy = 588;
 
-      const card = this.add.rectangle(cx, cy, 204, 152, 0x081a30, 0.92);
+      const card = this.add.rectangle(cx, cy, 204, 140, 0x0b1728, 0.92);
       card.setStrokeStyle(1.5, cmd.hexColor, 0.75);
 
-      createCommanderBadge(this, cx, cy - 34, 62, cmd);
+      createCommanderBadge(this, cx, cy - 26, 66, cmd);
 
-      this.add.text(cx, cy + 12, cmd.name.toUpperCase(), {
+      this.add.text(cx, cy + 24, cmd.name.toUpperCase(), {
         fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '14px',
+        fontSize: '14.5px',
         fontStyle: '700',
         color: '#FFFFFF'
       }).setOrigin(0.5);
 
-      this.add.text(cx, cy + 30, `Kỹ năng: ${cmd.skillName}`, {
+      this.add.text(cx, cy + 46, cmd.skillName, {
         fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '11px',
+        fontSize: '11.5px',
         fontStyle: '700',
         color: cmd.accentColor
-      }).setOrigin(0.5);
-
-      this.add.text(cx, cy + 52, cmd.phaseLabel, {
-        fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '10px',
-        color: '#94A3B8'
       }).setOrigin(0.5);
     });
   }

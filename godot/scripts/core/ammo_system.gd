@@ -1,0 +1,170 @@
+class_name AmmoSystem
+extends RefCounted
+
+static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dictionary:
+	if not BoardEngine.is_in_bounds(x, y):
+		return {}
+	var cell: Dictionary = target_board["cells"][y][x]
+	if bool(cell["isShot"]):
+		return {}
+
+	cell["isShot"] = true
+	cell["sonarDetected"] = false
+
+	var uid = cell.get("unitId", null)
+	if uid == null or String(uid) == "":
+		cell["isHit"] = false
+		return {
+			"x": x,
+			"y": y,
+			"outcome": "MISS",
+			"isHit": false,
+			"unitSunk": null,
+			"decoyRevealed": null
+		}
+
+	var unit := BoardEngine.find_unit(target_board, String(uid))
+	cell["isHit"] = true
+	var key := "%d,%d" % [x, y]
+	if not unit.is_empty():
+		var hit_cells: Array = unit["hitCells"]
+		if not hit_cells.has(key):
+			hit_cells.append(key)
+
+	var unit_sunk = null
+	var decoy_revealed = null
+
+	if not unit.is_empty() and unit["hitCells"].size() >= int(unit["size"]):
+		unit["isSunk"] = true
+		if bool(unit.get("isDecoy", false)):
+			unit["decoyRevealed"] = true
+			decoy_revealed = {
+				"id": unit["id"],
+				"name": unit["name"],
+				"cells": unit["cells"]
+			}
+		else:
+			unit_sunk = {
+				"id": unit["id"],
+				"name": unit["name"],
+				"size": unit["size"],
+				"cells": unit["cells"]
+			}
+
+	return {
+		"x": x,
+		"y": y,
+		"outcome": "HIT",
+		"isHit": true,
+		"unitId": String(uid),
+		"unitSunk": unit_sunk,
+		"decoyRevealed": decoy_revealed
+	}
+
+static func resolve_fire_shot(
+	attacker_board: Dictionary,
+	defender_board: Dictionary,
+	ammo_type: String,
+	target_x: int,
+	target_y: int,
+	rng: RandomNumberGenerator = null
+) -> Dictionary:
+	if not BoardEngine.is_in_bounds(target_x, target_y):
+		return {"valid": false, "reason": "Tọa độ nằm ngoài bản đồ."}
+
+	var r := rng
+	if r == null:
+		r = RandomNumberGenerator.new()
+		r.randomize()
+
+	var type := ammo_type if ammo_type != "" else GameConstants.AMMO_STANDARD
+	var impacts: Array = []
+
+	if type == GameConstants.AMMO_STANDARD:
+		if bool(defender_board["cells"][target_y][target_x]["isShot"]):
+			return {"valid": false, "reason": "Ô này đã bị bắn trước đó!"}
+		var res := apply_cell_impact(defender_board, target_x, target_y)
+		if not res.is_empty():
+			impacts.append(res)
+
+	elif type == GameConstants.AMMO_CLUSTER:
+		if int(attacker_board["ammo"].get("CLUSTER", 0)) <= 0:
+			return {"valid": false, "reason": "Đã hết Đạn Chùm 3x3!"}
+
+		var cluster_coords: Array = []
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var cx := target_x + dx
+				var cy := target_y + dy
+				if BoardEngine.is_in_bounds(cx, cy) and not bool(defender_board["cells"][cy][cx]["isShot"]):
+					cluster_coords.append({"x": cx, "y": cy})
+
+		if cluster_coords.is_empty():
+			return {"valid": false, "reason": "Toàn bộ vùng 3x3 này đều đã bị bắn!"}
+
+		attacker_board["ammo"]["CLUSTER"] = 0
+		for pt in cluster_coords:
+			var res := apply_cell_impact(defender_board, int(pt["x"]), int(pt["y"]))
+			if not res.is_empty():
+				impacts.append(res)
+
+	elif type == GameConstants.AMMO_RICOCHET:
+		if int(attacker_board["ammo"].get("RICOCHET", 0)) <= 0:
+			return {"valid": false, "reason": "Đã hết Đạn Nảy!"}
+		if bool(defender_board["cells"][target_y][target_x]["isShot"]):
+			return {"valid": false, "reason": "Ô mục tiêu đầu tiên đã bị bắn trước đó!"}
+
+		attacker_board["ammo"]["RICOCHET"] = 0
+
+		var primary_res := apply_cell_impact(defender_board, target_x, target_y)
+		if not primary_res.is_empty():
+			primary_res["bounceIndex"] = 0
+			impacts.append(primary_res)
+
+		var unshot_pool: Array = []
+		for y in range(GameConstants.GRID_SIZE):
+			for x in range(GameConstants.GRID_SIZE):
+				if not bool(defender_board["cells"][y][x]["isShot"]):
+					unshot_pool.append({"x": x, "y": y})
+
+		for b in range(1, 3):
+			if unshot_pool.is_empty():
+				break
+			var rand_idx := r.randi_range(0, unshot_pool.size() - 1)
+			var picked: Dictionary = unshot_pool[rand_idx]
+			unshot_pool.remove_at(rand_idx)
+			var bounce_res := apply_cell_impact(defender_board, int(picked["x"]), int(picked["y"]))
+			if not bounce_res.is_empty():
+				bounce_res["bounceIndex"] = b
+				impacts.append(bounce_res)
+	else:
+		return {"valid": false, "reason": "Loại đạn không hợp lệ."}
+
+	var any_hit := false
+	var sunk_units: Array = []
+	var revealed_decoys: Array = []
+	for imp in impacts:
+		if bool(imp.get("isHit", false)):
+			any_hit = true
+		if imp.get("unitSunk", null) != null:
+			sunk_units.append(imp["unitSunk"])
+		if imp.get("decoyRevealed", null) != null:
+			revealed_decoys.append(imp["decoyRevealed"])
+
+	var game_over := BoardEngine.is_fleet_defeated(defender_board)
+
+	if not any_hit and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
+		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)
+
+	return {
+		"valid": true,
+		"ammoType": type,
+		"targetX": target_x,
+		"targetY": target_y,
+		"impacts": impacts,
+		"anyHit": any_hit,
+		"keepTurn": any_hit and not game_over,
+		"sunkUnits": sunk_units,
+		"revealedDecoys": revealed_decoys,
+		"gameOver": game_over
+	}

@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "phaser": "^3.88.2",
+    "three": "^0.187.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "vite": "^6.2.0"
   }
 }
-

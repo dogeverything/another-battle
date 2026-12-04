@@ -104,42 +104,35 @@ export class DeployScene extends Phaser.Scene {
       { primaryColor: 0x64748b, fontSize: '12px' }
     );
 
-    // Orientation Status Pill above the Grid
-    this.orientationBadgeBg = this.add.rectangle(655, 68, 480, 26, 0x0b213d, 0.92);
-    this.orientationBadgeBg.setStrokeStyle(1.5, 0x00bbf9, 0.8);
+    // Orientation Status Pill above the Grid (Clean & Compact CIC Control Hint)
+    this.orientationBadgeBg = this.add.rectangle(640, 56, 390, 26, 0x0b1728, 0.92);
+    this.orientationBadgeBg.setStrokeStyle(1.2, 0xf59e0b, 0.75);
     this.orientationBadgeText = this.add.text(
-      655,
-      68,
-      '🔄 HƯỚNG ĐẶT HIỆN TẠI: NGANG (━)  |  Nhấn [R] / [SPACE] / Chuột Phải để Xoay',
+      640,
+      56,
+      'HƯỚNG: NGANG ━   •   [R] / Chuột phải: Xoay',
       {
         fontFamily: '"JetBrains Mono", monospace',
         fontSize: '11.5px',
         fontStyle: '700',
-        color: '#FFE66D'
+        color: '#FBBF24'
       }
     ).setOrigin(0.5);
 
-    // 1. Center 10x10 2.5D Duel Field Board Grid (Yu-Gi-Oh Perspective)
+    // 1. Expanded Center 10x10 3D Duel Field Board Grid
     this.boardSpec = {
       style: 'DUEL_FIELD',
-      centerX: 646,
-      topY: 182,
-      bottomY: 505,
-      topWidth: 380,
-      bottomWidth: 530,
+      centerX: 640,
+      topY: 132,
+      bottomY: 590,
+      topWidth: 490,
+      bottomWidth: 690,
       slabDepth: 24
     };
 
-    this.add.text(this.boardSpec.centerX, 128, 'BÀN ĐẤU HẠM ĐỘI 2.5D — DUEL FIELD (10x10)', {
-      fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '15px',
-      fontStyle: '700',
-      color: '#00F5D4'
-    }).setOrigin(0.5);
-
     const baseGraphics = this.add.graphics();
-    drawIsoBoardBase(baseGraphics, this.boardSpec, 0x00f5d4);
-    addIsoBoardLabels(this, this.boardSpec, '10.5px');
+    drawIsoBoardBase(baseGraphics, this.boardSpec, 0xffe66d);
+    addIsoBoardLabels(this, this.boardSpec, '12px');
 
     this.placedGraphics = this.add.graphics();
     this.isoUnitRig = createIsoUnitContainer(this, this.boardSpec);
@@ -195,110 +188,109 @@ export class DeployScene extends Phaser.Scene {
       }
     });
 
-    // 2. Left Panel: Fleet Unit Roster Tray
-    const trayBg = this.add.rectangle(190, 368, 336, 540, 0x07172b, 0.94);
-    trayBg.setStrokeStyle(2, 0x00bbf9, 0.7);
+    // 2. Compact Left Panel: Fleet Unit Roster Tray
+    const leftX = 136;
+    const trayBg = this.add.rectangle(leftX, 368, 248, 548, 0x0b1728, 0.92);
+    trayBg.setStrokeStyle(1.5, 0x26415e, 0.9);
 
-    this.add.text(190, 118, 'DANH SÁCH ĐƠN VỊ (CLICK 🔄 ĐỂ XOAY)', {
+    this.add.text(leftX, 114, 'ĐỘI HÌNH HẠM ĐỘI', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '15px',
+      fontSize: '14px',
       fontStyle: '700',
-      color: '#00BBF9'
+      color: '#FBBF24'
     }).setOrigin(0.5);
 
     this.unitListContainer = this.add.container(0, 0);
     this.buildUnitRosterUI();
 
-    // 3. Right Panel: Commander Card, Deployment Skill & Action Buttons
-    const rightX = 1095;
-    const rightBg = this.add.rectangle(rightX, 368, 320, 540, 0x07172b, 0.94);
-    rightBg.setStrokeStyle(2, this.commander.hexColor, 0.75);
+    // 3. Compact Right Panel: Commander Card, Deployment Skill & Action Buttons
+    const rightX = 1144;
+    const rightBg = this.add.rectangle(rightX, 368, 248, 548, 0x0b1728, 0.92);
+    rightBg.setStrokeStyle(1.5, this.commander.hexColor, 0.72);
 
-    createCommanderBadge(this, rightX - 95, 162, 82, this.commander);
+    createCommanderBadge(this, rightX - 74, 156, 68, this.commander);
 
-    this.add.text(rightX - 42, 126, this.commander.name.toUpperCase(), {
+    this.add.text(rightX - 30, 124, this.commander.name.toUpperCase(), {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '18px',
+      fontSize: '15px',
       fontStyle: '700',
       color: '#FFFFFF'
     });
 
-    this.add.text(rightX - 42, 150, this.commander.title, {
+    this.add.text(rightX - 30, 146, this.commander.title, {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '11px',
+      fontSize: '10px',
       color: '#94A3B8'
     });
 
-    this.add.text(rightX - 42, 172, `⚡ ${this.commander.skillName}`, {
+    this.add.text(rightX - 30, 166, `⚡ ${this.commander.skillName}`, {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '14px',
+      fontSize: '13px',
       fontStyle: '700',
       color: this.commander.accentColor
     });
 
-    this.add.text(rightX, 232, this.commander.description, {
+    this.add.text(rightX, 224, this.commander.description, {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '12px',
+      fontSize: '11.5px',
       color: '#E2F1FF',
       align: 'center',
-      wordWrap: { width: 290 }
+      wordWrap: { width: 226 }
     }).setOrigin(0.5);
 
     // Deployment Skill Button (Active for Kael Vance SPLITTER & Vespera Noctis PHANTOM)
     const isDeploySkill = this.commander.id === 'SPLITTER' || this.commander.id === 'PHANTOM';
     const deploySkillLabel =
       this.commander.id === 'SPLITTER'
-        ? '✂️ KÍCH HOẠT: PHÂN TÁCH ĐƠN VỊ'
+        ? '✂️ PHÂN TÁCH ĐƠN VỊ'
         : this.commander.id === 'PHANTOM'
-          ? '👻 KÍCH HOẠT: THÊM THUYỀN MA (+3 Ô)'
+          ? '👻 THÊM THUYỀN MA (+3 Ô)'
           : `⚡ KỸ NĂNG: ${this.commander.skillName.toUpperCase()}`;
 
     const deploySkillSub =
       this.commander.id === 'SPLITTER'
-        ? 'Tách đơn vị đang chọn (>1 ô) thành 2 tàu nhỏ'
+        ? 'Tách tàu đang chọn thành 2 tàu nhỏ'
         : this.commander.id === 'PHANTOM'
-          ? 'Triệu hồi thêm 1 Thuyền Ma 3 ô làm mồi nhử'
-          : 'Kỹ năng này sẽ kích hoạt chủ động trong trận đấu';
+          ? 'Triệu hồi thêm 1 Thuyền Ma 3 ô'
+          : 'Kích hoạt chủ động trong trận đấu';
 
     this.deploySkillBtn = createTacticalButton(
       this,
       rightX,
-      298,
-      288,
-      52,
+      294,
+      226,
+      46,
       deploySkillLabel,
       () => this.activateDeploymentSkill(),
       {
         primaryColor: this.commander.hexColor,
-        fontSize: '13.5px',
-        subLabel: deploySkillSub,
+        fontSize: '13px',
         disabled: !isDeploySkill
       }
     );
 
-    // Prominent Rotate Button (rotates both unplaced preview AND already-placed selected unit!)
+    // Prominent Rotate Button (Clean & Concise)
     this.rotateBtn = createTacticalButton(
       this,
       rightX,
-      368,
-      288,
-      52,
-      '🔄 XOAY ĐƠN VỊ ĐANG CHỌN (R / SPACE)',
+      362,
+      226,
+      46,
+      '🔄 XOAY TÀU [R]',
       () => this.rotateSelectedUnit(),
       {
-        primaryColor: 0x00bbf9,
-        fontSize: '14px',
-        subLabel: 'Đang đặt: NGANG (━) -> Nhấn để đổi sang DỌC (┃)'
+        primaryColor: 0xf59e0b,
+        fontSize: '13.5px'
       }
     );
 
     createTacticalButton(
       this,
-      rightX - 74,
-      432,
-      140,
-      44,
-      '🎲 XẾP NGẪU NHIÊN',
+      rightX - 58,
+      424,
+      108,
+      40,
+      '🎲 XẾP NHANH',
       () => {
         SoundFX.playClick(640);
         autoPlaceFleet(this.board, true);
@@ -307,16 +299,16 @@ export class DeployScene extends Phaser.Scene {
         this.updateUnitRosterUI();
         this.redrawBoard();
       },
-      { primaryColor: 0xffe66d, fontSize: '13px' }
+      { primaryColor: 0x2dd4bf, fontSize: '11.5px' }
     );
 
     createTacticalButton(
       this,
-      rightX + 74,
-      432,
-      140,
-      44,
-      '🗑️ ĐẶT LẠI HẾT',
+      rightX + 58,
+      424,
+      108,
+      40,
+      '🗑️ XÓA HẾT',
       () => {
         SoundFX.playClick(420);
         clearAllPlacements(this.board);
@@ -325,34 +317,33 @@ export class DeployScene extends Phaser.Scene {
         this.updateUnitRosterUI();
         this.redrawBoard();
       },
-      { primaryColor: 0xff6b35, fontSize: '13px' }
+      { primaryColor: 0xef4444, fontSize: '11.5px' }
     );
 
     this.statusToast = this.add.text(
       rightX,
-      492,
-      'Mẹo: Nhấn R, Phím Cách (Space) hoặc Chuột Phải để xoay tàu bất kỳ lúc nào!',
+      484,
+      '',
       {
         fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '11.5px',
-        color: '#7DD3FC',
+        fontSize: '11px',
+        color: '#94A3B8',
         align: 'center',
-        wordWrap: { width: 290 }
+        wordWrap: { width: 224 }
       }
     ).setOrigin(0.5);
 
     this.readyBtn = createTacticalButton(
       this,
       rightX,
-      570,
-      288,
-      64,
-      '⚔️ SẴN SÀNG XUẤT KÍCH',
+      566,
+      226,
+      56,
+      '⚔️ XUẤT KÍCH',
       () => this.confirmDeployment(),
       {
-        primaryColor: 0x00f5d4,
-        fontSize: '18px',
-        subLabel: 'Đặt đủ toàn bộ đơn vị để bắt đầu',
+        primaryColor: 0x22c55e,
+        fontSize: '16px',
         disabled: true
       }
     );
@@ -378,18 +369,14 @@ export class DeployScene extends Phaser.Scene {
   }
 
   updateOrientationLabels() {
-    const oriLabel = this.currentOrientation === 'H' ? 'NGANG (━)' : 'DỌC (┃)';
-    const nextLabel = this.currentOrientation === 'H' ? 'DỌC (┃)' : 'NGANG (━)';
+    const oriLabel = this.currentOrientation === 'H' ? 'NGANG ━' : 'DỌC ┃';
     if (this.orientationBadgeText) {
       this.orientationBadgeText.setText(
-        `🔄 HƯỚNG ĐẶT HIỆN TẠI: ${oriLabel}  |  Nhấn [R] / [SPACE] / Chuột Phải để Xoay`
+        `HƯỚNG: ${oriLabel}   •   [R] / Chuột phải: Xoay`
       );
     }
     if (this.rotateBtn) {
-      this.rotateBtn.setLabel(
-        '🔄 XOAY ĐƠN VỊ ĐANG CHỌN (R / SPACE)',
-        `Hướng hiện tại: ${oriLabel} -> Nhấn để đổi sang ${nextLabel}`
-      );
+      this.rotateBtn.setLabel(`🔄 XOAY TÀU [R] (${oriLabel})`);
     }
   }
 
@@ -479,11 +466,11 @@ export class DeployScene extends Phaser.Scene {
       const y = startY + idx * rowH;
       const isSelected = unit.id === this.selectedUnitId;
 
-      const rowContainer = this.add.container(190, y);
+      const rowContainer = this.add.container(136, y);
 
-      // Left clickable body for selecting the unit (no overlap with rotate button)
-      const bg = this.add.rectangle(-36, 0, 236, 46, isSelected ? 0x13355e : 0x0a1c34, 0.95);
-      const borderCol = isSelected ? 0xffe66d : unit.placed ? 0x00f5d4 : 0x334155;
+      // Left clickable body for selecting the unit (compact 228px row)
+      const bg = this.add.rectangle(-24, 0, 174, 46, isSelected ? 0x13355e : 0x0a1c34, 0.95);
+      const borderCol = isSelected ? 0xffe66d : unit.placed ? 0x22c55e : 0x334155;
       bg.setStrokeStyle(isSelected ? 2.5 : 1.5, borderCol, 1);
       bg.setInteractive({ useHandCursor: true });
 
@@ -494,16 +481,16 @@ export class DeployScene extends Phaser.Scene {
           : '[NGANG ━]'
         : '[DẤU +]';
 
-      const nameLabel = this.add.text(-144, -9, `${statusIcon} ${unit.name}`, {
+      const nameLabel = this.add.text(-104, -9, `${statusIcon} ${unit.shortName || unit.name}`, {
         fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '13.5px',
+        fontSize: '13px',
         fontStyle: '700',
-        color: unit.placed ? '#00F5D4' : '#FFFFFF'
+        color: unit.placed ? '#4ADE80' : '#FFFFFF'
       });
 
-      const subLabel = this.add.text(-144, 8, `${unit.size} ô • ${oriTag}`, {
+      const subLabel = this.add.text(-104, 8, `${unit.size} ô • ${oriTag}`, {
         fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '10.5px',
+        fontSize: '10px',
         color: unit.isDecoy ? '#C77DFF' : '#94A3B8'
       });
 
@@ -512,15 +499,14 @@ export class DeployScene extends Phaser.Scene {
       let rotBtnBg = null;
       let rotBtnTxt = null;
 
-      // Dedicated per-unit Rotate button [🔄 XOAY] on rotatable units (placed at x: 112, non-overlapping)
       if (unit.rotatable) {
-        rotBtnBg = this.add.rectangle(112, 0, 60, 36, 0x0e2a4c, 1);
-        rotBtnBg.setStrokeStyle(1.5, 0x00bbf9, 0.9);
+        rotBtnBg = this.add.rectangle(88, 0, 44, 36, 0x0e2a4c, 1);
+        rotBtnBg.setStrokeStyle(1.5, 0xffe66d, 0.9);
         rotBtnBg.setInteractive({ useHandCursor: true });
 
-        rotBtnTxt = this.add.text(112, 0, '🔄 XOAY', {
+        rotBtnTxt = this.add.text(88, 0, '🔄', {
           fontFamily: '"Chakra Petch", sans-serif',
-          fontSize: '11px',
+          fontSize: '13px',
           fontStyle: '700',
           color: '#FFE66D'
         }).setOrigin(0.5);
@@ -534,9 +520,9 @@ export class DeployScene extends Phaser.Scene {
 
         rowContainer.add([rotBtnBg, rotBtnTxt]);
       } else {
-        const fixedTxt = this.add.text(112, 0, 'CỐ ĐỊNH', {
+        const fixedTxt = this.add.text(88, 0, '✚', {
           fontFamily: '"JetBrains Mono", monospace',
-          fontSize: '10px',
+          fontSize: '13px',
           color: '#64748B'
         }).setOrigin(0.5);
         rowContainer.add(fixedTxt);
@@ -582,7 +568,7 @@ export class DeployScene extends Phaser.Scene {
       if (!row) return;
 
       const isSelected = unit.id === this.selectedUnitId;
-      const borderCol = isSelected ? 0xffe66d : unit.placed ? 0x00f5d4 : 0x334155;
+      const borderCol = isSelected ? 0xffe66d : unit.placed ? 0x22c55e : 0x334155;
 
       row.bg.setFillStyle(isSelected ? 0x13355e : 0x0a1c34, 0.95);
       row.bg.setStrokeStyle(isSelected ? 2.5 : 1.5, borderCol, 1);
@@ -594,14 +580,14 @@ export class DeployScene extends Phaser.Scene {
           : '[NGANG ━]'
         : '[DẤU +]';
 
-      row.nameLabel.setText(`${statusIcon} ${unit.name}`);
-      row.nameLabel.setColor(unit.placed ? '#00F5D4' : '#FFFFFF');
+      row.nameLabel.setText(`${statusIcon} ${unit.shortName || unit.name}`);
+      row.nameLabel.setColor(unit.placed ? '#4ADE80' : '#FFFFFF');
 
       row.subLabel.setText(`${unit.size} ô • ${oriTag}`);
       row.subLabel.setColor(unit.isDecoy ? '#C77DFF' : '#94A3B8');
 
       if (row.rotBtnBg) {
-        row.rotBtnBg.setStrokeStyle(1.5, isSelected ? 0xffe66d : 0x00bbf9, 0.9);
+        row.rotBtnBg.setStrokeStyle(1.5, 0xffe66d, 0.9);
       }
     });
   }
@@ -707,6 +693,7 @@ export class DeployScene extends Phaser.Scene {
       this.boardSpec,
       {
         selectedUnitId: this.selectedUnitId,
+        commanderId: this.commander.id,
         fallbackGraphics: this.placedGraphics
       }
     );
@@ -728,11 +715,12 @@ export class DeployScene extends Phaser.Scene {
         this.hoverCell.y,
         this.currentOrientation
       );
-      const col = valid ? 0x00f5d4 : 0xff2a54;
+      const fillCol = valid ? 0x22c55e : 0xef4444;
+      const strokeCol = valid ? 0xfef08a : 0xfecdd3;
 
       for (const pt of previewCells) {
         if (pt.x >= 0 && pt.x < GRID_SIZE && pt.y >= 0 && pt.y < GRID_SIZE) {
-          drawIsoCellDiamond(this.previewGraphics, pt.x, pt.y, this.boardSpec, col, 0.34, col, 0.92, 2, 0.06);
+          drawIsoCellDiamond(this.previewGraphics, pt.x, pt.y, this.boardSpec, fillCol, 0.55, strokeCol, 1.0, 2.5, 0.05);
         }
       }
     }

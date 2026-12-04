@@ -1,97 +1,162 @@
 import { GRID_SIZE, COL_LABELS, ROW_LABELS } from '../shared/constants.js';
 import { SoundFX } from './SoundSynthesizer.js';
+import { ThreeBoardStage } from '../three/ThreeBoardStage.js';
+
+let threeStageCounter = 0;
 
 /**
- * Draws the ambient tactical radar background with concentric rings, grid, and HUD top bar
+ * Modern Naval CIC (Combat Information Center) Color System
+ */
+export const CIC_THEME = {
+  bgDeep: 0x050c17,
+  bgRadialOuter: 0x0a1729,
+  bgRadialInner: 0x0e223b,
+  panelFill: 0x0b1728,
+  panelHover: 0x132842,
+  steelBorder: 0x26415e,
+  teal: 0x2dd4bf,
+  amber: 0xf59e0b,
+  crimson: 0xef4444,
+  sky: 0x38bdf8,
+  oceanLight: 0x103052,
+  oceanDark: 0x0b2440,
+  bezelDark: 0x0e1d30,
+  bezelMid: 0x152a42
+};
+
+/**
+ * Draws the Modern Naval CIC ambient command console background with subtle tactical grid & top bar
  */
 export function createRadarBackground(scene) {
   const { width, height } = scene.scale;
   const g = scene.add.graphics();
 
-  // Deep naval background
-  g.fillStyle(0x040b14, 1);
+  // Deep naval steel console backdrop
+  g.fillStyle(CIC_THEME.bgDeep, 1);
   g.fillRect(0, 0, width, height);
 
-  // Subtle radial ocean glow in center
-  g.fillStyle(0x071a30, 0.45);
-  g.fillCircle(width / 2, height / 2, 460);
-  g.fillStyle(0x09223d, 0.35);
-  g.fillCircle(width / 2, height / 2, 280);
+  // Subtle layered radial sonar depth glow
+  g.fillStyle(CIC_THEME.bgRadialOuter, 0.55);
+  g.fillCircle(width / 2, height / 2 + 24, 520);
+  g.fillStyle(CIC_THEME.bgRadialInner, 0.35);
+  g.fillCircle(width / 2, height / 2 + 24, 300);
 
-  // Subtle coordinate grid lines
-  g.lineStyle(1, 0x00f5d4, 0.045);
-  for (let x = 0; x < width; x += 40) {
-    g.lineBetween(x, 0, x, height);
+  // Fine tactical coordinate grid
+  g.lineStyle(1, CIC_THEME.sky, 0.045);
+  for (let x = 0; x < width; x += 48) {
+    g.lineBetween(x, 54, x, height);
   }
-  for (let y = 0; y < height; y += 40) {
+  for (let y = 54; y < height; y += 48) {
     g.lineBetween(0, y, width, y);
   }
 
-  // Concentric radar rings at center
-  g.lineStyle(1, 0x00f5d4, 0.08);
-  [140, 260, 380, 500].forEach((r) => {
-    g.strokeCircle(width / 2, height / 2, r);
+  // Clean concentric range rings
+  g.lineStyle(1, CIC_THEME.teal, 0.075);
+  [160, 290, 420, 550].forEach((r) => {
+    g.strokeCircle(width / 2, height / 2 + 24, r);
   });
 
-  // Crosshair axis lines
-  g.lineStyle(1, 0x00bbf9, 0.06);
+  // Subtle axis crosshairs
+  g.lineStyle(1, CIC_THEME.sky, 0.06);
   g.lineBetween(width / 2, 54, width / 2, height);
-  g.lineBetween(0, height / 2, width, height / 2);
+  g.lineBetween(0, height / 2 + 24, width, height / 2 + 24);
 
-  // Top HUD Framing Bar
-  g.fillStyle(0x071528, 0.96);
+  // Top CIC Command Console Bar (Dark Steel Glass + Amber/Teal Trim)
+  g.fillStyle(0x081322, 0.97);
   g.fillRect(0, 0, width, 54);
-  g.lineStyle(1.5, 0x00f5d4, 0.45);
+  g.fillStyle(CIC_THEME.teal, 0.85);
+  g.fillRect(0, 0, 5, 54);
+  g.fillStyle(CIC_THEME.amber, 0.85);
+  g.fillRect(width - 5, 0, 5, 54);
+
+  // Bottom border line of top bar with crisp tactical highlight
+  g.lineStyle(1, CIC_THEME.steelBorder, 0.9);
   g.lineBetween(0, 54, width, 54);
+  g.lineStyle(2, CIC_THEME.teal, 0.65);
+  g.lineBetween(0, 54, 240, 54);
+  g.lineStyle(2, CIC_THEME.amber, 0.55);
+  g.lineBetween(width - 220, 54, width, 54);
 
   return g;
 }
 
 /**
- * Creates a stylized tactical button with chamfered corners, top highlight, and hover/click animations
+ * Draws a chamfered (cut-corner) Modern Naval CIC rectangle path on a Phaser Graphics object
+ */
+function drawChamferedPanel(g, w, h, cut, fillColor, fillAlpha, strokeColor, strokeAlpha, strokeWidth = 1.5) {
+  const hw = w / 2;
+  const hh = h / 2;
+  const pts = [
+    { x: -hw + cut, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh - cut },
+    { x: hw - cut, y: hh },
+    { x: -hw, y: hh },
+    { x: -hw, y: -hh + cut }
+  ];
+  g.fillStyle(fillColor, fillAlpha);
+  g.fillPoints(pts, true);
+  if (strokeWidth > 0 && strokeAlpha > 0) {
+    g.lineStyle(strokeWidth, strokeColor, strokeAlpha);
+    g.strokePoints(pts, true);
+  }
+}
+
+/**
+ * Creates a Modern Naval CIC chamfered glass tactical button with crisp metallic bevel & hover feedback
  */
 export function createTacticalButton(scene, x, y, w, h, label, onClick, options = {}) {
   const {
-    primaryColor = 0x00f5d4,
-    fillColor = 0x0b213d,
-    textColor = '#E2F1FF',
+    primaryColor = CIC_THEME.teal,
+    fillColor = CIC_THEME.panelFill,
+    textColor = '#E2EDF8',
     fontSize = '15px',
     subLabel = null,
     disabled = false
   } = options;
 
   const container = scene.add.container(x, y);
+  const cut = Math.min(10, Math.floor(h * 0.24));
 
-  const bg = scene.add.rectangle(0, 0, w, h, fillColor, 0.94);
-  bg.setStrokeStyle(1.5, disabled ? 0x334155 : primaryColor, disabled ? 0.35 : 0.75);
+  // Invisible hit-area rectangle so pointer interaction stays 100% crisp and reliable
+  const bg = scene.add.rectangle(0, 0, w, h, fillColor, 0.001);
+  const panelG = scene.add.graphics();
 
-  const cornerG = scene.add.graphics();
-  const drawCorners = (col, isHover = false) => {
-    cornerG.clear();
+  const drawState = (state) => {
+    panelG.clear();
     const hw = w / 2;
     const hh = h / 2;
-    const cl = 10;
+    const cl = Math.min(10, Math.floor(h * 0.25));
 
-    // Subtle top inner bevel highlight
-    cornerG.lineStyle(1, col, isHover ? 0.55 : 0.25);
-    cornerG.lineBetween(-hw + 4, -hh + 2, hw - 4, -hh + 2);
+    if (state === 'disabled') {
+      drawChamferedPanel(panelG, w, h, cut, 0x08111f, 0.72, 0x26384d, 0.55, 1);
+      return;
+    }
 
-    // Bright L-shaped corner brackets
-    cornerG.lineStyle(2.5, col, isHover ? 1 : 0.9);
-    // Top-left
-    cornerG.lineBetween(-hw, -hh + cl, -hw, -hh);
-    cornerG.lineBetween(-hw, -hh, -hw + cl, -hh);
-    // Top-right
-    cornerG.lineBetween(hw - cl, -hh, hw, -hh);
-    cornerG.lineBetween(hw, -hh, hw, -hh + cl);
-    // Bottom-left
-    cornerG.lineBetween(-hw, hh - cl, -hw, hh);
-    cornerG.lineBetween(-hw, hh, -hw + cl, hh);
-    // Bottom-right
-    cornerG.lineBetween(hw - cl, hh, hw, hh);
-    cornerG.lineBetween(hw, hh, hw, hh - cl);
+    const isHover = state === 'hover';
+    const baseFill = isHover ? CIC_THEME.panelHover : fillColor;
+    const borderCol = isHover ? primaryColor : CIC_THEME.steelBorder;
+    const borderAlpha = isHover ? 0.95 : 0.85;
+
+    drawChamferedPanel(panelG, w, h, cut, baseFill, isHover ? 0.98 : 0.92, borderCol, borderAlpha, isHover ? 1.8 : 1.2);
+
+    // Subtle glass top edge highlight
+    panelG.lineStyle(1, 0xffffff, isHover ? 0.2 : 0.08);
+    panelG.lineBetween(-hw + cut + 2, -hh + 1.5, hw - 3, -hh + 1.5);
+
+    // Left vertical tactical accent bar
+    panelG.fillStyle(primaryColor, isHover ? 1 : 0.85);
+    panelG.fillRect(-hw + 2, -hh + cut + 2, 3, h - cut - 4);
+
+    // Crisp corner brackets
+    panelG.lineStyle(2, isHover ? 0xffffff : primaryColor, isHover ? 0.95 : 0.78);
+    panelG.lineBetween(hw - cl, -hh, hw, -hh);
+    panelG.lineBetween(hw, -hh, hw, -hh + cl);
+    panelG.lineBetween(-hw, hh - cl, -hw, hh);
+    panelG.lineBetween(-hw, hh, -hw + cl, hh);
   };
-  drawCorners(disabled ? 0x475569 : primaryColor, false);
+
+  drawState(disabled ? 'disabled' : 'normal');
 
   const mainText = scene.add.text(0, subLabel ? -7 : 0, label, {
     fontFamily: '"Chakra Petch", sans-serif',
@@ -100,14 +165,14 @@ export function createTacticalButton(scene, x, y, w, h, label, onClick, options 
     color: disabled ? '#64748B' : textColor
   }).setOrigin(0.5);
 
-  container.add([bg, cornerG, mainText]);
+  container.add([bg, panelG, mainText]);
 
   let subTextObj = null;
   if (subLabel) {
     subTextObj = scene.add.text(0, 11, subLabel, {
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: '11px',
-      color: disabled ? '#475569' : '#94A3B8'
+      color: disabled ? '#475569' : '#8AA2BE'
     }).setOrigin(0.5);
     container.add(subTextObj);
   }
@@ -120,25 +185,23 @@ export function createTacticalButton(scene, x, y, w, h, label, onClick, options 
 
   bg.on('pointerover', () => {
     if (container.isDisabled) return;
-    bg.setFillStyle(0x153b68, 1);
-    bg.setStrokeStyle(2, 0xffffff, 0.9);
-    drawCorners(0xffffff, true);
-    container.setScale(1.02);
+    drawState('hover');
+    mainText.setColor('#FFFFFF');
+    container.setScale(1.015);
     SoundFX.playClick(540);
   });
 
   bg.on('pointerout', () => {
     if (container.isDisabled) return;
-    bg.setFillStyle(fillColor, 0.94);
-    bg.setStrokeStyle(1.5, primaryColor, 0.75);
-    drawCorners(primaryColor, false);
+    drawState('normal');
+    mainText.setColor(textColor);
     container.setScale(1);
   });
 
   bg.on('pointerdown', () => {
     if (container.isDisabled) return;
     SoundFX.playClick(780);
-    container.setScale(0.97);
+    container.setScale(0.98);
     scene.time.delayedCall(70, () => {
       if (container.scene) container.setScale(1);
       if (onClick) onClick();
@@ -149,16 +212,12 @@ export function createTacticalButton(scene, x, y, w, h, label, onClick, options 
     container.isDisabled = flag;
     if (flag) {
       bg.disableInteractive();
-      bg.setFillStyle(0x091324, 0.72);
-      bg.setStrokeStyle(1.5, 0x334155, 0.45);
       mainText.setColor('#64748B');
-      drawCorners(0x334155, false);
+      drawState('disabled');
     } else {
       bg.setInteractive({ useHandCursor: true });
-      bg.setFillStyle(fillColor, 0.94);
-      bg.setStrokeStyle(1.5, primaryColor, 0.75);
       mainText.setColor(textColor);
-      drawCorners(primaryColor, false);
+      drawState('normal');
     }
   };
 
@@ -209,10 +268,10 @@ export function drawBoardGridBase(scene, originX, originY, cellSize, title, acce
     color: '#E2F1FF'
   }).setOrigin(0.5);
 
-  // Ocean Grid cells with subtle bathymetric checkerboard
+  // Ocean Grid cells with Modern Naval CIC deep tactical ocean checkerboard
   for (let y = 0; y < GRID_SIZE; y++) {
     for (let x = 0; x < GRID_SIZE; x++) {
-      const shade = (x + y) % 2 === 0 ? 0x071b34 : 0x08203d;
+      const shade = (x + y) % 2 === 0 ? CIC_THEME.oceanLight : CIC_THEME.oceanDark;
       g.fillStyle(shade, 1);
       g.fillRect(originX + x * cellSize, originY + y * cellSize, cellSize, cellSize);
     }
@@ -558,29 +617,20 @@ export function drawIsoCellDiamond(
 }
 
 /**
- * Draws a high-contrast Sunk Zone highlight (crimson/purple fill, subtle X hatch, and glowing outer contour)
+ * Draws a clean, uncluttered Sunk Zone highlight (subtle dark-crimson shadow + single outer perimeter border)
  */
 export function drawSunkUnitZone(graphics, unit, spec) {
   if (!unit || !unit.isSunk || !unit.cells || unit.cells.length === 0) return;
-  const zoneCol = unit.isDecoy ? 0xc77dff : 0xff2a54;
+  const zoneCol = unit.isDecoy ? 0x581c87 : 0x7f1d1d;
   const borderCol = unit.isDecoy ? 0xf0abfc : 0xffbe0b;
   const cellSet = new Set(unit.cells.map((c) => `${c.x},${c.y}`));
 
   for (const pt of unit.cells) {
-    // 1. Dark crimson/purple fill + inner cell border
-    drawIsoCellDiamond(graphics, pt.x, pt.y, spec, zoneCol, 0.34, borderCol, 0.35, 1.0, 0.03);
+    // Clean dark-red/purple shadow fill without noisy X hatches
+    drawIsoCellDiamond(graphics, pt.x, pt.y, spec, zoneCol, 0.52, null, 0, 0, 0.02);
 
-    // 2. Subtle X hatch across the sunk cell
-    const tl = gridToIso(pt.x + 0.18, pt.y + 0.18, spec);
-    const tr = gridToIso(pt.x + 0.82, pt.y + 0.18, spec);
-    const br = gridToIso(pt.x + 0.82, pt.y + 0.82, spec);
-    const bl = gridToIso(pt.x + 0.18, pt.y + 0.82, spec);
-    graphics.lineStyle(1.5, zoneCol, 0.55);
-    graphics.lineBetween(tl.x, tl.y, br.x, br.y);
-    graphics.lineBetween(tr.x, tr.y, bl.x, bl.y);
-
-    // 3. Thick high-contrast glowing outer perimeter (Amber Gold / Neon Lavender)
-    graphics.lineStyle(3, borderCol, 0.98);
+    // Crisp outer perimeter along exposed unit edges only
+    graphics.lineStyle(2.5, borderCol, 0.95);
     if (!cellSet.has(`${pt.x},${pt.y - 1}`)) {
       const a = gridToIso(pt.x, pt.y, spec);
       const b = gridToIso(pt.x + 1, pt.y, spec);
@@ -628,8 +678,8 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
       true
     );
 
-    // 2. Angled Side Energy Rails (Yu-Gi-Oh Duel Disk Wings)
-    graphics.fillStyle(0x091d38, 0.96);
+    // 2. Angled Side Machined Steel Bezel Rails (Modern Naval CIC)
+    graphics.fillStyle(CIC_THEME.bezelDark, 0.98);
     graphics.fillPoints(
       [
         { x: farLeft.x - 12, y: farLeft.y - 4 },
@@ -648,12 +698,12 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
       ],
       true
     );
-    graphics.lineStyle(2, accentColor, 0.7);
+    graphics.lineStyle(1.6, CIC_THEME.steelBorder, 0.95);
     graphics.lineBetween(farLeft.x - 12, farLeft.y - 4, nearLeft.x - 16, nearLeft.y + 6);
     graphics.lineBetween(farRight.x + 12, farRight.y - 4, nearRight.x + 16, nearRight.y + 6);
 
-    // 3. Front 3D Duel Disk Bevel Facing Camera
-    graphics.fillStyle(0x06162c, 0.98);
+    // 3. Front 3D CIC Console Bevel Facing Camera
+    graphics.fillStyle(CIC_THEME.bezelMid, 0.98);
     graphics.fillPoints(
       [
         nearLeft,
@@ -664,13 +714,13 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
       true
     );
 
-    // Glowing vertical energy vents on front bevel
-    graphics.lineStyle(1.5, accentColor, 0.35);
+    // Subtle telemetry ticks on front bevel
+    graphics.lineStyle(1.2, CIC_THEME.sky, 0.35);
     for (let i = 1; i < GRID_SIZE; i++) {
       const p = gridToIso(i, GRID_SIZE, spec);
-      graphics.lineBetween(p.x, p.y + 2, p.x, p.y + depth - 2);
+      graphics.lineBetween(p.x, p.y + 3, p.x, p.y + depth - 3);
     }
-    graphics.lineStyle(2.5, accentColor, 0.8);
+    graphics.lineStyle(2.2, accentColor, 0.9);
     graphics.lineBetween(
       nearLeft.x + 8,
       nearLeft.y + depth,
@@ -678,16 +728,25 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
       nearRight.y + depth
     );
 
-    // 4. Perspective 10x10 Holographic Ocean Tiles
+    // 4. Perspective 10x10 Modern Naval CIC Tactical Ocean Checkerboard
     for (let y = 0; y < GRID_SIZE; y++) {
       for (let x = 0; x < GRID_SIZE; x++) {
-        const shade = (x + y) % 2 === 0 ? 0x071d38 : 0x092547;
+        const isLight = (x + y) % 2 === 0;
+        const shade = isLight ? CIC_THEME.oceanLight : CIC_THEME.oceanDark;
         drawIsoCellDiamond(graphics, x, y, spec, shade, 1);
+
+        // Subtle sunlit wave crest lines inside each cell
+        const w1 = gridToIso(x + 0.18, y + 0.36, spec);
+        const w2 = gridToIso(x + 0.52, y + 0.28, spec);
+        const w3 = gridToIso(x + 0.82, y + 0.38, spec);
+        graphics.lineStyle(1.2, 0xe0f2fe, isLight ? 0.38 : 0.26);
+        graphics.lineBetween(w1.x, w1.y, w2.x, w2.y);
+        graphics.lineBetween(w2.x, w2.y, w3.x, w3.y);
       }
     }
 
     // 5. Perspective Grid Lines
-    graphics.lineStyle(1, accentColor, 0.28);
+    graphics.lineStyle(1.2, 0xe0f2fe, 0.48);
     for (let i = 0; i <= GRID_SIZE; i++) {
       const a1 = gridToIso(i, 0, spec);
       const a2 = gridToIso(i, GRID_SIZE, spec);
@@ -765,10 +824,10 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
   graphics.lineBetween(leftCorner.x, leftCorner.y + depth, bottomCorner.x, bottomCorner.y + depth);
   graphics.lineBetween(bottomCorner.x, bottomCorner.y + depth, rightCorner.x, rightCorner.y + depth);
 
-  // Top 10x10 Bathymetric Ocean Diamond Tiles
+  // Top 10x10 Bright Morning-Sea Checkerboard Diamond Tiles
   for (let y = 0; y < GRID_SIZE; y++) {
     for (let x = 0; x < GRID_SIZE; x++) {
-      const shade = (x + y) % 2 === 0 ? 0x071d38 : 0x092445;
+      const shade = (x + y) % 2 === 0 ? 0x38bdf8 : 0x0284c7;
       drawIsoCellDiamond(graphics, x, y, spec, shade, 1);
     }
   }
@@ -793,24 +852,28 @@ export function drawIsoBoardBase(graphics, spec, accentColor = 0x00f5d4) {
 /**
  * Adds crisp A..J and 1..10 coordinate labels along the upper-right and upper-left 2.5D edges
  */
-export function addIsoBoardLabels(scene, spec, fontSize = '11px') {
+export function addIsoBoardLabels(scene, spec, fontSize = '12px') {
   const isDuel = spec.style === 'DUEL_FIELD';
   for (let x = 0; x < GRID_SIZE; x++) {
-    const pt = gridToIso(x + 0.5, isDuel ? -0.55 : -0.45, spec);
+    const pt = gridToIso(x + 0.5, isDuel ? -0.46 : -0.45, spec);
     scene.add.text(pt.x, pt.y, COL_LABELS[x], {
       fontFamily: '"JetBrains Mono", monospace',
       fontSize,
       fontStyle: '700',
-      color: '#7DD3FC'
+      color: '#FEF08A',
+      stroke: '#041020',
+      strokeThickness: 3.5
     }).setOrigin(0.5);
   }
   for (let y = 0; y < GRID_SIZE; y++) {
-    const pt = gridToIso(isDuel ? -0.62 : -0.45, y + 0.5, spec);
+    const pt = gridToIso(isDuel ? -0.52 : -0.45, y + 0.5, spec);
     scene.add.text(pt.x, pt.y, ROW_LABELS[y], {
       fontFamily: '"JetBrains Mono", monospace',
       fontSize,
       fontStyle: '700',
-      color: '#7DD3FC'
+      color: '#FEF08A',
+      stroke: '#041020',
+      strokeThickness: 3.5
     }).setOrigin(0.5);
   }
 }
@@ -821,7 +884,13 @@ export function addIsoBoardLabels(scene, spec, fontSize = '11px') {
 export function createIsoUnitContainer(scene, spec) {
   if (spec.style === 'DUEL_FIELD') {
     const inner = scene.add.container(0, 0);
-    return { outer: inner, inner };
+    const threeStage = new ThreeBoardStage(
+      scene,
+      `three_board_stage_${++threeStageCounter}`,
+      scene.scale?.width || 1280,
+      scene.scale?.height || 720
+    );
+    return { outer: inner, inner, threeStage };
   }
   const outer = scene.add.container(spec.centerX, spec.topY);
   outer.setScale(1, spec.tileH / spec.tileW);
@@ -832,10 +901,15 @@ export function createIsoUnitContainer(scene, spec) {
 }
 
 /**
- * Renders 2D ship & command base sprites onto the 2.5D board with floating shadows
+ * Renders 3D Three.js naval models (in DUEL_FIELD mode) or 2.5D sprites onto the board
  */
 export function renderIsoUnitSprites(scene, isoRig, units, spec, options = {}) {
-  if (!isoRig || !isoRig.inner) return;
+  if (!isoRig) return;
+  if (isoRig.threeStage) {
+    isoRig.threeStage.syncUnits(units, spec, options);
+    return;
+  }
+  if (!isoRig.inner) return;
   isoRig.inner.removeAll(true);
 
   const { onlySunk = false, selectedUnitId = null, fallbackGraphics = null } = options;
@@ -949,14 +1023,19 @@ export function renderIsoUnitSprites(scene, isoRig, units, spec, options = {}) {
 }
 
 /**
- * Draws a Commander Avatar badge with fallback procedural portrait if texture isn't loaded
+ * Draws a Modern Naval CIC Commander Dossier Avatar Badge with cut-corner steel frame & national accent bar
  */
 export function createCommanderBadge(scene, x, y, size, commander) {
   const container = scene.add.container(x, y);
+  const g = scene.add.graphics();
+  const cut = Math.max(6, Math.floor(size * 0.14));
 
-  const frame = scene.add.rectangle(0, 0, size, size, 0x07172b, 1);
-  frame.setStrokeStyle(2.5, commander.hexColor, 1);
-  container.add(frame);
+  drawChamferedPanel(g, size + 4, size + 4, cut, CIC_THEME.panelFill, 0.96, commander.hexColor, 0.92, 2);
+  // Subtle inner corner tick
+  const half = size / 2;
+  g.fillStyle(commander.hexColor, 0.95);
+  g.fillRect(-half - 1, -half + cut, 3, size - cut * 2);
+  container.add(g);
 
   if (scene.textures.exists(commander.portraitKey)) {
     const img = scene.add.image(0, 0, commander.portraitKey);

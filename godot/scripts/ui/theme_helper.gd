@@ -1,0 +1,112 @@
+class_name ThemeHelper
+extends RefCounted
+
+const COL_BG_DARK := Color("#0A121E")
+const COL_PANEL := Color(0.06, 0.11, 0.18, 0.88)
+const COL_PANEL_SOLID := Color("#101D30")
+const COL_BRASS := Color("#D4A359")
+const COL_CYAN := Color("#00F5D4")
+const COL_AMBER := Color("#FF9F1C")
+const COL_CRIMSON := Color("#EF476F")
+const COL_PURPLE := Color("#C77DFF")
+const COL_TEXT := Color("#EAF4F8")
+const COL_TEXT_DIM := Color("#8BA4B8")
+
+static func make_panel_style(
+	bg_color: Color = COL_PANEL,
+	border_color: Color = Color(0.83, 0.64, 0.35, 0.55),
+	radius: int = 10,
+	border_width: int = 2
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_color
+	sb.border_color = border_color
+	sb.set_border_width_all(border_width)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+static func style_button(btn: Button, accent: Color = COL_CYAN, filled: bool = false) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = accent.darkened(0.45) if filled else Color(0.08, 0.14, 0.22, 0.92)
+	normal.border_color = accent if filled else Color(accent.r, accent.g, accent.b, 0.65)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(8)
+	normal.content_margin_left = 14
+	normal.content_margin_right = 14
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
+
+	var hover := normal.duplicate()
+	hover.bg_color = accent.darkened(0.25) if filled else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.96)
+	hover.border_color = accent.lightened(0.25)
+
+	var pressed := normal.duplicate()
+	pressed.bg_color = accent.darkened(0.55)
+	pressed.border_color = accent
+
+	var disabled := normal.duplicate()
+	disabled.bg_color = Color(0.08, 0.10, 0.14, 0.6)
+	disabled.border_color = Color(0.3, 0.35, 0.4, 0.35)
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("disabled", disabled)
+	btn.add_theme_color_override("font_color", COL_TEXT)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.5, 0.55, 0.8))
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+static func make_label(text: String, font_size: int = 16, color: Color = COL_TEXT, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = align
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	return lbl
+
+static func load_texture_safe(res_path: String) -> Texture2D:
+	if res_path == "":
+		return null
+	if ResourceLoader.exists(res_path):
+		var res = load(res_path)
+		if res is Texture2D:
+			return res
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var img := Image.new()
+		if img.load(abs_path) == OK:
+			return ImageTexture.create_from_image(img)
+	return null
+
+static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: Vector2 = Vector2(68, 68)) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = frame_size
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.09, 0.16, 1.0)
+	sb.border_color = accent
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 3
+	sb.content_margin_right = 3
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var tr := TextureRect.new()
+	tr.name = "PortraitTex"
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tr.texture = load_texture_safe(portrait_path)
+	frame.add_child(tr)
+	return frame
+

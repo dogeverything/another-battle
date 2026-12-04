@@ -3,14 +3,16 @@ import { GAME_MODES, COMMANDER_LIST, COMMANDERS } from '../shared/constants.js';
 import {
   createRadarBackground,
   createTacticalButton,
-  createCommanderBadge
+  createCommanderBadge,
+  CIC_THEME
 } from '../utils/RadarRenderer.js';
 import { SoundFX } from '../utils/SoundSynthesizer.js';
 import { NetClient } from '../network/NetworkManager.js';
 
 /**
- * TASK-06: Commander Selection Scene
- * Flow: Vào Game -> Chọn Chỉ Huy -> Thiết Kế Đội Hình
+ * TASK-06 / TASK-13: Simplified Modern Naval CIC Commander Selection Scene
+ * - Character Cards: Clean Portrait + Name only
+ * - Bottom Panel: Selected Commander's Skill + Skill Description + Confirm Button
  */
 export class CommanderScene extends Phaser.Scene {
   constructor() {
@@ -27,28 +29,28 @@ export class CommanderScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = this.scale;
+    const { width } = this.scale;
     createRadarBackground(this);
 
     const headerLabel =
       this.mode === GAME_MODES.LOCAL_PVP
-        ? `🎖️ BƯỚC 1: CHỌN CHỈ HUY HẠM ĐỘI — NGƯỜI CHƠI ${this.SelectingPlayer}`
-        : `🎖️ BƯỚC 1: CHỌN CHỈ HUY HẠM ĐỘI ${this.roomCode ? `[PHÒNG ${this.roomCode}]` : ''}`;
+        ? `CHỌN CHỈ HUY — NGƯỜI CHƠI ${this.SelectingPlayer}`
+        : `CHỌN CHỈ HUY HẠM ĐỘI ${this.roomCode ? `// PHÒNG ${this.roomCode}` : ''}`;
 
-    this.add.text(28, 16, headerLabel, {
+    this.add.text(28, 16, `⚓ ${headerLabel}`, {
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: '14px',
       fontStyle: '700',
-      color: '#00F5D4'
+      color: '#2DD4BF'
     });
 
     createTacticalButton(
       this,
-      width - 105,
+      width - 96,
       27,
-      160,
+      142,
       34,
-      '◄ THOÁT TRẬN',
+      '◄ THOÁT',
       () => {
         if (this.mode === GAME_MODES.ONLINE_PVP) {
           NetClient.clearListeners();
@@ -59,67 +61,56 @@ export class CommanderScene extends Phaser.Scene {
       { primaryColor: 0x64748b, fontSize: '12px' }
     );
 
-    this.add.text(width / 2, 82, 'HÃY LỰA CHỌN CHỈ HUY ĐỒNG HÀNH CÙNG HẠM ĐỘI CỦA BẠN', {
+    this.add.text(width / 2, 96, 'CHỌN CHỈ HUY HẠM ĐỘI', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '22px',
+      fontSize: '26px',
       fontStyle: '700',
-      color: '#FFFFFF'
+      color: '#E2EDF8'
     }).setOrigin(0.5);
 
-    // 5 Commander Cards Row
+    // 5 Minimal Commander Cards (Portrait + Name only)
     this.cardObjects = [];
-    const startX = width / 2 - 472;
-    const spacing = 236;
-    const cardY = 278;
+    const startX = width / 2 - 460;
+    const spacing = 230;
+    const cardY = 290;
 
     COMMANDER_LIST.forEach((cmd, idx) => {
       const cx = startX + idx * spacing;
       const container = this.add.container(cx, cardY);
 
-      const bg = this.add.rectangle(0, 0, 222, 310, 0x07172b, 0.94);
-      bg.setStrokeStyle(2, cmd.hexColor, 0.6);
+      const bg = this.add.rectangle(0, 0, 208, 268, CIC_THEME.panelFill, 0.94);
+      bg.setStrokeStyle(1.5, CIC_THEME.steelBorder, 0.9);
       bg.setInteractive({ useHandCursor: true });
 
-      const portrait = createCommanderBadge(this, 0, -68, 134, cmd);
+      // Top accent strip
+      const topBar = this.add.rectangle(0, -132, 208, 4, cmd.hexColor, 0.9);
 
-      const nameTxt = this.add.text(0, 18, cmd.name.toUpperCase(), {
+      // Large crisp Commander Portrait
+      const portrait = createCommanderBadge(this, 0, -24, 164, cmd);
+
+      // Clean Commander Name only
+      const nameTxt = this.add.text(0, 96, cmd.name.toUpperCase(), {
         fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '17px',
+        fontSize: '18px',
         fontStyle: '700',
-        color: '#FFFFFF'
+        color: '#E2EDF8'
       }).setOrigin(0.5);
 
-      const titleTxt = this.add.text(0, 38, cmd.title, {
-        fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '11px',
-        color: '#94A3B8'
-      }).setOrigin(0.5);
+      container.add([bg, topBar, portrait, nameTxt]);
 
-      const skillPill = this.add.rectangle(0, 68, 192, 28, 0x0d2747, 1);
-      skillPill.setStrokeStyle(1.5, cmd.hexColor, 0.9);
+      bg.on('pointerover', () => {
+        if (this.selectedCommanderId !== cmd.id) {
+          bg.setFillStyle(CIC_THEME.panelHover, 0.96);
+          bg.setStrokeStyle(1.8, cmd.hexColor, 0.85);
+        }
+      });
 
-      const skillTxt = this.add.text(0, 68, `⚡ ${cmd.skillName.toUpperCase()}`, {
-        fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '13px',
-        fontStyle: '700',
-        color: cmd.accentColor
-      }).setOrigin(0.5);
-
-      const phaseTxt = this.add.text(0, 96, cmd.phaseLabel, {
-        fontFamily: '"JetBrains Mono", monospace',
-        fontSize: '10.5px',
-        color: '#CBD5E1'
-      }).setOrigin(0.5);
-
-      const descTxt = this.add.text(0, 128, cmd.description, {
-        fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '11.5px',
-        color: '#E2F1FF',
-        align: 'center',
-        wordWrap: { width: 202 }
-      }).setOrigin(0.5);
-
-      container.add([bg, portrait, nameTxt, titleTxt, skillPill, skillTxt, phaseTxt, descTxt]);
+      bg.on('pointerout', () => {
+        if (this.selectedCommanderId !== cmd.id) {
+          bg.setFillStyle(CIC_THEME.panelFill, 0.94);
+          bg.setStrokeStyle(1.5, CIC_THEME.steelBorder, 0.9);
+        }
+      });
 
       bg.on('pointerdown', () => {
         SoundFX.playClick(720);
@@ -127,46 +118,51 @@ export class CommanderScene extends Phaser.Scene {
         this.selectCommander(cmd.id);
       });
 
-      this.cardObjects.push({ id: cmd.id, container, bg, cmd });
+      this.cardObjects.push({ id: cmd.id, container, bg, nameTxt, cmd });
     });
 
-    // Bottom Selected Commander Detail Panel & Confirm Button
-    const detailPanel = this.add.rectangle(width / 2 - 170, 560, 820, 118, 0x07172b, 0.95);
-    detailPanel.setStrokeStyle(2, 0x00f5d4, 0.75);
+    // Bottom Skill & Description Panel (Clean Modern Naval CIC Layout)
+    const panelX = width / 2 - 150;
+    const panelY = 562;
+    this.detailPanelBg = this.add.rectangle(panelX, panelY, 830, 134, CIC_THEME.panelFill, 0.95);
+    this.detailPanelBg.setStrokeStyle(1.5, CIC_THEME.steelBorder, 0.95);
 
-    this.detailNameText = this.add.text(78, 520, '', {
+    this.detailAccentBar = this.add.rectangle(panelX - 413, panelY, 4, 134, CIC_THEME.teal, 0.95);
+
+    this.detailSkillLabel = this.add.text(panelX - 384, panelY - 40, '', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '20px',
+      fontSize: '22px',
       fontStyle: '700',
-      color: '#00F5D4'
-    });
+      color: '#2DD4BF'
+    }).setOrigin(0, 0.5);
 
-    this.detailQuoteText = this.add.text(78, 548, '', {
+    this.detailPhaseTag = this.add.text(panelX + 390, panelY - 40, '', {
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: '12px',
+      fontStyle: '700',
+      color: '#FBBF24'
+    }).setOrigin(1, 0.5);
+
+    this.detailDescText = this.add.text(panelX - 384, panelY + 14, '', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '14px',
-      fontStyle: 'italic',
-      color: '#FFE66D'
-    });
+      fontSize: '16px',
+      color: '#E2EDF8',
+      lineSpacing: 6,
+      wordWrap: { width: 770 }
+    }).setOrigin(0, 0.5);
 
-    this.detailDescText = this.add.text(78, 574, '', {
-      fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '14px',
-      color: '#E2F1FF',
-      wordWrap: { width: 780 }
-    });
-
+    // Confirm Button on Right
     createTacticalButton(
       this,
-      width - 195,
-      560,
-      300,
-      74,
-      '✔ XÁC NHẬN CHỈ HUY',
+      width - 178,
+      panelY,
+      268,
+      68,
+      '✔ XÁC NHẬN',
       () => this.confirmSelection(),
       {
-        primaryColor: 0x00f5d4,
-        fontSize: '19px',
-        subLabel: 'Tiếp tục -> Thiết Kế Đội Hình 10x10'
+        primaryColor: CIC_THEME.teal,
+        fontSize: '20px'
       }
     );
 
@@ -180,19 +176,22 @@ export class CommanderScene extends Phaser.Scene {
     this.cardObjects.forEach((item) => {
       const isSelected = item.id === commanderId;
       if (isSelected) {
-        item.bg.setFillStyle(0x102c4e, 1);
-        item.bg.setStrokeStyle(3, 0xffe66d, 1);
-        item.container.setScale(1.04);
+        item.bg.setFillStyle(0x132b47, 1);
+        item.bg.setStrokeStyle(2.5, 0xf59e0b, 1);
+        item.nameTxt.setColor('#FBBF24');
+        item.container.setScale(1.05);
       } else {
-        item.bg.setFillStyle(0x07172b, 0.9);
-        item.bg.setStrokeStyle(1.5, item.cmd.hexColor, 0.5);
+        item.bg.setFillStyle(CIC_THEME.panelFill, 0.94);
+        item.bg.setStrokeStyle(1.5, CIC_THEME.steelBorder, 0.9);
+        item.nameTxt.setColor('#E2EDF8');
         item.container.setScale(1.0);
       }
     });
 
-    this.detailNameText.setText(`${chosen.name.toUpperCase()} — ${chosen.title}  |  KỸ NĂNG: ${chosen.skillName.toUpperCase()} (${chosen.phaseLabel})`);
-    this.detailNameText.setColor(chosen.accentColor);
-    this.detailQuoteText.setText(chosen.quote);
+    this.detailAccentBar.setFillStyle(chosen.hexColor, 0.95);
+    this.detailSkillLabel.setText(`⚡ KỸ NĂNG: ${chosen.skillName.toUpperCase()}`);
+    this.detailSkillLabel.setColor(chosen.accentColor);
+    this.detailPhaseTag.setText(`[ ${chosen.phaseLabel.toUpperCase()} ]`);
     this.detailDescText.setText(chosen.description);
   }
 
@@ -239,4 +238,3 @@ export class CommanderScene extends Phaser.Scene {
     });
   }
 }
-

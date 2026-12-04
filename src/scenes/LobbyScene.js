@@ -72,15 +72,14 @@ export class LobbyScene extends Phaser.Scene {
       width / 2 - 230,
       285,
       330,
-      58,
+      54,
       '➕ TẠO PHÒNG MỚI',
       () => {
         NetClient.send('CREATE_ROOM', { playerName: 'Chỉ Huy 1' });
       },
       {
-        primaryColor: 0x00f5d4,
-        fontSize: '17px',
-        subLabel: 'Nhận mã phòng 4 ký tự để mời bạn bè'
+        primaryColor: 0x2dd4bf,
+        fontSize: '17px'
       }
     );
 
@@ -89,15 +88,14 @@ export class LobbyScene extends Phaser.Scene {
       width / 2 - 230,
       385,
       330,
-      58,
+      54,
       '⚡ GHÉP TRẬN NHANH',
       () => {
         NetClient.send('QUICK_MATCH', { playerName: 'Chỉ Huy' });
       },
       {
-        primaryColor: 0xffe66d,
-        fontSize: '17px',
-        subLabel: 'Tự động tìm phòng đang mở hoặc tạo mới'
+        primaryColor: 0xf59e0b,
+        fontSize: '17px'
       }
     );
 
@@ -203,16 +201,15 @@ export class LobbyScene extends Phaser.Scene {
       this,
       width / 2,
       445,
-      360,
-      62,
-      '🚀 VÀO GAME (CHỌN CHỈ HUY)',
+      340,
+      58,
+      '🚀 VÀO GAME',
       () => {
         NetClient.send('START_MATCH', { roomCode: NetClient.roomCode });
       },
       {
-        primaryColor: 0x00f5d4,
+        primaryColor: 0x2dd4bf,
         fontSize: '20px',
-        subLabel: 'Đủ 2 người chơi -> Bắt đầu bước Chọn Chỉ Huy',
         disabled: true
       }
     );

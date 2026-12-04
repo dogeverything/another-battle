@@ -5,5 +5,13 @@
   "vespera_noctis_select.wav": "b074255533100851",
   "vespera_noctis_win.wav": "226e26326e778963",
   "vespera_noctis_lose.wav": "0001c3dbcfb02690",
-  "akira_sato_select.wav": "c4b011e418f641a9"
+  "akira_sato_select.wav": "c4b011e418f641a9",
+  "akira_sato_win.wav": "ec8121dda212eb53",
+  "akira_sato_lose.wav": "8bcd182d6c4d3d00",
+  "lyra_chen_select.wav": "a4599ee9089f2b17",
+  "lyra_chen_win.wav": "cb2f1ff66f20f1b4",
+  "lyra_chen_lose.wav": "0d6a7091c311c9c1",
+  "viktor_krane_select.wav": "c1f890bebd09c19a",
+  "viktor_krane_win.wav": "f495c499aaebace0",
+  "viktor_krane_lose.wav": "902833ee06f4aba6"
 }

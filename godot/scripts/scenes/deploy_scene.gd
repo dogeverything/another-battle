@@ -1,0 +1,330 @@
+extends Node
+
+var _stage: DioramaStage3D
+var _board: Dictionary = {}
+var _player_idx: int = 0
+var _selected_unit_id: String = ""
+var _orientation: String = "H"
+var _hover_cell: Vector2i = Vector2i(-1, -1)
+var _waiting_online: bool = false
+
+var _header_lbl: Label
+var _status_lbl: Label
+var _ori_btn: Button
+var _skill_btn: Button
+var _ready_btn: Button
+var _unit_list_box: VBoxContainer
+var _unit_buttons: Dictionary = {}
+var _waiting_overlay: PanelContainer
+
+func _ready() -> void:
+	_player_idx = GameState.active_setup_player
+	var cmd_id: String = GameState.commanders[_player_idx]
+	_board = BoardEngine.create_player_board(cmd_id)
+
+	_stage = DioramaStage3D.new()
+	add_child(_stage)
+	_stage.setup_layout(DioramaStage3D.StageLayout.SINGLE_DEPLOY)
+	_stage.allied_board.configure(false, "TRIỂN KHAI HẠM ĐỘI 10x10", true)
+
+	_build_ui()
+	_select_first_unplaced()
+	_refresh_all()
+
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		NetworkManager.message_received.connect(_on_net_message)
+
+func _exit_tree() -> void:
+	if NetworkManager.message_received.is_connected(_on_net_message):
+		NetworkManager.message_received.disconnect(_on_net_message)
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+
+	# Top bar (confined to the left area above the 3D board, zero overlap with right menu)
+	var top_panel := PanelContainer.new()
+	top_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.90), ThemeHelper.COL_BRASS, 10, 2))
+	top_panel.anchor_left = 0.0
+	top_panel.anchor_right = 1.0
+	top_panel.anchor_top = 0.0
+	top_panel.anchor_bottom = 0.0
+	top_panel.offset_left = 16
+	top_panel.offset_top = 12
+	top_panel.offset_right = -366
+	top_panel.offset_bottom = 68
+	root.add_child(top_panel)
+
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	top_panel.add_child(th)
+
+	var cmd := GameConstants.get_commander(String(_board["commanderId"]))
+	var title_prefix := "NGƯỜI CHƠI %d — " % (_player_idx + 1) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else ""
+	_header_lbl = ThemeHelper.make_label(
+		"%sTHIẾT KẾ ĐỘI HÌNH" % title_prefix,
+		19,
+		cmd["accentColor"]
+	)
+	th.add_child(_header_lbl)
+
+	_status_lbl = ThemeHelper.make_label("Click lên sa bàn để đặt tàu • [R] / Chuột phải để xoay", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	th.add_child(_status_lbl)
+
+	# Right Side Command Panel (cleanly docked on the right, never overlapping the 10x10 board)
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), cmd["accentColor"], 12, 2))
+	side.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	side.offset_left = -350
+	side.offset_right = -14
+	side.offset_top = 12
+	side.offset_bottom = -12
+	root.add_child(side)
+
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 8)
+	side.add_child(sv)
+
+	# Commander Avatar + Faction Header
+	var cmd_row := HBoxContainer.new()
+	cmd_row.add_theme_constant_override("separation", 10)
+	sv.add_child(cmd_row)
+
+	var avatar_frame := ThemeHelper.make_avatar_frame(String(cmd["portraitPath"]), cmd["accentColor"], Vector2(72, 72))
+	cmd_row.add_child(avatar_frame)
+
+	var cmd_info := VBoxContainer.new()
+	cmd_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cmd_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	cmd_row.add_child(cmd_info)
+	cmd_info.add_child(ThemeHelper.make_label(String(cmd["name"]), 17, cmd["accentColor"]))
+	cmd_info.add_child(ThemeHelper.make_label(String(cmd["faction"]), 12, ThemeHelper.COL_TEXT_DIM))
+	cmd_info.add_child(ThemeHelper.make_label("★ %s" % cmd["skillName"], 13, ThemeHelper.COL_AMBER))
+
+	sv.add_child(HSeparator.new())
+	sv.add_child(ThemeHelper.make_label("DANH SÁCH ĐƠN VỊ (22 Ô):", 13, ThemeHelper.COL_BRASS))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.add_child(scroll)
+
+	_unit_list_box = VBoxContainer.new()
+	_unit_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_unit_list_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(_unit_list_box)
+
+	# Deploy Skill Button (for Kael Vance SPLITTER or Vespera Noctis PHANTOM)
+	var cid := String(_board["commanderId"])
+	if cid == "SPLITTER" or cid == "PHANTOM":
+		_skill_btn = Button.new()
+		_skill_btn.custom_minimum_size = Vector2(0, 42)
+		_skill_btn.text = "⚡ PHÂN TÁCH ĐƠN VỊ ĐANG CHỌN" if cid == "SPLITTER" else "👻 TRIỆU HỒI THUYỀN MA (3 Ô)"
+		ThemeHelper.style_button(_skill_btn, cmd["accentColor"], false)
+		_skill_btn.pressed.connect(_on_use_deploy_skill)
+		sv.add_child(_skill_btn)
+
+	# Controls row
+	_ori_btn = Button.new()
+	_ori_btn.text = "↻ Hướng đặt [R]: NGANG (H)"
+	ThemeHelper.style_button(_ori_btn, ThemeHelper.COL_BRASS, false)
+	_ori_btn.pressed.connect(_toggle_orientation)
+	sv.add_child(_ori_btn)
+
+	var util_row := HBoxContainer.new()
+	util_row.add_theme_constant_override("separation", 8)
+	sv.add_child(util_row)
+
+	var auto_btn := Button.new()
+	auto_btn.text = "🎲 Xếp Tự Động"
+	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(auto_btn, ThemeHelper.COL_CYAN, false)
+	auto_btn.pressed.connect(func() -> void:
+		BoardEngine.auto_place_fleet(_board, true)
+		_refresh_all()
+	)
+	util_row.add_child(auto_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "🗑 Xóa Hết"
+	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(clear_btn, ThemeHelper.COL_CRIMSON, false)
+	clear_btn.pressed.connect(func() -> void:
+		BoardEngine.clear_all_placements(_board)
+		_select_first_unplaced()
+		_refresh_all()
+	)
+	util_row.add_child(clear_btn)
+
+	_ready_btn = Button.new()
+	_ready_btn.text = "⚔  SẴN SÀNG CHIẾN ĐẤU →"
+	_ready_btn.custom_minimum_size = Vector2(0, 50)
+	_ready_btn.add_theme_font_size_override("font_size", 16)
+	ThemeHelper.style_button(_ready_btn, ThemeHelper.COL_CYAN, true)
+	_ready_btn.pressed.connect(_on_ready_pressed)
+	sv.add_child(_ready_btn)
+
+	# Online waiting overlay
+	_waiting_overlay = PanelContainer.new()
+	_waiting_overlay.visible = false
+	_waiting_overlay.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.94), ThemeHelper.COL_PURPLE, 14, 2))
+	_waiting_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	_waiting_overlay.offset_left = -250
+	_waiting_overlay.offset_right = 250
+	_waiting_overlay.offset_top = -80
+	_waiting_overlay.offset_bottom = 80
+	root.add_child(_waiting_overlay)
+
+	var wlbl := ThemeHelper.make_label("✓ ĐÃ GỬI ĐỘI HÌNH!\nĐang chờ đối thủ hoàn tất dàn trận...", 18, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	wlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_waiting_overlay.add_child(wlbl)
+
+func _rebuild_unit_list() -> void:
+	for child in _unit_list_box.get_children():
+		child.queue_free()
+	_unit_buttons.clear()
+
+	for u in _board["units"]:
+		var uid := String(u["id"])
+		var placed := bool(u["placed"])
+		var btn := Button.new()
+		var mark := "✓ " if placed else "○ "
+		var tag := " [Mồi]" if bool(u.get("isDecoy", false)) else ""
+		btn.text = "%s%s (%d ô)%s" % [mark, u["shortName"], int(u["size"]), tag]
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var col := ThemeHelper.COL_PURPLE if bool(u.get("isDecoy", false)) else (ThemeHelper.COL_CYAN if placed else ThemeHelper.COL_AMBER)
+		ThemeHelper.style_button(btn, col, uid == _selected_unit_id)
+		btn.pressed.connect(func() -> void:
+			_selected_unit_id = uid
+			_refresh_all()
+		)
+		_unit_list_box.add_child(btn)
+		_unit_buttons[uid] = btn
+
+func _select_first_unplaced() -> void:
+	for u in _board["units"]:
+		if not bool(u["placed"]):
+			_selected_unit_id = String(u["id"])
+			return
+	if not _board["units"].is_empty():
+		_selected_unit_id = String(_board["units"][0]["id"])
+
+func _toggle_orientation() -> void:
+	_orientation = "V" if _orientation == "H" else "H"
+	_ori_btn.text = "↻ Hướng đặt [R]: DỌC (V)" if _orientation == "V" else "↻ Hướng đặt [R]: NGANG (H)"
+	_update_hover_preview()
+
+func _refresh_all() -> void:
+	_stage.allied_board.sync_from_board(_board, true, false)
+	_rebuild_unit_list()
+	_ready_btn.disabled = not BoardEngine.are_all_units_placed(_board) or _waiting_online
+	if _skill_btn != null:
+		_skill_btn.disabled = bool(_board.get("skillUsed", false)) or _waiting_online
+		if bool(_board.get("skillUsed", false)):
+			_skill_btn.text = "✓ KỸ NĂNG ĐÃ KÍCH HOẠT"
+	_update_hover_preview()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _waiting_online:
+		return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R:
+			_toggle_orientation()
+
+	elif event is InputEventMouseMotion:
+		var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
+		if cell != _hover_cell:
+			_hover_cell = cell
+			_update_hover_preview()
+
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			_toggle_orientation()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
+			if cell.x >= 0 and cell.y >= 0 and _selected_unit_id != "":
+				var ok := BoardEngine.place_unit_on_grid(_board, _selected_unit_id, cell.x, cell.y, _orientation)
+				if ok:
+					AudioManager.play_sfx("splash", 1.35, -10.0)
+					_select_first_unplaced()
+					_refresh_all()
+				else:
+					_status_lbl.text = "⚠ Không thể đặt đơn vị tại %s!" % GameConstants.coord_label(cell.x, cell.y)
+
+func _update_hover_preview() -> void:
+	if _hover_cell.x < 0 or _hover_cell.y < 0 or _selected_unit_id == "":
+		_stage.allied_board.clear_hover()
+		return
+	var unit := BoardEngine.find_unit(_board, _selected_unit_id)
+	if unit.is_empty():
+		_stage.allied_board.clear_hover()
+		return
+	var valid := BoardEngine.can_place_unit(_board, unit, _hover_cell.x, _hover_cell.y, _orientation)
+	_stage.allied_board.show_ghost_unit(unit, String(_board["commanderId"]), _hover_cell.x, _hover_cell.y, _orientation, valid)
+
+func _on_use_deploy_skill() -> void:
+	var cid := String(_board["commanderId"])
+	if cid == "SPLITTER":
+		if _selected_unit_id == "":
+			return
+		var res := CommanderSkills.use_splitter_skill(_board, _selected_unit_id)
+		if bool(res.get("valid", false)):
+			AudioManager.play_commander_voice("SPLITTER", "select")
+			_status_lbl.text = "✓ Đã phân tách đơn vị thành 2 phần độc lập!"
+			_select_first_unplaced()
+			_refresh_all()
+		else:
+			_status_lbl.text = "⚠ " + String(res.get("reason", ""))
+	elif cid == "PHANTOM":
+		var res := CommanderSkills.use_phantom_skill(_board, false)
+		if bool(res.get("valid", false)):
+			AudioManager.play_commander_voice("PHANTOM", "select")
+			_status_lbl.text = "👻 Đã triệu hồi Thuyền Ma 3 ô! Hãy đặt lên sa bàn."
+			_selected_unit_id = "phantom_decoy"
+			_refresh_all()
+		else:
+			_status_lbl.text = "⚠ " + String(res.get("reason", ""))
+
+func _on_ready_pressed() -> void:
+	if not BoardEngine.are_all_units_placed(_board):
+		return
+
+	if GameState.game_mode == GameConstants.MODE_PVE_AI:
+		GameState.boards[0] = _board
+		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1])
+		GameState.current_turn = 0
+		GameState.go_to_scene("res://scenes/battle_scene.tscn")
+
+	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		GameState.boards[_player_idx] = _board
+		if _player_idx == 0:
+			GameState.active_setup_player = 1
+			GameState.go_to_scene("res://scenes/deploy_scene.tscn")
+		else:
+			GameState.current_turn = 0
+			GameState.go_to_scene("res://scenes/battle_scene.tscn")
+
+	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		_waiting_online = true
+		_waiting_overlay.visible = true
+		_ready_btn.disabled = true
+		NetworkManager.send_message("SUBMIT_FLEET", {"board": _board})
+
+func _on_net_message(msg_type: String, payload: Dictionary) -> void:
+	if msg_type == "BATTLE_START":
+		var my_idx := int(payload.get("playerIndex", GameState.online_player_index))
+		GameState.online_player_index = my_idx
+		GameState.current_turn = int(payload.get("currentTurn", 0))
+		GameState.boards[my_idx] = BoardEngine.normalize_board(payload.get("myBoard", {}))
+		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
+		GameState.go_to_scene("res://scenes/battle_scene.tscn")
+	elif msg_type == "OPPONENT_LEFT":
+		_waiting_online = false
+		_waiting_overlay.visible = false
+		_status_lbl.text = "⚠ Đối phương đã rời trận!"

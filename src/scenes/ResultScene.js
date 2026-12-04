@@ -89,34 +89,34 @@ export class ResultScene extends Phaser.Scene {
       color: '#FFE66D'
     }).setOrigin(0.5);
 
-    // Reveal Both Boards Side-by-Side in 2.5D Duel Field View
+    // Reveal Both Boards Side-by-Side in Larger 3D Duel Field View
     const p1Spec = {
       style: 'DUEL_FIELD',
-      centerX: 345,
-      topY: 195,
-      bottomY: 465,
-      topWidth: 300,
-      bottomWidth: 430,
+      centerX: 335,
+      topY: 168,
+      bottomY: 540,
+      topWidth: 360,
+      bottomWidth: 520,
       slabDepth: 18
     };
     const p2Spec = {
       style: 'DUEL_FIELD',
-      centerX: 935,
-      topY: 195,
-      bottomY: 465,
-      topWidth: 300,
-      bottomWidth: 430,
+      centerX: 945,
+      topY: 168,
+      bottomY: 540,
+      topWidth: 360,
+      bottomWidth: 520,
       slabDepth: 18
     };
 
-    this.add.text(p1Spec.centerX, 152, 'BẢN ĐỒ HẠM ĐỘI 1 (2.5D TOÀN CẢNH)', {
+    this.add.text(p1Spec.centerX, 130, 'BẢN ĐỒ HẠM ĐỘI 1 (3D TOÀN CẢNH)', {
       fontFamily: '"Chakra Petch", sans-serif',
       fontSize: '15px',
       fontStyle: '700',
-      color: '#00BBF9'
+      color: '#FFE66D'
     }).setOrigin(0.5);
 
-    this.add.text(p2Spec.centerX, 152, 'BẢN ĐỒ HẠM ĐỘI 2 (2.5D TOÀN CẢNH)', {
+    this.add.text(p2Spec.centerX, 130, 'BẢN ĐỒ HẠM ĐỘI 2 (3D TOÀN CẢNH)', {
       fontFamily: '"Chakra Petch", sans-serif',
       fontSize: '15px',
       fontStyle: '700',
@@ -124,10 +124,10 @@ export class ResultScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     const baseG = this.add.graphics();
-    drawIsoBoardBase(baseG, p1Spec, 0x00bbf9);
+    drawIsoBoardBase(baseG, p1Spec, 0xffe66d);
     drawIsoBoardBase(baseG, p2Spec, 0xff6b35);
-    addIsoBoardLabels(this, p1Spec, '9.5px');
-    addIsoBoardLabels(this, p2Spec, '9.5px');
+    addIsoBoardLabels(this, p1Spec, '10.5px');
+    addIsoBoardLabels(this, p2Spec, '10.5px');
 
     const p1Rig = createIsoUnitContainer(this, p1Spec);
     const p2Rig = createIsoUnitContainer(this, p2Spec);
@@ -189,9 +189,11 @@ export class ResultScene extends Phaser.Scene {
 
   drawRevealedBoard(zoneGraphics, isoRig, graphics, board, spec) {
     if (!board) return;
+    const sunkCells = new Set();
     for (const unit of board.units || []) {
       if (unit.isSunk) {
         drawSunkUnitZone(zoneGraphics, unit, spec);
+        for (const c of unit.cells || []) sunkCells.add(`${c.x},${c.y}`);
       }
     }
     renderIsoUnitSprites(
@@ -199,7 +201,10 @@ export class ResultScene extends Phaser.Scene {
       isoRig,
       board.units || [],
       spec,
-      { fallbackGraphics: graphics }
+      {
+        commanderId: board.commanderId || this.commanderId,
+        fallbackGraphics: graphics
+      }
     );
     for (let y = 0; y < GRID_SIZE; y++) {
       for (let x = 0; x < GRID_SIZE; x++) {
@@ -207,13 +212,17 @@ export class ResultScene extends Phaser.Scene {
         const pt = gridToIso(x + 0.5, y + 0.5, spec);
         if (cell.isShot) {
           if (cell.isHit) {
-            graphics.fillStyle(0xff2a54, 0.88);
-            graphics.fillEllipse(pt.x, pt.y, 12, 7);
-            graphics.lineStyle(2, 0xffe66d, 0.9);
-            graphics.lineBetween(pt.x, pt.y, pt.x, pt.y - 12);
+            if (!sunkCells.has(`${x},${y}`)) {
+              graphics.fillStyle(0xdc2626, 0.9);
+              graphics.fillEllipse(pt.x, pt.y, 12, 7);
+              graphics.fillStyle(0xfef08a, 1);
+              graphics.fillCircle(pt.x, pt.y, 2.5);
+            }
           } else {
-            graphics.fillStyle(0x38bdf8, 0.5);
-            graphics.fillEllipse(pt.x, pt.y, 7, 4);
+            graphics.fillStyle(0x041020, 0.65);
+            graphics.fillEllipse(pt.x, pt.y, 10, 6);
+            graphics.fillStyle(0xffffff, 0.9);
+            graphics.fillCircle(pt.x, pt.y, 2.5);
           }
         }
       }

@@ -295,6 +295,83 @@ class SoundSynthesizer {
     noise.start(now);
   }
 
+  /**
+   * Realistic Naval Ship Sinking SFX:
+   * Hull metallic groan + heavy deep boom + underwater bubbling plunge
+   */
+  playShipSunk() {
+    if (this.muted) return;
+    this.init();
+
+    // Play recorded asset if available alongside procedural underwater bubbles
+    this._playPhaserSfx('sfx_ship_sunk', 0.85);
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Deep metallic hull groan (sweeping down 115Hz -> 42Hz)
+    const groanOsc = this.ctx.createOscillator();
+    const groanFilter = this.ctx.createBiquadFilter();
+    const groanGain = this.ctx.createGain();
+    groanOsc.type = 'sawtooth';
+    groanOsc.frequency.setValueAtTime(115, now);
+    groanOsc.frequency.exponentialRampToValueAtTime(42, now + 0.95);
+    groanFilter.type = 'lowpass';
+    groanFilter.frequency.setValueAtTime(280, now);
+    groanFilter.frequency.exponentialRampToValueAtTime(90, now + 0.95);
+    groanGain.gain.setValueAtTime(0.001, now);
+    groanGain.gain.linearRampToValueAtTime(0.22, now + 0.08);
+    groanGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    groanOsc.connect(groanFilter);
+    groanFilter.connect(groanGain);
+    groanGain.connect(this.ctx.destination);
+    groanOsc.start(now);
+    groanOsc.stop(now + 1.08);
+
+    // 2. Heavy water plunge & rushing foam noise
+    const dur = 1.15;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const t = i / bufSize;
+      const env = Math.sin(t * Math.PI) * Math.pow(1 - t, 0.7);
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const waterNoise = this.ctx.createBufferSource();
+    waterNoise.buffer = buf;
+    const waterFilter = this.ctx.createBiquadFilter();
+    waterFilter.type = 'bandpass';
+    waterFilter.frequency.setValueAtTime(420, now + 0.15);
+    waterFilter.frequency.exponentialRampToValueAtTime(140, now + dur);
+    waterFilter.Q.value = 1.2;
+    const waterGain = this.ctx.createGain();
+    waterGain.gain.setValueAtTime(0.28, now + 0.12);
+    waterGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    waterNoise.connect(waterFilter);
+    waterFilter.connect(waterGain);
+    waterGain.connect(this.ctx.destination);
+    waterNoise.start(now + 0.1);
+
+    // 3. Staggered underwater air bubbles rising as hull submerges
+    for (let b = 0; b < 6; b++) {
+      const bt = now + 0.28 + b * 0.12 + Math.random() * 0.04;
+      const bOsc = this.ctx.createOscillator();
+      const bGain = this.ctx.createGain();
+      const baseF = 180 + Math.random() * 160;
+      bOsc.type = 'sine';
+      bOsc.frequency.setValueAtTime(baseF, bt);
+      bOsc.frequency.exponentialRampToValueAtTime(baseF * 2.1, bt + 0.09);
+      bGain.gain.setValueAtTime(0.001, bt);
+      bGain.gain.linearRampToValueAtTime(0.09, bt + 0.02);
+      bGain.gain.exponentialRampToValueAtTime(0.001, bt + 0.1);
+      bOsc.connect(bGain);
+      bGain.connect(this.ctx.destination);
+      bOsc.start(bt);
+      bOsc.stop(bt + 0.11);
+    }
+  }
+
   playSplash() {
     if (this.muted) return;
     this.init();

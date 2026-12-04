@@ -138,14 +138,14 @@ export class BattleScene extends Phaser.Scene {
       this.input.mouse.disableContextMenu();
     }
 
-    // Centered 10x10 2.5D Duel Field Tactical Map (Yu-Gi-Oh Perspective)
+    // Expanded Centered 10x10 3D Duel Field Tactical Map
     this.boardSpec = {
       style: 'DUEL_FIELD',
       centerX: Math.floor(width / 2),
-      topY: 175,
-      bottomY: 495,
-      topWidth: 370,
-      bottomWidth: 520,
+      topY: 126,
+      bottomY: 572,
+      topWidth: 500,
+      bottomWidth: 700,
       slabDepth: 24
     };
 
@@ -220,42 +220,228 @@ export class BattleScene extends Phaser.Scene {
 
     this.sweepGraphics.clear();
     const { viewingEnemyMap } = this.getPerspective();
-    const sweepCol = viewingEnemyMap ? 0x00f5d4 : 0x00bbf9;
+    const sweepCol = viewingEnemyMap ? 0xfef08a : 0xffffff;
 
-    // 2.5D Elliptical radar sweep beam
-    this.sweepGraphics.lineStyle(1.5, sweepCol, 0.24);
+    // 2.5D Elliptical radar sweep beam (warm gold/white contrast against blue sea)
+    this.sweepGraphics.lineStyle(1.5, sweepCol, 0.32);
     this.sweepGraphics.lineBetween(
       center.x,
       center.y,
       center.x + Math.cos(this.sweepAngle) * rx,
       center.y + Math.sin(this.sweepAngle) * ry
     );
-    this.sweepGraphics.lineStyle(1, sweepCol, 0.1);
+    this.sweepGraphics.lineStyle(1, sweepCol, 0.14);
     this.sweepGraphics.strokeEllipse(center.x, center.y, rx * 1.3, ry * 1.3);
+
+    // Animate Volumetric Arctic Smoke Fog Puffs when active
+    if (this.fogActiveMode && this.fogPuffs) {
+      const sec = time * 0.001;
+      const dt = Math.min(delta, 50) * 0.001;
+      const alphaMul = this.fogActiveMode === 'BLIND' ? 1.0 : 0.88;
+      for (const p of this.fogPuffs) {
+        p.sprite.x += p.vx * dt;
+        p.sprite.y = p.baseY + Math.sin(sec * p.bobSpeed + p.phase) * p.bobAmp;
+        p.sprite.rotation += p.rotSpeed * dt;
+        p.sprite.alpha = Math.min(1, (p.baseAlpha + Math.sin(sec * 0.9 + p.phase) * 0.06) * alphaMul);
+        if (p.sprite.x > p.maxX) p.sprite.x = p.minX;
+        if (p.sprite.x < p.minX) p.sprite.x = p.maxX;
+      }
+    }
+  }
+
+  ensureSmokePuffTexture() {
+    if (this.textures.exists('cic_smoke_puff')) return;
+    const size = 192;
+    const tex = this.textures.createCanvas('cic_smoke_puff', size, size);
+    const ctx = tex.getContext();
+    ctx.clearRect(0, 0, size, size);
+
+    // Multi-lobe ultra-dense cloud puff for thick impenetrable Arctic smokescreen
+    const lobes = [
+      [96, 96, 86, 0.96],
+      [62, 92, 66, 0.86],
+      [130, 98, 68, 0.86],
+      [92, 64, 64, 0.82],
+      [104, 126, 62, 0.8]
+    ];
+    for (const [cx, cy, r, peak] of lobes) {
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.14, cx, cy, r);
+      grad.addColorStop(0, `rgba(226, 236, 246, ${peak})`);
+      grad.addColorStop(0.5, `rgba(148, 163, 184, ${peak * 0.9})`);
+      grad.addColorStop(0.82, `rgba(71, 85, 105, ${peak * 0.45})`);
+      grad.addColorStop(1, 'rgba(30, 41, 59, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    tex.refresh();
+  }
+
+  buildVolumetricFogLayer() {
+    this.ensureSmokePuffTexture();
+    const top = gridToIso(0, 0, this.boardSpec);
+    const right = gridToIso(GRID_SIZE, 0, this.boardSpec);
+    const bottom = gridToIso(GRID_SIZE, GRID_SIZE, this.boardSpec);
+    const left = gridToIso(0, GRID_SIZE, this.boardSpec);
+    const center = gridToIso(5, 5, this.boardSpec);
+
+    this.fogActiveMode = null; // null | 'BLIND' | 'DEFENSE'
+    this.fogBounds = { top, right, bottom, left, center };
+
+    // Strict geometry mask matching the exact 10x10 map trapezoid (applied directly on scene sprites)
+    const maskG = this.make.graphics({ x: 0, y: 0, add: false });
+    maskG.fillStyle(0xffffff, 1);
+    maskG.fillPoints([top, right, bottom, left], true);
+    const boardMask = maskG.createGeometryMask();
+
+    // Base mist graphics directly on scene, strictly inside the 10x10 board
+    this.fogBaseGraphics = this.add.graphics().setDepth(10).setVisible(false);
+
+    // 84 Heavy Overlapping Volumetric Smoke Clouds clipped strictly inside the map frame
+    this.fogPuffs = [];
+    const tints = [0xf1f5f9, 0xcbd5e1, 0x94a3b8, 0x64748b, 0x475569];
+
+    for (let i = 0; i < 84; i++) {
+      const rowRatio = (i % 10) / 9;
+      const py = top.y + 8 + rowRatio * (bottom.y - top.y - 16);
+      const rowLeft = top.x + rowRatio * (left.x - top.x);
+      const rowRight = right.x + rowRatio * (bottom.x - right.x);
+      const px = rowLeft + ((i * 67) % Math.max(40, rowRight - rowLeft));
+      const scale = 1.15 + rowRatio * 0.78 + (i % 3) * 0.22;
+
+      const sprite = this.add.image(px, py, 'cic_smoke_puff')
+        .setDepth(11)
+        .setVisible(false)
+        .setMask(boardMask)
+        .setScale(scale * 1.25, scale * 0.76)
+        .setTint(tints[i % tints.length])
+        .setRotation((i * 1.1) % (Math.PI * 2));
+
+      this.fogPuffs.push({
+        sprite,
+        baseY: py,
+        vx: (i % 2 === 0 ? 1 : -0.75) * (15 + (i % 5) * 5),
+        bobSpeed: 0.65 + (i % 4) * 0.25,
+        bobAmp: 6 + (i % 3) * 4,
+        rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.06 + (i % 3) * 0.03),
+        phase: i * 0.65,
+        baseAlpha: 0.86 + (i % 3) * 0.06,
+        minX: rowLeft - 40,
+        maxX: rowRight + 40
+      });
+    }
+
+    // Crisp CIC Warning Pill centered over the fog bank
+    this.fogBadgeBg = this.add.rectangle(center.x, center.y, 380, 38, 0x07111f, 0.92)
+      .setDepth(13)
+      .setVisible(false);
+    this.fogBadgeBg.setStrokeStyle(1.5, 0xf59e0b, 0.95);
+
+    this.fogBadgeText = this.add.text(center.x, center.y, '', {
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: '12px',
+      fontStyle: '700',
+      color: '#FBBF24'
+    }).setOrigin(0.5).setDepth(14).setVisible(false);
+  }
+
+  setFogState(mode, turnsRemaining = 0) {
+    this.fogActiveMode = mode; // null | 'BLIND' | 'DEFENSE'
+    const visible = Boolean(mode);
+
+    if (this.fogBaseGraphics) {
+      this.fogBaseGraphics.clear();
+      this.fogBaseGraphics.setVisible(visible);
+      if (visible && this.fogBounds) {
+        const { top, right, bottom, left } = this.fogBounds;
+        const depth = this.boardSpec?.slabDepth ?? 22;
+        if (mode === 'BLIND') {
+          // 100% opaque thick Arctic fog strictly inside the 10x10 map frame
+          this.fogBaseGraphics.fillStyle(0x28384c, 1.0);
+          this.fogBaseGraphics.fillPoints([top, right, bottom, left], true);
+          this.fogBaseGraphics.lineStyle(2, 0x94a3b8, 0.85);
+          this.fogBaseGraphics.strokePoints([top, right, bottom, left], true);
+        } else {
+          // Heavy defensive smoke blanket strictly inside the 10x10 map frame
+          this.fogBaseGraphics.fillStyle(0x243447, 0.82);
+          this.fogBaseGraphics.fillPoints([top, right, bottom, left], true);
+          this.fogBaseGraphics.lineStyle(1.5, 0x2dd4bf, 0.65);
+          this.fogBaseGraphics.strokePoints([top, right, bottom, left], true);
+        }
+      }
+    }
+
+    if (this.fogPuffs) {
+      for (const p of this.fogPuffs) {
+        p.sprite.setVisible(visible);
+      }
+    }
+
+    if (this.fogBadgeBg && this.fogBadgeText) {
+      this.fogBadgeBg.setVisible(visible);
+      this.fogBadgeText.setVisible(visible);
+      if (mode === 'BLIND') {
+        this.fogBadgeText.setText(`🌫️ SƯƠNG MÙ CHE KHUẤT TẦM NHÌN — CÒN ${turnsRemaining} LƯỢT`);
+        this.fogBadgeText.setColor('#FBBF24');
+        this.fogBadgeBg.setStrokeStyle(1.5, 0xf59e0b, 0.95);
+      } else if (mode === 'DEFENSE') {
+        this.fogBadgeText.setText(`🌫️ SƯƠNG MÙ ĐANG BẢO VỆ HẠM ĐỘI — ĐỊCH BỊ MÙ (${turnsRemaining} LƯỢT)`);
+        this.fogBadgeText.setColor('#2DD4BF');
+        this.fogBadgeBg.setStrokeStyle(1.5, 0x2dd4bf, 0.9);
+      }
+    }
+  }
+
+  playFogDeployFX() {
+    this.ensureSmokePuffTexture();
+    const center = gridToIso(5, 5, this.boardSpec);
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2;
+      const dist = 40 + (i % 3) * 55;
+      const puff = this.add.image(center.x, center.y, 'cic_smoke_puff')
+        .setDepth(25)
+        .setScale(0.35)
+        .setAlpha(0.85)
+        .setTint(i % 2 === 0 ? 0xe2e8f0 : 0x94a3b8);
+      this.tweens.add({
+        targets: puff,
+        x: center.x + Math.cos(angle) * dist * 2.1,
+        y: center.y + Math.sin(angle) * dist * 1.15,
+        scaleX: 1.85,
+        scaleY: 1.25,
+        alpha: 0,
+        rotation: (i % 2 === 0 ? 1 : -1) * 1.4,
+        duration: 950 + (i % 4) * 120,
+        ease: 'Cubic.easeOut',
+        onComplete: () => puff.destroy()
+      });
+    }
   }
 
   buildCenterBoardFrame() {
-    // Outer frame graphics (redrawn dynamically to match Allied Blue vs Enemy Red/Cyan theme)
+    // Outer frame graphics (redrawn dynamically to match Allied vs Enemy theme)
     this.frameGraphics = this.add.graphics();
 
     // Top Map Mode Banner
     this.mapHeaderTitle = this.add.text(
       this.boardSpec.centerX,
-      125,
+      78,
       'RADAR MỤC TIÊU ĐỐI PHƯƠNG (BẤM ĐỂ KHAI HỎA)',
       {
         fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '16px',
+        fontSize: '16.5px',
         fontStyle: '700',
-        color: '#00F5D4'
+        color: '#FFE66D'
       }
     ).setOrigin(0.5);
 
-    addIsoBoardLabels(this, this.boardSpec, '10.5px');
+    addIsoBoardLabels(this, this.boardSpec, '12px');
 
     this.isoUnitRig = createIsoUnitContainer(this, this.boardSpec);
     this.boardGraphics = this.add.graphics();
-    this.fxGraphics = this.add.graphics();
+    this.buildVolumetricFogLayer();
+    this.fxGraphics = this.add.graphics().setDepth(12);
 
     // Single Interactive Zone over the Center 10x10 2.5D Duel Field
     const gridZone = this.add
@@ -307,57 +493,57 @@ export class BattleScene extends Phaser.Scene {
   }
 
   buildLeftAlliedPanel() {
-    const lx = 195;
+    const lx = 136;
 
-    const panelBg = this.add.rectangle(lx, 338, 340, 470, 0x07172b, 0.94);
-    panelBg.setStrokeStyle(2, 0x00bbf9, 0.75);
+    const panelBg = this.add.rectangle(lx, 336, 244, 480, 0x0b1728, 0.92);
+    panelBg.setStrokeStyle(1.5, 0x26415e, 0.92);
 
-    this.add.text(lx, 122, '🛡️ HẠM ĐỘI CỦA BẠN', {
+    this.add.text(lx, 118, '🛡️ HẠM ĐỘI ĐỒNG MINH', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '16px',
+      fontSize: '14.5px',
       fontStyle: '700',
-      color: '#00BBF9'
+      color: '#2DD4BF'
     }).setOrigin(0.5);
 
-    this.myBadgeContainer = this.add.container(lx - 102, 185);
+    this.myBadgeContainer = this.add.container(lx - 74, 178);
 
-    this.myCmdNameText = this.add.text(lx - 42, 154, '', {
+    this.myCmdNameText = this.add.text(lx - 30, 148, '', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '17px',
+      fontSize: '15px',
       fontStyle: '700',
       color: '#FFFFFF'
     });
 
-    this.myCmdSkillText = this.add.text(lx - 42, 178, '', {
+    this.myCmdSkillText = this.add.text(lx - 30, 170, '', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '12px',
-      color: '#00F5D4'
+      fontSize: '11px',
+      color: '#4ADE80'
     });
 
-    this.myHpText = this.add.text(lx - 42, 202, 'HP: 22/22 Ô', {
+    this.myHpText = this.add.text(lx - 30, 192, 'HP: 22/22 Ô', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '14px',
+      fontSize: '13px',
       fontStyle: '700',
-      color: '#7DD3FC'
+      color: '#FFE66D'
     });
 
     // Fleet ship status list
-    this.add.text(lx, 248, '— TRẠNG THÁI ĐƠN VỊ ĐỒNG MINH —', {
+    this.add.text(lx, 240, 'ĐƠN VỊ', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '11px',
-      color: '#94A3B8'
+      fontSize: '10.5px',
+      color: '#64748B'
     }).setOrigin(0.5);
 
     this.myFleetListContainer = this.add.container(0, 0);
 
-    // Quick Peek Toggle Button (lets player peek at their own map during their turn if desired)
+    // Quick Peek Toggle Button
     this.peekMapBtn = createTacticalButton(
       this,
       lx,
       534,
-      304,
+      224,
       44,
-      '👁️ XEM NHANH BẢN ĐỒ HẠM ĐỘI NHÀ',
+      '👁️ XEM BẢN ĐỒ NHÀ',
       () => {
         const { isMyTurn } = this.getPerspective();
         if (!isMyTurn || this.isAnimatingAction) return;
@@ -366,92 +552,92 @@ export class BattleScene extends Phaser.Scene {
         this.refreshHUD();
         this.redrawAll();
       },
-      { primaryColor: 0x00bbf9, fontSize: '13px' }
+      { primaryColor: 0xffe66d, fontSize: '12px' }
     );
   }
 
   buildRightEnemyPanel() {
-    const rx = 1085;
+    const rx = 1144;
 
-    const panelBg = this.add.rectangle(rx, 338, 340, 470, 0x07172b, 0.94);
-    panelBg.setStrokeStyle(2, 0xff2a54, 0.75);
+    const panelBg = this.add.rectangle(rx, 336, 244, 480, 0x0b1728, 0.92);
+    panelBg.setStrokeStyle(1.5, 0x26415e, 0.92);
 
     // Active Turn Banner at Top of Right Panel
-    this.turnBannerBg = this.add.rectangle(rx, 148, 308, 64, 0x0b213d, 0.96);
-    this.turnBannerBg.setStrokeStyle(2, 0x00f5d4, 0.95);
+    this.turnBannerBg = this.add.rectangle(rx, 144, 224, 62, 0x081322, 0.96);
+    this.turnBannerBg.setStrokeStyle(1.5, 0x2dd4bf, 0.9);
 
-    this.turnText = this.add.text(rx, 136, '🟢 LƯỢT CỦA BẠN', {
+    this.turnText = this.add.text(rx, 133, '🟢 LƯỢT CỦA BẠN', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '19px',
+      fontSize: '16.5px',
       fontStyle: '700',
-      color: '#00F5D4'
+      color: '#4ADE80'
     }).setOrigin(0.5);
 
-    this.turnSubText = this.add.text(rx, 160, 'Đang hiện: Bản đồ Đối Phương', {
+    this.turnSubText = this.add.text(rx, 156, 'Đang hiện: Bản đồ Địch', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '11px',
+      fontSize: '10px',
       color: '#E2F1FF'
     }).setOrigin(0.5);
 
     // Enemy Commander Info
-    this.add.text(rx, 206, '🎯 CHỈ HUY ĐỐI PHƯƠNG', {
+    this.add.text(rx, 200, '🎯 CHỈ HUY ĐỐI PHƯƠNG', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '15px',
+      fontSize: '14px',
       fontStyle: '700',
       color: '#FF6B35'
     }).setOrigin(0.5);
 
-    this.enBadgeContainer = this.add.container(rx - 102, 266);
+    this.enBadgeContainer = this.add.container(rx - 74, 256);
 
-    this.enCmdNameText = this.add.text(rx - 42, 236, '', {
+    this.enCmdNameText = this.add.text(rx - 30, 228, '', {
       fontFamily: '"Chakra Petch", sans-serif',
-      fontSize: '17px',
+      fontSize: '15px',
       fontStyle: '700',
       color: '#FFFFFF'
     });
 
-    this.enCmdSkillText = this.add.text(rx - 42, 260, '', {
+    this.enCmdSkillText = this.add.text(rx - 30, 250, '', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '12px',
+      fontSize: '11px',
       color: '#FF859B'
     });
 
-    this.enHpText = this.add.text(rx - 42, 284, 'HP: 22/22 Ô', {
+    this.enHpText = this.add.text(rx - 30, 272, 'HP: 22/22 Ô', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '14px',
+      fontSize: '13px',
       fontStyle: '700',
       color: '#FF6B35'
     });
 
     // Combat Log Box
-    this.add.text(rx, 336, '— NHẬT KÝ TÁC CHIẾN RADAR —', {
+    this.add.text(rx, 326, 'NHẬT KÝ', {
       fontFamily: '"JetBrains Mono", monospace',
-      fontSize: '11px',
-      color: '#94A3B8'
+      fontSize: '10.5px',
+      color: '#64748B'
     }).setOrigin(0.5);
 
-    const logBg = this.add.rectangle(rx, 448, 308, 190, 0x040d1a, 0.95);
-    logBg.setStrokeStyle(1.5, 0x334155, 0.85);
+    const logBg = this.add.rectangle(rx, 446, 224, 204, 0x060f1d, 0.94);
+    logBg.setStrokeStyle(1, 0x26415e, 0.9);
 
     this.combatLogText = this.add.text(
       rx,
-      448,
-      'Trận hải chiến bắt đầu!\n• Khi tới lượt bạn: Màn hình hiện Bản đồ Đối phương để bạn khai hỏa.\n• Khi tới lượt đối phương: Màn hình hiện Bản đồ của bạn để quan sát phòng thủ.',
+      446,
+      'Sẵn sàng tác chiến!\nChọn ô trên bản đồ địch để khai hỏa.',
       {
         fontFamily: '"Chakra Petch", sans-serif',
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: '600',
-        color: '#FFE66D',
+        color: '#E2EDF8',
         align: 'center',
-        wordWrap: { width: 284 }
+        wordWrap: { width: 206 }
       }
     ).setOrigin(0.5);
   }
 
   buildBottomWeaponsDock() {
     const dockY = 652;
-    const dockBg = this.add.rectangle(640, dockY, 1230, 88, 0x07172b, 0.96);
-    dockBg.setStrokeStyle(2, 0x00f5d4, 0.7);
+    const dockBg = this.add.rectangle(640, dockY, 1230, 80, 0x081322, 0.95);
+    dockBg.setStrokeStyle(1.5, 0x26415e, 0.92);
 
     // 1. Standard 1x1 Ammo Button
     this.btnAmmoStandard = createTacticalButton(
@@ -459,13 +645,12 @@ export class BattleScene extends Phaser.Scene {
       195,
       dockY,
       260,
-      60,
-      '🎯 ĐẠN THƯỜNG (1x1)',
+      54,
+      '🎯 ĐẠN THƯỜNG',
       () => this.selectAmmo('STANDARD'),
       {
-        primaryColor: 0x00f5d4,
-        fontSize: '15px',
-        subLabel: 'Số lượng: VÔ HẠN (∞)'
+        primaryColor: 0x2dd4bf,
+        fontSize: '15.5px'
       }
     );
 
@@ -475,13 +660,12 @@ export class BattleScene extends Phaser.Scene {
       475,
       dockY,
       260,
-      60,
-      '💥 ĐẠN CHÙM (3x3)',
+      54,
+      '💥 ĐẠN CHÙM (1)',
       () => this.selectAmmo('CLUSTER'),
       {
-        primaryColor: 0xff6b35,
-        fontSize: '15px',
-        subLabel: 'Còn lại: 1/1 lần'
+        primaryColor: 0xf97316,
+        fontSize: '15.5px'
       }
     );
 
@@ -491,13 +675,12 @@ export class BattleScene extends Phaser.Scene {
       755,
       dockY,
       260,
-      60,
-      '⚡ ĐẠN NẢY (+2 Ô)',
+      54,
+      '⚡ ĐẠN NẢY (1)',
       () => this.selectAmmo('RICOCHET'),
       {
-        primaryColor: 0xffe66d,
-        fontSize: '15px',
-        subLabel: 'Còn lại: 1/1 lần'
+        primaryColor: 0xf59e0b,
+        fontSize: '15.5px'
       }
     );
 
@@ -507,13 +690,12 @@ export class BattleScene extends Phaser.Scene {
       1060,
       dockY,
       310,
-      60,
-      '🎖️ KỸ NĂNG CHỈ HUY',
+      54,
+      '⚡ KỸ NĂNG',
       () => this.triggerCommanderSkillButton(),
       {
-        primaryColor: 0xc77dff,
-        fontSize: '15px',
-        subLabel: '1 lần / trận (Không mất lượt bắn)'
+        primaryColor: 0xc084fc,
+        fontSize: '15.5px'
       }
     );
   }
@@ -626,6 +808,7 @@ export class BattleScene extends Phaser.Scene {
       const res = useFogSkill(myBoard, enemyBoard);
       if (res.valid) {
         SoundFX.playSmokeBomb();
+        this.playFogDeployFX();
         this.combatLogText.setText(
           '🌫️ KÍCH HOẠT SƯƠNG MÙ! Bản đồ quan sát của đối phương bị che khuất trong 2 lượt tới.\nBạn vẫn được bắn lượt này!'
         );
@@ -842,6 +1025,7 @@ export class BattleScene extends Phaser.Scene {
         if (skillRes && skillRes.valid) {
           if (this.p2Board.commanderId === 'FOG') {
             SoundFX.playSmokeBomb();
+            this.playFogDeployFX();
           } else {
             SoundFX.playSkillActivate();
           }
@@ -1061,7 +1245,27 @@ export class BattleScene extends Phaser.Scene {
       });
     });
 
-    const totalDelay = Math.max(440, impacts.length * 160 + 260);
+    // Trigger Sinking 3D Animation + Water Plunge FX + Sinking Sound + Banner if any unit sunk
+    const allSunkUnits = [
+      ...(shotRes.sunkUnits || []),
+      ...(shotRes.revealedDecoys || [])
+    ];
+    if (allSunkUnits.length > 0) {
+      const sinkTriggerDelay = Math.max(120, (impacts.length - 1) * 150 + 80);
+      this.time.delayedCall(sinkTriggerDelay, () => {
+        const { viewingEnemyMap } = this.getPerspective();
+        const sunkIds = allSunkUnits.map((u) => u.id).filter(Boolean);
+        if (this.isoUnitRig?.threeStage?.triggerSinkingAnimation) {
+          this.isoUnitRig.threeStage.triggerSinkingAnimation(sunkIds);
+        }
+        SoundFX.playShipSunk();
+        this.cameras.main.shake(300, 0.009);
+        this.playSinkingUnitFX(allSunkUnits);
+        this.showSunkUnitBanner(allSunkUnits, viewingEnemyMap);
+      });
+    }
+
+    const totalDelay = Math.max(440, impacts.length * 160 + (allSunkUnits.length > 0 ? 520 : 260));
     this.time.delayedCall(totalDelay, () => {
       this.setAnimatingLock(false);
 
@@ -1082,6 +1286,146 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Plays cascading sinking water-foam ripples, secondary blasts & rising smoke plumes along every cell of the sunk unit
+   */
+  playSinkingUnitFX(sunkUnits) {
+    this.ensureSmokePuffTexture();
+    const { myBoard, enemyBoard, viewingEnemyMap } = this.getPerspective();
+    const activeBoard = viewingEnemyMap ? enemyBoard : myBoard;
+
+    for (const sUnit of sunkUnits) {
+      const fullUnit = activeBoard?.units?.find((u) => u.id === sUnit.id) || sUnit;
+      const cells = fullUnit?.cells || [];
+      const isDecoy = Boolean(fullUnit?.isDecoy || sUnit?.isDecoy);
+
+      cells.forEach((cellPt, idx) => {
+        const pt = gridToIso(cellPt.x + 0.5, cellPt.y + 0.5, this.boardSpec);
+        this.time.delayedCall(idx * 90, () => {
+          // Expanding churning white-cyan water plunge ring
+          const foam = this.add.ellipse(pt.x, pt.y, 16, 9, 0xbae6fd, 0.28).setDepth(19);
+          foam.setStrokeStyle(2.4, isDecoy ? 0xe879f9 : 0xe0f2fe, 0.95);
+          this.tweens.add({
+            targets: foam,
+            scaleX: 4.2,
+            scaleY: 3.6,
+            alpha: 0,
+            duration: 920,
+            ease: 'Cubic.easeOut',
+            onComplete: () => foam.destroy()
+          });
+
+          // Rising dark smoke + ember plume from the sinking hull
+          const plume = this.add.image(pt.x, pt.y - 6, 'cic_smoke_puff')
+            .setDepth(21)
+            .setScale(0.24)
+            .setAlpha(0.85)
+            .setTint(isDecoy ? 0xc084fc : idx % 2 === 0 ? 0xf97316 : 0x475569);
+          this.tweens.add({
+            targets: plume,
+            y: pt.y - 68 - Math.random() * 26,
+            x: pt.x + (Math.random() - 0.5) * 24,
+            scaleX: 0.78,
+            scaleY: 0.65,
+            alpha: 0,
+            rotation: (Math.random() - 0.5) * 1.4,
+            duration: 1150,
+            ease: 'Sine.easeOut',
+            onComplete: () => plume.destroy()
+          });
+        });
+      });
+    }
+  }
+
+  /**
+   * Displays a dramatic Modern Naval CIC Sunk Unit Announcement Banner across the upper center
+   */
+  showSunkUnitBanner(sunkUnits, isEnemySunk) {
+    if (this.activeSunkBanner) {
+      this.activeSunkBanner.destroy(true);
+      this.activeSunkBanner = null;
+    }
+
+    const isDecoy = sunkUnits.some((u) => u.isDecoy);
+    const names = sunkUnits.map((u) => (u.name || 'ĐƠN VỊ').toUpperCase()).join(' + ');
+
+    let tagText;
+    let mainText;
+    let accentHex;
+    let textColor;
+
+    if (isDecoy) {
+      tagText = '👻 CẢNH BÁO MỒI NHỬ';
+      mainText = 'ĐÃ BẮN HẠ THUYỀN MA (MỒI NHỬ)!';
+      accentHex = 0xc084fc;
+      textColor = '#E879F9';
+    } else if (isEnemySunk) {
+      tagText = '⚓ XÁC NHẬN TIÊU DIỆT';
+      mainText = `ĐÁNH CHÌM: ${names}`;
+      accentHex = 0xf59e0b;
+      textColor = '#FBBF24';
+    } else {
+      tagText = '⚠️ CẢNH BÁO TỔN THẤT';
+      mainText = `ĐƠN VỊ ĐÃ CHÌM: ${names}`;
+      accentHex = 0xef4444;
+      textColor = '#FCA5A5';
+    }
+
+    const cx = this.scale.width / 2;
+    const cy = 175;
+    const banner = this.add.container(cx, cy - 26).setDepth(45).setAlpha(0);
+
+    const bg = this.add.rectangle(0, 0, 560, 72, 0x07111f, 0.94);
+    bg.setStrokeStyle(2, accentHex, 0.95);
+    const leftBar = this.add.rectangle(-277, 0, 6, 72, accentHex, 1);
+    const rightBar = this.add.rectangle(277, 0, 6, 72, accentHex, 1);
+
+    const tag = this.add.text(0, -17, tagText, {
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: '12px',
+      fontStyle: '700',
+      color: textColor
+    }).setOrigin(0.5);
+
+    const title = this.add.text(0, 11, mainText, {
+      fontFamily: '"Chakra Petch", sans-serif',
+      fontSize: '23px',
+      fontStyle: '700',
+      color: '#FFFFFF',
+      stroke: '#040B16',
+      strokeThickness: 4
+    }).setOrigin(0.5);
+
+    banner.add([bg, leftBar, rightBar, tag, title]);
+    this.activeSunkBanner = banner;
+
+    // Slide in -> Hold -> Slide out cleanly
+    this.tweens.add({
+      targets: banner,
+      y: cy,
+      alpha: 1,
+      duration: 240,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(1750, () => {
+          if (!banner.scene) return;
+          this.tweens.add({
+            targets: banner,
+            y: cy - 18,
+            alpha: 0,
+            duration: 320,
+            ease: 'Cubic.easeIn',
+            onComplete: () => {
+              if (this.activeSunkBanner === banner) this.activeSunkBanner = null;
+              banner.destroy(true);
+            }
+          });
+        });
+      }
+    });
+  }
+
   showPassCurtainForPlayer(nextPlayerNum) {
     this.passCurtainOpen = true;
     this.curtainTitle.setText(`ĐẾN LƯỢT NGƯỜI CHƠI ${nextPlayerNum}`);
@@ -1098,6 +1442,7 @@ export class BattleScene extends Phaser.Scene {
       const skillName = payload.skillResult?.skill || 'KỸ NĂNG';
       if (skillName.toUpperCase().includes('SƯƠNG MÙ') || payload.skillResult?.skillType === 'FOG') {
         SoundFX.playSmokeBomb();
+        this.playFogDeployFX();
       } else {
         SoundFX.playSkillActivate();
       }
@@ -1167,28 +1512,28 @@ export class BattleScene extends Phaser.Scene {
 
     // Update Turn Banner
     if (isMyTurn) {
-      this.turnBannerBg.setStrokeStyle(2.5, 0x00f5d4, 1);
+      this.turnBannerBg.setStrokeStyle(2.5, 0x4ade80, 1);
       this.turnText.setText(
-        this.mode === GAME_MODES.LOCAL_PVP ? `🟢 LƯỢT NGƯỜI CHƠI ${this.currentTurn + 1}` : '🟢 LƯỢT CỦA BẠN'
+        this.mode === GAME_MODES.LOCAL_PVP ? `🟢 LƯỢT P${this.currentTurn + 1}` : '🟢 LƯỢT CỦA BẠN'
       );
-      this.turnText.setColor('#00F5D4');
+      this.turnText.setColor('#4ADE80');
       this.turnSubText.setText(
         viewingEnemyMap
-          ? 'Đang hiện: BẢN ĐỒ ĐỐI PHƯƠNG (Ngắm bắn)'
-          : 'Đang hiện: BẢN ĐỒ HẠM ĐỘI NHÀ'
+          ? 'Đang hiện: Bản đồ Địch (Ngắm bắn)'
+          : 'Đang hiện: Bản đồ Nhà'
       );
     } else {
       this.turnBannerBg.setStrokeStyle(2, 0xff6b35, 0.9);
       this.turnText.setText('🛡️ LƯỢT ĐỐI PHƯƠNG');
       this.turnText.setColor('#FF6B35');
-      this.turnSubText.setText('Đang hiện: BẢN ĐỒ CỦA BẠN (Quan sát địch bắn)');
+      this.turnSubText.setText('Đang hiện: Bản đồ Nhà (Phòng thủ)');
     }
 
     // Update Allied Commander & Fleet list on Left Panel
     if (this.renderedMyCmdId !== myCommander.id) {
       this.renderedMyCmdId = myCommander.id;
       this.myBadgeContainer.removeAll(true);
-      this.myBadgeContainer.add(createCommanderBadge(this, 0, 0, 72, myCommander));
+      this.myBadgeContainer.add(createCommanderBadge(this, 0, 0, 62, myCommander));
     }
     this.myCmdNameText.setText(myCommander.name.toUpperCase());
     this.myCmdSkillText.setText(`⚡ ${myCommander.skillName}`);
@@ -1198,21 +1543,21 @@ export class BattleScene extends Phaser.Scene {
       this.myFleetListContainer.removeAll(true);
       this.fleetRowViews = [];
       myBoard.units.forEach((u, idx) => {
-        const ry = 278 + idx * 33;
-        const rowBg = this.add.rectangle(195, ry, 304, 28, 0x0b1f38, 0.9);
+        const ry = 270 + idx * 33;
+        const rowBg = this.add.rectangle(136, ry, 224, 28, 0x0b1f38, 0.9);
         rowBg.setStrokeStyle(1, 0x1e3a5f, 0.8);
 
-        const uName = this.add.text(54, ry, '', {
+        const uName = this.add.text(32, ry, '', {
           fontFamily: '"Chakra Petch", sans-serif',
-          fontSize: '12.5px',
+          fontSize: '11.5px',
           fontStyle: '700',
           color: '#E2F1FF'
         }).setOrigin(0, 0.5);
 
-        const uHp = this.add.text(336, ry, '', {
+        const uHp = this.add.text(240, ry, '', {
           fontFamily: '"JetBrains Mono", monospace',
-          fontSize: '11px',
-          color: '#00F5D4'
+          fontSize: '10.5px',
+          color: '#4ADE80'
         }).setOrigin(1, 0.5);
 
         this.myFleetListContainer.add([rowBg, uName, uHp]);
@@ -1226,70 +1571,61 @@ export class BattleScene extends Phaser.Scene {
       const intact = u.size - u.hitCells.length;
       view.rowBg.setFillStyle(u.isSunk ? 0x2b111b : 0x0b1f38, 0.9);
       view.rowBg.setStrokeStyle(1, u.isSunk ? 0xff2a54 : 0x1e3a5f, 0.8);
-      view.uName.setText(`${u.isSunk ? '💀' : '🚢'} ${u.name}`);
+      view.uName.setText(`${u.isSunk ? '💀' : '🚢'} ${u.shortName || u.name}`);
       view.uName.setColor(u.isSunk ? '#FF2A54' : u.isDecoy ? '#C77DFF' : '#E2F1FF');
       view.uHp.setText(u.isSunk ? 'ĐÃ CHÌM' : `${intact}/${u.size} ô`);
-      view.uHp.setColor(u.isSunk ? '#FF2A54' : '#00F5D4');
+      view.uHp.setColor(u.isSunk ? '#FF2A54' : '#4ADE80');
     });
 
     this.peekMapBtn.setDisabled(!isMyTurn);
     this.peekMapBtn.setLabel(
       this.manualPeekOwnBoard
-        ? '🎯 QUAY LẠI BẢN ĐỒ ĐỐI PHƯƠNG ĐỂ BẮN'
-        : '👁️ XEM NHANH BẢN ĐỒ HẠM ĐỘI NHÀ'
+        ? '🎯 QUAY LẠI BẮN ĐỊCH'
+        : '👁️ XEM BẢN ĐỒ NHÀ'
     );
 
     // Update Enemy Commander Info on Right Panel
     if (this.renderedEnCmdId !== enemyCommander.id) {
       this.renderedEnCmdId = enemyCommander.id;
       this.enBadgeContainer.removeAll(true);
-      this.enBadgeContainer.add(createCommanderBadge(this, 0, 0, 72, enemyCommander));
+      this.enBadgeContainer.add(createCommanderBadge(this, 0, 0, 62, enemyCommander));
     }
     this.enCmdNameText.setText(enemyCommander.name.toUpperCase());
     this.enCmdSkillText.setText(`⚡ ${enemyCommander.skillName}`);
     this.enHpText.setText(`Ô ĐƠN VỊ: ${getRemainingRealCells(enemyBoard)}/22`);
 
-    // Update Bottom Ammo & Skill Buttons
+    // Update Bottom Ammo & Skill Buttons (Clean Single-Line Labels)
     this.btnAmmoStandard.setDisabled(!isMyTurn);
     this.btnAmmoStandard.setLabel(
-      this.selectedAmmo === 'STANDARD' ? '▶ 🎯 ĐẠN THƯỜNG (1x1)' : '🎯 ĐẠN THƯỜNG (1x1)',
-      'Số lượng: VÔ HẠN (∞)'
+      this.selectedAmmo === 'STANDARD' ? '▶ 🎯 ĐẠN THƯỜNG' : '🎯 ĐẠN THƯỜNG'
     );
 
     const clusterLeft = myBoard.ammo.CLUSTER || 0;
     this.btnAmmoCluster.setDisabled(!isMyTurn || clusterLeft <= 0);
     this.btnAmmoCluster.setLabel(
-      this.selectedAmmo === 'CLUSTER' ? '▶ 💥 ĐẠN CHÙM (3x3)' : '💥 ĐẠN CHÙM (3x3)',
-      `Còn lại: ${clusterLeft}/1 lần`
+      this.selectedAmmo === 'CLUSTER'
+        ? `▶ 💥 ĐẠN CHÙM (${clusterLeft})`
+        : `💥 ĐẠN CHÙM (${clusterLeft})`
     );
 
     const ricochetLeft = myBoard.ammo.RICOCHET || 0;
     this.btnAmmoRicochet.setDisabled(!isMyTurn || ricochetLeft <= 0);
     this.btnAmmoRicochet.setLabel(
-      this.selectedAmmo === 'RICOCHET' ? '▶ ⚡ ĐẠN NẢY (+2 Ô)' : '⚡ ĐẠN NẢY (+2 Ô)',
-      `Còn lại: ${ricochetLeft}/1 lần`
+      this.selectedAmmo === 'RICOCHET'
+        ? `▶ ⚡ ĐẠN NẢY (${ricochetLeft})`
+        : `⚡ ĐẠN NẢY (${ricochetLeft})`
     );
 
-    if (myCommander.phase === 'DEPLOY') {
+    if (myCommander.phase === 'DEPLOY' || myBoard.skillUsed) {
       this.btnCommanderSkill.setDisabled(true);
-      this.btnCommanderSkill.setLabel(
-        `✔ ${myCommander.skillName.toUpperCase()}`,
-        'Kỹ năng đã áp dụng khi Thiết kế đội hình'
-      );
-    } else if (myBoard.skillUsed) {
-      this.btnCommanderSkill.setDisabled(true);
-      this.btnCommanderSkill.setLabel(
-        `✔ ĐÃ DÙNG: ${myCommander.skillName.toUpperCase()}`,
-        '0/1 lần còn lại'
-      );
+      this.btnCommanderSkill.setLabel(`✔ ${myCommander.skillName.toUpperCase()}`);
     } else {
       this.btnCommanderSkill.setDisabled(!isMyTurn);
       const isAimingSkill = Boolean(this.activeSkillMode);
       this.btnCommanderSkill.setLabel(
         isAimingSkill
-          ? `✖ HỦY NGẮM (${myCommander.skillName.toUpperCase()})`
-          : `⚡ KỸ NĂNG: ${myCommander.skillName.toUpperCase()}`,
-        'Còn 1/1 lần • Không tốn lượt bắn'
+          ? `✖ HỦY (${myCommander.skillName.toUpperCase()})`
+          : `⚡ ${myCommander.skillName.toUpperCase()}`
       );
     }
   }
@@ -1299,38 +1635,45 @@ export class BattleScene extends Phaser.Scene {
     this.boardGraphics.clear();
     this.fxGraphics.clear();
     if (this.isoUnitRig?.inner) this.isoUnitRig.inner.removeAll(true);
+    if (this.isoUnitRig?.threeStage) this.isoUnitRig.threeStage.clear();
 
     const { myBoard, enemyBoard, isMyTurn, viewingEnemyMap } = this.getPerspective();
-    const themeColor = viewingEnemyMap ? 0x00f5d4 : 0x00bbf9;
+    const themeColor = viewingEnemyMap ? 0xffe66d : 0x4ade80;
 
-    // Draw 2.5D Extruded Ocean Slab & Isometric Grid
+    // Draw 2.5D Extruded Ocean Slab & Grid
     drawIsoBoardBase(this.frameGraphics, this.boardSpec, themeColor);
 
     // CASE A: Viewing ENEMY MAP (On Player's Turn)
     if (viewingEnemyMap) {
-      this.mapHeaderTitle.setText('🎯 BẢN ĐỒ ĐỐI PHƯƠNG 2.5D — CHỌN MỤC TIÊU KHAI HỎA');
-      this.mapHeaderTitle.setColor('#00F5D4');
+      this.mapHeaderTitle.setText('🎯 BẢN ĐỒ ĐỐI PHƯƠNG');
+      this.mapHeaderTitle.setColor('#FBBF24');
 
       const isBlindedByFog = myBoard.fogTurnsRemaining > 0;
 
       if (!isBlindedByFog) {
-        // Highlight Sunk Zone cells + outer warning border under sunk enemy ships
+        this.setFogState(null);
+        const sunkEnemyCells = new Set();
         for (const unit of enemyBoard.units) {
           if (unit.isSunk) {
             drawSunkUnitZone(this.frameGraphics, unit, this.boardSpec);
+            for (const c of unit.cells || []) sunkEnemyCells.add(`${c.x},${c.y}`);
           }
         }
 
-        // Draw only SUNK enemy units using 2.5D sprites
+        // Draw only SUNK enemy units using 3D models
         renderIsoUnitSprites(
           this,
           this.isoUnitRig,
           enemyBoard.units,
           this.boardSpec,
-          { onlySunk: true, fallbackGraphics: this.boardGraphics }
+          {
+            onlySunk: true,
+            commanderId: enemyBoard.commanderId,
+            fallbackGraphics: this.boardGraphics
+          }
         );
 
-        // Draw 2.5D Shot Markers, Vertical Flame Pillars & Sonar Beacons
+        // Draw high-contrast Shot Markers & Sonar Beacons (skip cluttered hit markers on already-sunk ships!)
         for (let y = 0; y < GRID_SIZE; y++) {
           for (let x = 0; x < GRID_SIZE; x++) {
             const cell = enemyBoard.cells[y][x];
@@ -1340,79 +1683,74 @@ export class BattleScene extends Phaser.Scene {
 
             if (cell.isShot) {
               if (cell.isHit) {
-                // Isometric crater + 3D rising flame plume
-                drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xff2a54, 0.28, 0xff6b35, 0.7, 1.5, 0.14);
-                this.boardGraphics.fillStyle(0xff6b35, 0.9);
-                this.boardGraphics.fillEllipse(px, py, 16, 9);
-                this.boardGraphics.lineStyle(2.5, 0xffe66d, 0.95);
-                this.boardGraphics.lineBetween(px, py, px, py - 18);
-                this.boardGraphics.fillStyle(0xffe66d, 0.9);
-                this.boardGraphics.fillCircle(px, py - 18, 3.5);
+                if (!sunkEnemyCells.has(`${x},${y}`)) {
+                  drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xdc2626, 0.55, 0xfef08a, 0.95, 2, 0.12);
+                  this.boardGraphics.fillStyle(0xff4d00, 0.95);
+                  this.boardGraphics.fillEllipse(px, py, 16, 10);
+                  this.boardGraphics.fillStyle(0xfef08a, 1);
+                  this.boardGraphics.fillCircle(px, py, 3.5);
+                }
               } else {
-                // 2.5D Water splash elliptical ripple
-                this.boardGraphics.lineStyle(1.5, 0x38bdf8, 0.65);
-                this.boardGraphics.strokeEllipse(px, py, 18, 10);
-                this.boardGraphics.fillStyle(0x7dd3fc, 0.78);
-                this.boardGraphics.fillEllipse(px, py, 7, 4);
+                // High-contrast White & Dark-Navy Splash Marker (stands out on blue water)
+                this.boardGraphics.fillStyle(0x041020, 0.65);
+                this.boardGraphics.fillEllipse(px, py, 16, 9.5);
+                this.boardGraphics.lineStyle(2, 0xffffff, 0.92);
+                this.boardGraphics.strokeEllipse(px, py, 15, 9);
+                this.boardGraphics.fillStyle(0xffffff, 0.95);
+                this.boardGraphics.fillCircle(px, py, 3.2);
               }
             } else if (cell.sonarDetected) {
-              drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xffe66d, 0.3, 0xffe66d, 0.95, 2, 0.08);
-              // 3D Vertical Sonar Beacon Beam
-              this.boardGraphics.lineStyle(2, 0xffe66d, 0.85);
-              this.boardGraphics.lineBetween(px, py, px, py - 24);
-              this.boardGraphics.fillStyle(0xffe66d, 0.95);
-              this.boardGraphics.fillCircle(px, py - 24, 3.5);
+              drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xfacc15, 0.52, 0xdc2626, 1, 2.5, 0.08);
+              this.boardGraphics.lineStyle(2.5, 0xfef08a, 0.95);
+              this.boardGraphics.lineBetween(px, py, px, py - 22);
+              this.boardGraphics.fillStyle(0xdc2626, 1);
+              this.boardGraphics.fillCircle(px, py - 22, 4);
             } else if (cell.sonarScanned) {
-              drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0x00f5d4, 0.12, 0x00f5d4, 0.28, 1, 0.06);
+              drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xffffff, 0.24, 0x041020, 0.5, 1.2, 0.08);
             }
           }
         }
       } else {
-        // Viktor Krane's Smoke Fog of War covering 2.5D Diamond
-        const top = gridToIso(0, 0, this.boardSpec);
-        const right = gridToIso(GRID_SIZE, 0, this.boardSpec);
-        const bottom = gridToIso(GRID_SIZE, GRID_SIZE, this.boardSpec);
-        const left = gridToIso(0, GRID_SIZE, this.boardSpec);
-        this.boardGraphics.fillStyle(0x1e293b, 0.9);
-        this.boardGraphics.fillPoints([top, right, bottom, left], true);
-        this.boardGraphics.lineStyle(2, 0x94a3b8, 0.45);
-        const center = gridToIso(5, 5, this.boardSpec);
-        for (let i = 0; i < 5; i++) {
-          this.boardGraphics.strokeEllipse(
-            center.x + (i - 2) * 58,
-            center.y + (i % 2 === 0 ? -16 : 16),
-            92,
-            48
-          );
-        }
+        // Viktor Krane's Full Blind Arctic Smoke Fog (100% hides enemy board, grid & units)
+        if (this.isoUnitRig?.threeStage) this.isoUnitRig.threeStage.clear();
+        this.setFogState('BLIND', myBoard.fogTurnsRemaining);
       }
     } else {
       // CASE B: Viewing MY OWN MAP (During Opponent's Turn OR During EVACUATOR Skill / Manual Peek)
+      if (!isMyTurn && enemyBoard.fogTurnsRemaining > 0) {
+        this.setFogState('DEFENSE', enemyBoard.fogTurnsRemaining);
+      } else {
+        this.setFogState(null);
+      }
       const headerTxt = !isMyTurn
-        ? '🛡️ BẢN ĐỒ HẠM ĐỘI 2.5D CỦA BẠN — ĐỐI PHƯƠNG ĐANG TẤN CÔNG'
+        ? '🛡️ HẠM ĐỘI CỦA BẠN — ĐỐI PHƯƠNG ĐANG TẤN CÔNG'
         : this.activeSkillMode
-          ? '🚁 BẢN ĐỒ HẠM ĐỘI 2.5D CỦA BẠN — CHỌN VỊ TRÍ DI TẢN TÀU'
-          : '👁️ BẢN ĐỒ HẠM ĐỘI 2.5D CỦA BẠN (CLICK BẤT KỲ ĐỂ QUAY LẠI BẮN)';
+          ? '🚁 HẠM ĐỘI CỦA BẠN — CHỌN VỊ TRÍ DI TẢN'
+          : '👁️ HẠM ĐỘI CỦA BẠN (CLICK ĐỂ QUAY LẠI)';
       this.mapHeaderTitle.setText(headerTxt);
-      this.mapHeaderTitle.setColor('#00BBF9');
+      this.mapHeaderTitle.setColor('#4ADE80');
 
-      // Highlight Sunk Zone cells + outer warning border under sunk allied ships
+      const sunkAlliedCells = new Set();
       for (const unit of myBoard.units) {
         if (unit.isSunk) {
           drawSunkUnitZone(this.frameGraphics, unit, this.boardSpec);
+          for (const c of unit.cells || []) sunkAlliedCells.add(`${c.x},${c.y}`);
         }
       }
 
-      // Draw all Allied Units using 2.5D sprites
+      // Draw all Allied Units using 3D models
       renderIsoUnitSprites(
         this,
         this.isoUnitRig,
         myBoard.units,
         this.boardSpec,
-        { fallbackGraphics: this.boardGraphics }
+        {
+          commanderId: myBoard.commanderId,
+          fallbackGraphics: this.boardGraphics
+        }
       );
 
-      // Draw Enemy Shots on Allied 2.5D Board
+      // Draw Enemy Shots on Allied 3D Board (skip cluttered fire markers on already-sunk units)
       for (let y = 0; y < GRID_SIZE; y++) {
         for (let x = 0; x < GRID_SIZE; x++) {
           const cell = myBoard.cells[y][x];
@@ -1422,18 +1760,20 @@ export class BattleScene extends Phaser.Scene {
 
           if (cell.isShot) {
             if (cell.isHit) {
-              drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xff2a54, 0.28, 0xff6b35, 0.75, 1.5, 0.14);
-              this.boardGraphics.fillStyle(0xff6b35, 0.9);
-              this.boardGraphics.fillEllipse(px, py, 16, 9);
-              this.boardGraphics.lineStyle(2.5, 0xffe66d, 1);
-              this.boardGraphics.lineBetween(px, py, px, py - 18);
-              this.boardGraphics.fillStyle(0xffe66d, 0.95);
-              this.boardGraphics.fillCircle(px, py - 18, 3.5);
+              if (!sunkAlliedCells.has(`${x},${y}`)) {
+                drawIsoCellDiamond(this.boardGraphics, x, y, this.boardSpec, 0xdc2626, 0.55, 0xfef08a, 0.95, 2, 0.12);
+                this.boardGraphics.fillStyle(0xff4d00, 0.95);
+                this.boardGraphics.fillEllipse(px, py, 16, 10);
+                this.boardGraphics.fillStyle(0xfef08a, 1);
+                this.boardGraphics.fillCircle(px, py, 3.5);
+              }
             } else {
-              this.boardGraphics.lineStyle(1.5, 0x38bdf8, 0.6);
-              this.boardGraphics.strokeEllipse(px, py, 18, 10);
-              this.boardGraphics.fillStyle(0x7dd3fc, 0.72);
-              this.boardGraphics.fillEllipse(px, py, 7, 4);
+              this.boardGraphics.fillStyle(0x041020, 0.65);
+              this.boardGraphics.fillEllipse(px, py, 16, 9.5);
+              this.boardGraphics.lineStyle(2, 0xffffff, 0.9);
+              this.boardGraphics.strokeEllipse(px, py, 15, 9);
+              this.boardGraphics.fillStyle(0xffffff, 0.95);
+              this.boardGraphics.fillCircle(px, py, 3.2);
             }
           }
         }
@@ -1445,44 +1785,79 @@ export class BattleScene extends Phaser.Scene {
 
   redrawReticleOnly() {
     this.fxGraphics.clear();
-    const { myBoard, isMyTurn, viewingEnemyMap } = this.getPerspective();
+    const { myBoard, enemyBoard, isMyTurn, viewingEnemyMap } = this.getPerspective();
 
     if (viewingEnemyMap) {
-      // Draw 2.5D Targeting Reticle on Enemy Map
+      // Clear Valid (Green) vs Invalid/Already-Shot (Red) Targeting Reticle on Enemy Map
       if (isMyTurn && this.hoverCell && !this.isAnimatingAction) {
+        const isSonar = this.activeSkillMode === 'SONAR_AIM';
+        const isBlindedByFog = myBoard.fogTurnsRemaining > 0 && !isSonar;
+
+        // When blinded by Viktor Krane's dense Arctic Fog, hide exact cell outline & shot status!
+        if (isBlindedByFog) {
+          const centerPt = gridToIso(this.hoverCell.x + 0.5, this.hoverCell.y + 0.5, this.boardSpec);
+          this.fxGraphics.lineStyle(1.8, 0x94a3b8, 0.45);
+          this.fxGraphics.strokeEllipse(centerPt.x, centerPt.y, 54, 30);
+          this.fxGraphics.fillStyle(0xcbd5e1, 0.22);
+          this.fxGraphics.fillCircle(centerPt.x, centerPt.y, 6);
+          return;
+        }
+
         const isArea3x3 =
-          this.activeSkillMode === 'SONAR_AIM' ||
+          isSonar ||
           (this.activeSkillMode === null && this.selectedAmmo === 'CLUSTER');
 
-        const reticleCol =
-          this.activeSkillMode === 'SONAR_AIM'
-            ? 0xffe66d
-            : this.selectedAmmo === 'CLUSTER'
-              ? 0xff6b35
-              : this.selectedAmmo === 'RICOCHET'
-                ? 0xffe66d
-                : 0x00f5d4;
-
         const radius = isArea3x3 ? 1 : 0;
+        let hasAnyValidTarget = false;
+
         for (let dy = -radius; dy <= radius; dy++) {
           for (let dx = -radius; dx <= radius; dx++) {
             const cx = this.hoverCell.x + dx;
             const cy = this.hoverCell.y + dy;
             if (cx >= 0 && cx < GRID_SIZE && cy >= 0 && cy < GRID_SIZE) {
-              drawIsoCellDiamond(this.fxGraphics, cx, cy, this.boardSpec, reticleCol, 0.28, reticleCol, 0.95, 2, 0.05);
+              const alreadyShot = Boolean(enemyBoard?.cells?.[cy]?.[cx]?.isShot);
+              const canTargetCell = isSonar || !alreadyShot;
+              if (canTargetCell) hasAnyValidTarget = true;
+
+              const cellFill = canTargetCell ? 0x22c55e : 0xef4444;
+              const cellStroke = canTargetCell ? 0x4ade80 : 0xff2a54;
+              drawIsoCellDiamond(
+                this.fxGraphics,
+                cx,
+                cy,
+                this.boardSpec,
+                cellFill,
+                canTargetCell ? 0.34 : 0.42,
+                cellStroke,
+                1.0,
+                2.6,
+                0.04
+              );
+
+              // Crisp 'X' indicator on invalid (already-shot) cells
+              if (!canTargetCell) {
+                const p1 = gridToIso(cx + 0.25, cy + 0.25, this.boardSpec);
+                const p2 = gridToIso(cx + 0.75, cy + 0.75, this.boardSpec);
+                const p3 = gridToIso(cx + 0.75, cy + 0.25, this.boardSpec);
+                const p4 = gridToIso(cx + 0.25, cy + 0.75, this.boardSpec);
+                this.fxGraphics.lineStyle(2.2, 0xfecdd3, 0.92);
+                this.fxGraphics.lineBetween(p1.x, p1.y, p2.x, p2.y);
+                this.fxGraphics.lineBetween(p3.x, p3.y, p4.x, p4.y);
+              }
             }
           }
         }
 
-        // 3D Vertical Targeting Laser Beam at hover center
+        // 3D Vertical Targeting Laser Beam at hover center (Green = Valid, Red = Blocked)
         const centerPt = gridToIso(this.hoverCell.x + 0.5, this.hoverCell.y + 0.5, this.boardSpec);
-        this.fxGraphics.lineStyle(1.5, reticleCol, 0.65);
+        const beamCol = hasAnyValidTarget ? 0x4ade80 : 0xff2a54;
+        this.fxGraphics.lineStyle(2, beamCol, 0.92);
         this.fxGraphics.lineBetween(centerPt.x, centerPt.y, centerPt.x, centerPt.y - 36);
-        this.fxGraphics.fillStyle(reticleCol, 0.95);
-        this.fxGraphics.fillCircle(centerPt.x, centerPt.y - 36, 3);
+        this.fxGraphics.fillStyle(beamCol, 1);
+        this.fxGraphics.fillCircle(centerPt.x, centerPt.y - 36, 4);
       }
     } else {
-      // Draw Evacuator Relocation Ghost Preview in 2.5D
+      // Draw Evacuator Relocation Ghost Preview in High Contrast
       if (this.activeSkillMode === 'EVAC_PLACE' && this.evacSelectedUnitId && this.hoverCell) {
         const unit = myBoard.units.find((u) => u.id === this.evacSelectedUnitId);
         if (unit) {
@@ -1495,10 +1870,11 @@ export class BattleScene extends Phaser.Scene {
             { ignoreUnitId: unit.id, forbidShotCells: true }
           );
           const cells = getUnitCells(unit, this.hoverCell.x, this.hoverCell.y, this.evacOrientation);
-          const col = valid ? 0x00f5d4 : 0xff2a54;
+          const fillCol = valid ? 0x22c55e : 0xef4444;
+          const strokeCol = valid ? 0xfef08a : 0xfecdd3;
           for (const pt of cells) {
             if (pt.x >= 0 && pt.x < GRID_SIZE && pt.y >= 0 && pt.y < GRID_SIZE) {
-              drawIsoCellDiamond(this.fxGraphics, pt.x, pt.y, this.boardSpec, col, 0.35, col, 1, 2, 0.05);
+              drawIsoCellDiamond(this.fxGraphics, pt.x, pt.y, this.boardSpec, fillCol, 0.52, strokeCol, 1, 2.5, 0.05);
             }
           }
         }
