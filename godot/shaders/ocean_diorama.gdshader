@@ -1,49 +1,73 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 
-uniform vec4 deep_color : source_color = vec4(0.018, 0.095, 0.210, 1.0);
-uniform vec4 shallow_color : source_color = vec4(0.038, 0.185, 0.320, 1.0);
-uniform vec4 grid_color : source_color = vec4(0.28, 0.78, 0.88, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.014, 0.082, 0.195, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.036, 0.190, 0.330, 1.0);
+uniform vec4 fresnel_color : source_color = vec4(0.16, 0.42, 0.58, 1.0);
+uniform vec4 grid_color : source_color = vec4(0.28, 0.80, 0.90, 1.0);
 uniform float wave_speed = 0.95;
-uniform float wave_height = 0.032;
+uniform float wave_height = 0.030;
 uniform float grid_opacity = 0.20;
 uniform float is_enemy_tint = 0.0;
 
 varying vec2 v_uv;
+varying vec3 v_world_pos;
 varying float v_wave;
 
 void vertex() {
 	v_uv = UV;
 	float t = TIME * wave_speed;
 	float w1 = sin(VERTEX.x * 1.25 + t * 1.05) * cos(VERTEX.z * 1.05 - t * 0.85);
-	float w2 = sin((VERTEX.x - VERTEX.z) * 1.8 + t * 1.35) * 0.35;
+	float w2 = sin((VERTEX.x - VERTEX.z) * 1.85 + t * 1.35) * 0.35;
 	float h = (w1 + w2) * wave_height;
 	float edge_x = smoothstep(0.0, 0.08, UV.x) * smoothstep(0.0, 0.08, 1.0 - UV.x);
 	float edge_y = smoothstep(0.0, 0.08, UV.y) * smoothstep(0.0, 0.08, 1.0 - UV.y);
 	VERTEX.y += h * edge_x * edge_y;
 	v_wave = h;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	// Subtle checkerboard tone for crisp 10x10 tactical readability
+	float t = TIME * wave_speed;
+	vec2 wp = v_world_pos.xz;
+
+	// Analytical multi-directional micro-wave slope for realistic glinting water reflections
+	float d1 = cos(wp.x * 2.4 + wp.y * 1.1 + t * 1.45);
+	float d2 = cos(wp.x * -1.7 + wp.y * 2.8 - t * 1.20);
+	float d3 = cos(wp.x * 4.2 - wp.y * 3.5 + t * 1.95) * 0.45;
+	float d4 = cos(wp.x * 3.1 + wp.y * 4.6 - t * 1.65) * 0.35;
+
+	float slope_x = (d1 * 2.4 - d2 * 1.7 + d3 * 4.2 + d4 * 3.1) * 0.022;
+	float slope_z = (d1 * 1.1 + d2 * 2.8 - d3 * 3.5 + d4 * 4.6) * 0.022;
+	vec3 world_n = normalize(vec3(-slope_x, 1.0, -slope_z));
+	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
+	NORMAL = view_n;
+
+	// Subtle checkerboard tone for effortless 10x10 tactical cell reading
 	vec2 cell_idx = floor(v_uv * 10.0);
 	float checker = mod(cell_idx.x + cell_idx.y, 2.0);
 	float checker_tint = mix(0.94, 1.04, checker);
 
-	// Clean deep ocean gradient driven gently by wave height (unified color for both boards)
-	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, clamp(v_wave * 9.0 + 0.45, 0.0, 1.0)) * checker_tint;
+	// Basin depth vignette: richer deep navy in the center, slight teal clarity near walls
+	float edge_d = min(min(v_uv.x, 1.0 - v_uv.x), min(v_uv.y, 1.0 - v_uv.y));
+	float depth_mix = clamp(v_wave * 8.5 + 0.40 + (1.0 - smoothstep(0.0, 0.22, edge_d)) * 0.24, 0.0, 1.0);
+	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, depth_mix) * checker_tint;
+
+	// Subtle Fresnel sky/lamp reflection at grazing angles
+	float fresnel = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.2);
+	base_col = mix(base_col, fresnel_color.rgb, fresnel * 0.34);
 
 	// Crisp, understated 10x10 coordinate grid lines
 	vec2 g = fract(v_uv * 10.0);
-	float line_x = 1.0 - smoothstep(0.0, 0.022, min(g.x, 1.0 - g.x));
-	float line_y = 1.0 - smoothstep(0.0, 0.022, min(g.y, 1.0 - g.y));
+	float line_x = 1.0 - smoothstep(0.0, 0.021, min(g.x, 1.0 - g.x));
+	float line_y = 1.0 - smoothstep(0.0, 0.021, min(g.y, 1.0 - g.y));
 	float grid_mask = max(line_x, line_y);
 
 	vec3 final_col = mix(base_col, grid_color.rgb, grid_mask * grid_opacity);
 
 	ALBEDO = final_col;
-	METALLIC = 0.06;
-	ROUGHNESS = 0.24;
-	SPECULAR = 0.48;
-	EMISSION = grid_color.rgb * (grid_mask * grid_opacity * 0.18);
+	METALLIC = 0.08;
+	ROUGHNESS = 0.16;
+	SPECULAR = 0.62;
+	EMISSION = grid_color.rgb * (grid_mask * grid_opacity * 0.16);
 }

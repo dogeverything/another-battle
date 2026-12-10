@@ -112,9 +112,16 @@ func configure(enemy_mode: bool, title_text: String, show_ships: bool = true) ->
 
 func _build_table_basin() -> void:
 	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color("#241914")
-	wood_mat.roughness = 0.55
-	wood_mat.metallic = 0.08
+	var wood_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_walnut_wood.jpg")
+	if wood_tex != null:
+		wood_mat.albedo_texture = wood_tex
+		wood_mat.albedo_color = Color("#C9B29B")
+		wood_mat.uv1_triplanar = true
+		wood_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
+	else:
+		wood_mat.albedo_color = Color("#241914")
+	wood_mat.roughness = 0.46
+	wood_mat.metallic = 0.06
 
 	var brass_mat := StandardMaterial3D.new()
 	brass_mat.albedo_color = Color("#C89B52")
@@ -303,6 +310,24 @@ func world_to_cell(world_pos: Vector3) -> Vector2i:
 	if gx < 0 or gx >= GameConstants.GRID_SIZE or gy < 0 or gy >= GameConstants.GRID_SIZE:
 		return Vector2i(-1, -1)
 	return Vector2i(gx, gy)
+
+func get_unit_mesh(unit_id: String) -> NavalUnitMesh3D:
+	if _units_container == null:
+		return null
+	for child in _units_container.get_children():
+		if child is NavalUnitMesh3D and child.unit_id == unit_id:
+			return child
+	return null
+
+func play_unit_hit_recoil(unit_id: String) -> void:
+	var ship := get_unit_mesh(unit_id)
+	if ship != null:
+		ship.play_hit_recoil()
+
+func play_unit_sink_animation(unit_id: String) -> void:
+	var ship := get_unit_mesh(unit_id)
+	if ship != null:
+		ship.play_sink_sequence()
 
 func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog_cover: bool = false) -> void:
 	if board.is_empty():

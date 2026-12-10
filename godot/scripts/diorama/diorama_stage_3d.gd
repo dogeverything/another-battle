@@ -11,8 +11,10 @@ var enemy_board: DioramaBoard3D
 var _vfx_container: Node3D
 var _props_container: Node3D
 var _compass_needle: Node3D
+var _dust_motes: Array[Dictionary] = []
 var _orbit_angle: float = 0.0
 var _shake_amount: float = 0.0
+var _parallax_offset: Vector3 = Vector3.ZERO
 var _base_cam_pos: Vector3 = Vector3(0, 17.5, 16.5)
 var _base_cam_look: Vector3 = Vector3(0, 0.0, 0.5)
 
@@ -140,9 +142,16 @@ func _build_war_table_surface() -> void:
 	add_child(table_root)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#2A1D15") if layout == StageLayout.MENU_SHOWCASE else Color("#121A24")
-	mat.roughness = 0.58 if layout == StageLayout.MENU_SHOWCASE else 0.68
-	mat.metallic = 0.08 if layout == StageLayout.MENU_SHOWCASE else 0.22
+	var wood_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_walnut_wood.jpg")
+	if wood_tex != null:
+		mat.albedo_texture = wood_tex
+		mat.albedo_color = Color("#9A846E") if layout == StageLayout.MENU_SHOWCASE else Color("#6C5E54")
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3(0.14, 0.14, 0.14)
+	else:
+		mat.albedo_color = Color("#2A1D15") if layout == StageLayout.MENU_SHOWCASE else Color("#121A24")
+	mat.roughness = 0.64 if layout == StageLayout.MENU_SHOWCASE else 0.68
+	mat.metallic = 0.04
 
 	var table_mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -151,6 +160,17 @@ func _build_war_table_surface() -> void:
 	table_mi.position = Vector3(0, -0.52, 0)
 	table_mi.material_override = mat
 	table_root.add_child(table_mi)
+
+	# Warm overhead War-Room Spotlight pooling gently on the table center
+	var spot := SpotLight3D.new()
+	spot.light_color = Color("#FFE3B8")
+	spot.light_energy = 2.6 if layout == StageLayout.MENU_SHOWCASE else 2.0
+	spot.spot_range = 34.0
+	spot.spot_angle = 48.0
+	spot.spot_attenuation = 0.65
+	spot.position = Vector3(0.0, 14.0, 2.0)
+	spot.rotation_degrees = Vector3(-82, 0, 0)
+	table_root.add_child(spot)
 
 	if layout == StageLayout.DUAL_BATTLE:
 		var div_mi := MeshInstance3D.new()
@@ -175,44 +195,38 @@ func _build_menu_desk_props() -> void:
 
 	var table_y := -0.22
 
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color("#CFA052")
-	brass.metallic = 0.85
-	brass.roughness = 0.26
+	# Unified Weathered / Battle-Worn War-Room PBR Materials Palette
+	var prop_shader: Shader = load("res://shaders/weathered_prop.gdshader")
 
-	var paper := StandardMaterial3D.new()
-	paper.albedo_color = Color("#E6DCC4")
-	paper.roughness = 0.88
+	var brass := _make_weathered_mat(prop_shader, Color("#B68B44"), Color("#3D3422"), 0.78, 0.42, 0.48, 0.34)
+	var dark_brass := _make_weathered_mat(prop_shader, Color("#7A5C2C"), Color("#292318"), 0.72, 0.50, 0.56, 0.40)
+	var paper := _make_weathered_mat(prop_shader, Color("#D5C6A8"), Color("#8C7A5C"), 0.02, 0.90, 0.35, 0.20)
+	var dark_metal := _make_weathered_mat(prop_shader, Color("#242A32"), Color("#14171A"), 0.60, 0.50, 0.44, 0.36)
+	var rubber_grip := _make_weathered_mat(prop_shader, Color("#1D2026"), Color("#2D2A24"), 0.08, 0.84, 0.36, 0.38)
+	var crimson := _make_weathered_mat(prop_shader, Color("#A82B33"), Color("#42171A"), 0.18, 0.48, 0.38, 0.25)
+	var leather := _make_weathered_mat(prop_shader, Color("#3A2318"), Color("#1E120B"), 0.04, 0.76, 0.52, 0.32)
+	var ceramic_navy := _make_weathered_mat(prop_shader, Color("#203245"), Color("#141E29"), 0.08, 0.36, 0.32, 0.24)
 
-	var blueprint := StandardMaterial3D.new()
-	blueprint.albedo_color = Color("#193D5E")
-	blueprint.roughness = 0.78
-
-	var ink_line := StandardMaterial3D.new()
-	ink_line.albedo_color = Color("#7AD7F0")
-	ink_line.emission_enabled = true
-	ink_line.emission = Color("#58C4E6")
-	ink_line.emission_energy_multiplier = 0.4
-
-	var dark_metal := StandardMaterial3D.new()
-	dark_metal.albedo_color = Color("#1F252E")
-	dark_metal.metallic = 0.65
-	dark_metal.roughness = 0.35
-
-	var crimson := StandardMaterial3D.new()
-	crimson.albedo_color = Color("#C9343E")
-	crimson.roughness = 0.4
-
-	var leather := StandardMaterial3D.new()
-	leather.albedo_color = Color("#3D251A")
-	leather.roughness = 0.72
+	var coffee_mat := StandardMaterial3D.new()
+	coffee_mat.albedo_color = Color("#1B0F09")
+	coffee_mat.roughness = 0.12
+	coffee_mat.metallic = 0.10
 
 	var lens_mat := StandardMaterial3D.new()
-	lens_mat.albedo_color = Color("#1F6F9C")
-	lens_mat.metallic = 0.9
-	lens_mat.roughness = 0.1
+	lens_mat.albedo_color = Color("#1A6E9E")
+	lens_mat.metallic = 0.92
+	lens_mat.roughness = 0.08
+	lens_mat.emission_enabled = true
+	lens_mat.emission = Color("#1A6E9E")
+	lens_mat.emission_energy_multiplier = 0.25
 
-	# 1. Brass Desk Outer Border Trim
+	var glass_dome := StandardMaterial3D.new()
+	glass_dome.albedo_color = Color(0.88, 0.96, 1.0, 0.18)
+	glass_dome.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_dome.roughness = 0.06
+	glass_dome.metallic = 0.15
+
+	# 1. Brass Desk Outer Rail & Corner Guards
 	for b_cfg in [
 		[Vector3(22.1, 0.14, 0.16), Vector3(0, -0.22, -9.5)],
 		[Vector3(22.1, 0.14, 0.16), Vector3(0, -0.22, 9.5)],
@@ -221,59 +235,304 @@ func _build_menu_desk_props() -> void:
 	]:
 		_prop_box(b_cfg[0], b_cfg[1], brass)
 
-	# 2. Naval Brass Compass (Right-Front corner: +7.8, +4.2)
-	var comp_pos := Vector3(7.6, table_y, 3.8)
-	_prop_cyl(0.86, 0.92, 0.22, comp_pos + Vector3(0, 0.11, 0), brass)
-	_prop_cyl(0.72, 0.72, 0.04, comp_pos + Vector3(0, 0.23, 0), paper)
-	# Compass cardinal ticks
-	for t_pos in [Vector3(0.56, 0.26, 0), Vector3(-0.56, 0.26, 0), Vector3(0, 0.26, 0.56), Vector3(0, 0.26, -0.56)]:
-		_prop_box(Vector3(0.10, 0.02, 0.10), comp_pos + t_pos, dark_metal)
-	# Animated Compass Needle
+	# 2. Sculpted Brass Naval Compass (Perfect Circular Dial + Torus Bezel + Glass Dome + Loop)
+	var comp := Node3D.new()
+	comp.position = Vector3(7.6, table_y, 3.7)
+	_props_container.add_child(comp)
+	_prop_cyl(0.94, 1.02, 0.10, Vector3(0, 0.05, 0), dark_brass, Vector3.ZERO, comp, 32)
+	_prop_cyl(0.90, 0.94, 0.16, Vector3(0, 0.16, 0), brass, Vector3.ZERO, comp, 32)
+	_prop_torus(0.80, 0.92, Vector3(0, 0.24, 0), brass, Vector3.ZERO, comp)
+	# Compass brass hanging bow loop on top edge
+	_prop_cyl(0.10, 0.12, 0.16, Vector3(0, 0.18, -0.96), brass, Vector3(90, 0, 0), comp)
+	_prop_torus(0.15, 0.21, Vector3(0, 0.18, -1.16), brass, Vector3.ZERO, comp)
+
+	# Perfect circular UV-mapped dial disc (no square corners poking out!)
+	var dial_mi := MeshInstance3D.new()
+	dial_mi.mesh = _create_uv_disc_mesh(0.81, 32)
+	var dial_mat := StandardMaterial3D.new()
+	var dial_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_compass_dial.jpg")
+	if dial_tex != null:
+		dial_mat.albedo_texture = dial_tex
+		dial_mat.roughness = 0.28
+	else:
+		dial_mat.albedo_color = Color("#E5DAC2")
+	dial_mi.material_override = dial_mat
+	dial_mi.position = Vector3(0, 0.245, 0)
+	comp.add_child(dial_mi)
+
+	# Tapered diamond 3D animated compass needle
 	_compass_needle = Node3D.new()
-	_compass_needle.position = comp_pos + Vector3(0, 0.27, 0)
-	_props_container.add_child(_compass_needle)
-	_prop_box(Vector3(0.58, 0.03, 0.09), Vector3(0.26, 0, 0), crimson, Vector3.ZERO, _compass_needle)
-	_prop_box(Vector3(0.58, 0.03, 0.09), Vector3(-0.26, 0, 0), dark_metal, Vector3.ZERO, _compass_needle)
-	_prop_cyl(0.09, 0.09, 0.08, Vector3.ZERO, brass, Vector3.ZERO, _compass_needle)
+	_compass_needle.position = Vector3(0, 0.268, 0)
+	comp.add_child(_compass_needle)
+	_prop_cyl(0.008, 0.065, 0.62, Vector3(0.31, 0, 0), crimson, Vector3(0, 0, -90), _compass_needle, 6)
+	_prop_cyl(0.008, 0.065, 0.62, Vector3(-0.31, 0, 0), dark_metal, Vector3(0, 0, 90), _compass_needle, 6)
+	_prop_cyl(0.075, 0.095, 0.07, Vector3(0, 0.01, 0), brass, Vector3.ZERO, _compass_needle, 16)
 
-	# 3. Fanned Naval Documents, Blueprint Chart & Fountain Pen (Right side: +7.9, -2.0)
-	_prop_box(Vector3(3.2, 0.04, 4.2), Vector3(7.9, table_y + 0.02, -1.8), leather, Vector3(0, -10, 0))
-	_prop_box(Vector3(2.8, 0.03, 3.7), Vector3(7.95, table_y + 0.055, -1.75), paper, Vector3(0, -6, 0))
-	_prop_box(Vector3(2.5, 0.03, 3.2), Vector3(7.75, table_y + 0.085, -2.05), blueprint, Vector3(0, 8, 0))
-	# Blueprint schematic grid lines
-	for i in range(4):
-		_prop_box(Vector3(2.1, 0.015, 0.04), Vector3(7.75, table_y + 0.11, -3.0 + float(i) * 0.65), ink_line, Vector3(0, 8, 0))
-	# Brass Paperweight on documents
-	_prop_cyl(0.28, 0.34, 0.18, Vector3(8.55, table_y + 0.18, -3.1), brass)
+	# Subtle glossy curved glass lens over dial
+	var dome := MeshInstance3D.new()
+	var dsph := SphereMesh.new()
+	dsph.radius = 0.80
+	dsph.height = 0.22
+	dome.mesh = dsph
+	dome.material_override = glass_dome
+	dome.position = Vector3(0, 0.25, 0)
+	comp.add_child(dome)
 
-	# Fountain Pen & Brass Ruler beside chart
-	_prop_cyl(0.045, 0.055, 1.85, Vector3(6.8, table_y + 0.14, 0.8), dark_metal, Vector3(0, 28, 90))
-	_prop_cyl(0.052, 0.052, 0.25, Vector3(7.2, table_y + 0.14, 0.58), brass, Vector3(0, 28, 90))
-	_prop_box(Vector3(0.32, 0.04, 3.1), Vector3(9.45, table_y + 0.03, 1.6), brass, Vector3(0, -14, 0))
+	# 3. Fanned Naval Sea Chart Folio, Parallel Brass Ruler & Sculpted Fountain Pen (Right Side)
+	var folio := Node3D.new()
+	folio.position = Vector3(7.95, table_y, -1.6)
+	folio.rotation_degrees = Vector3(0, -8, 0)
+	_props_container.add_child(folio)
+	_prop_box(Vector3(3.35, 0.045, 4.35), Vector3(0, 0.022, 0), leather, Vector3.ZERO, folio)
+	# Brass corner guards on leather folio
+	for c_pt in [Vector3(-1.58, 0.048, -2.08), Vector3(1.58, 0.048, -2.08), Vector3(-1.58, 0.048, 2.08), Vector3(1.58, 0.048, 2.08)]:
+		_prop_box(Vector3(0.24, 0.02, 0.24), c_pt, brass, Vector3.ZERO, folio)
 
-	# 4. Naval Officer Binoculars (Top-Left corner behind board: -7.5, -4.6)
+	# Crisp parchment backing slab + real nautical chart surface on top
+	_prop_box(Vector3(2.95, 0.025, 3.85), Vector3(0.02, 0.055, 0.02), paper, Vector3(0, 3, 0), folio)
+	var chart_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_nautical_chart.jpg")
+	var chart_mat := StandardMaterial3D.new()
+	if chart_tex != null:
+		chart_mat.albedo_texture = chart_tex
+		chart_mat.roughness = 0.82
+	else:
+		chart_mat.albedo_color = Color("#E5DAC2")
+	var chart_mi := MeshInstance3D.new()
+	var cplane := PlaneMesh.new()
+	cplane.size = Vector2(2.92, 3.82)
+	chart_mi.mesh = cplane
+	chart_mi.material_override = chart_mat
+	chart_mi.position = Vector3(0.02, 0.070, 0.02)
+	chart_mi.rotation_degrees = Vector3(0, 3, 0)
+	folio.add_child(chart_mi)
+
+	# Turned brass dome paperweight anchoring top corner of chart
+	_prop_cyl(0.26, 0.34, 0.14, Vector3(0.85, 0.14, -1.35), brass, Vector3.ZERO, folio, 24)
+	_prop_cyl(0.14, 0.26, 0.08, Vector3(0.85, 0.24, -1.35), dark_brass, Vector3.ZERO, folio, 24)
+	_prop_cyl(0.07, 0.07, 0.09, Vector3(0.85, 0.31, -1.35), brass, Vector3.ZERO, folio, 16)
+
+	# Sculpted Fountain Pen resting diagonally on the lower chart edge
+	var pen := Node3D.new()
+	pen.position = Vector3(6.85, table_y + 0.125, 0.45)
+	pen.rotation_degrees = Vector3(0, 32, 0)
+	_props_container.add_child(pen)
+	_prop_cyl(0.048, 0.056, 1.35, Vector3(0, 0, 0), dark_metal, Vector3(0, 0, 90), pen, 16)
+	_prop_cyl(0.058, 0.058, 0.14, Vector3(0.28, 0, 0), brass, Vector3(0, 0, 90), pen, 16)
+	_prop_cyl(0.012, 0.046, 0.34, Vector3(0.84, 0, 0), brass, Vector3(0, 0, -90), pen, 12)
+	_prop_cyl(0.046, 0.036, 0.24, Vector3(-0.78, 0, 0), dark_metal, Vector3(0, 0, 90), pen, 12)
+	_prop_box(Vector3(0.45, 0.022, 0.028), Vector3(-0.32, 0.06, 0), brass, Vector3.ZERO, pen)
+
+	# Classic Naval Parallel Brass Ruler beside chart (+9.85, +0.9)
+	var ruler := Node3D.new()
+	ruler.position = Vector3(9.85, table_y + 0.025, 0.8)
+	ruler.rotation_degrees = Vector3(0, -10, 0)
+	_props_container.add_child(ruler)
+	_prop_box(Vector3(0.24, 0.035, 3.2), Vector3(-0.22, 0, 0), dark_metal, Vector3.ZERO, ruler)
+	_prop_box(Vector3(0.24, 0.035, 3.2), Vector3(0.22, 0, 0), dark_metal, Vector3.ZERO, ruler)
+	for rz in [-0.9, 0.9]:
+		_prop_box(Vector3(0.56, 0.022, 0.08), Vector3(0, 0.03, rz), brass, Vector3(0, 26, 0), ruler)
+		_prop_cyl(0.055, 0.055, 0.04, Vector3(-0.22, 0.035, rz - 0.11), brass, Vector3.ZERO, ruler, 12)
+		_prop_cyl(0.055, 0.055, 0.04, Vector3(0.22, 0.035, rz + 0.11), brass, Vector3.ZERO, ruler, 12)
+
+	# 4. Sculpted Turned-Brass Officer Banker's Desk Lamp (Back-Right corner: +8.3, -6.2)
+	var lamp := Node3D.new()
+	lamp.position = Vector3(8.3, table_y, -6.2)
+	lamp.rotation_degrees = Vector3(0, -40, 0)
+	_props_container.add_child(lamp)
+	# 3-step turned brass base
+	_prop_cyl(0.68, 0.76, 0.10, Vector3(0, 0.05, 0), dark_brass, Vector3.ZERO, lamp, 28)
+	_prop_cyl(0.54, 0.66, 0.10, Vector3(0, 0.15, 0), brass, Vector3.ZERO, lamp, 28)
+	_prop_cyl(0.24, 0.42, 0.14, Vector3(0, 0.27, 0), brass, Vector3.ZERO, lamp, 24)
+	# Vertical stem + decorative mid-collar + swivel neck
+	_prop_cyl(0.07, 0.09, 2.05, Vector3(0, 1.32, 0), brass, Vector3.ZERO, lamp, 16)
+	_prop_cyl(0.13, 0.13, 0.14, Vector3(0, 1.25, 0), dark_brass, Vector3.ZERO, lamp, 16)
+	_prop_cyl(0.10, 0.10, 0.22, Vector3(0, 2.38, 0), dark_brass, Vector3(0, 0, 90), lamp, 16)
+	_prop_cyl(0.055, 0.065, 0.88, Vector3(0, 2.52, 0.40), brass, Vector3(68, 0, 0), lamp, 14)
+
+	# Curved cylindrical emerald-glass banker's shade with brass end-caps
+	var shade_mat := StandardMaterial3D.new()
+	shade_mat.albedo_color = Color("#126147")
+	shade_mat.roughness = 0.16
+	shade_mat.metallic = 0.12
+	shade_mat.emission_enabled = true
+	shade_mat.emission = Color("#1B825E")
+	shade_mat.emission_energy_multiplier = 0.42
+	_prop_cyl(0.32, 0.32, 1.26, Vector3(0, 2.56, 0.88), shade_mat, Vector3(0, 0, 90), lamp, 20)
+	_prop_cyl(0.34, 0.34, 0.05, Vector3(-0.64, 2.56, 0.88), brass, Vector3(0, 0, 90), lamp, 20)
+	_prop_cyl(0.34, 0.34, 0.05, Vector3(0.64, 2.56, 0.88), brass, Vector3(0, 0, 90), lamp, 20)
+
+	var bulb_mat := StandardMaterial3D.new()
+	bulb_mat.albedo_color = Color("#FFF4C8")
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color("#FFDA8A")
+	bulb_mat.emission_energy_multiplier = 3.0
+	_prop_cyl(0.14, 0.14, 0.72, Vector3(0, 2.34, 0.88), bulb_mat, Vector3(0, 0, 90), lamp, 14)
+
+	var lamp_light := OmniLight3D.new()
+	lamp_light.light_color = Color("#FFD288")
+	lamp_light.light_energy = 2.0
+	lamp_light.omni_range = 14.5
+	lamp_light.position = Vector3(0, 2.15, 0.92)
+	lamp.add_child(lamp_light)
+
+	# 5. Sculpted Naval Officer Binoculars (Top-Left corner: -7.5, -4.5)
 	var bino := Node3D.new()
-	bino.position = Vector3(-7.4, table_y + 0.24, -4.4)
-	bino.rotation_degrees = Vector3(0, 32, 0)
+	bino.position = Vector3(-7.5, table_y + 0.25, -4.5)
+	bino.rotation_degrees = Vector3(0, 34, 0)
 	_props_container.add_child(bino)
-	for bz in [-0.30, 0.30]:
-		_prop_cyl(0.18, 0.25, 1.25, Vector3(0, 0, bz), dark_metal, Vector3(0, 0, 90), bino)
-		_prop_cyl(0.21, 0.21, 0.08, Vector3(-0.62, 0, bz), brass, Vector3(0, 0, 90), bino)
-		_prop_cyl(0.16, 0.16, 0.04, Vector3(-0.65, 0, bz), lens_mat, Vector3(0, 0, 90), bino)
-	_prop_box(Vector3(0.45, 0.10, 0.52), Vector3(0.05, 0.06, 0), brass, Vector3.ZERO, bino)
+	for bz in [-0.33, 0.33]:
+		# Tapered main optical tube + rubberized mid grip + brass objective ring + eyepiece cup
+		_prop_cyl(0.17, 0.26, 1.05, Vector3(-0.08, 0, bz), rubber_grip, Vector3(0, 0, 90), bino, 20)
+		_prop_cyl(0.265, 0.275, 0.12, Vector3(-0.62, 0, bz), brass, Vector3(0, 0, 90), bino, 20)
+		_prop_cyl(0.21, 0.21, 0.04, Vector3(-0.67, 0, bz), lens_mat, Vector3(0, 0, 90), bino, 20)
+		_prop_cyl(0.16, 0.18, 0.26, Vector3(0.55, 0, bz), dark_metal, Vector3(0, 0, 90), bino, 18)
+		_prop_cyl(0.13, 0.15, 0.14, Vector3(0.73, 0, bz), rubber_grip, Vector3(0, 0, 90), bino, 18)
+		_prop_cyl(0.10, 0.10, 0.03, Vector3(0.80, 0, bz), lens_mat, Vector3(0, 0, 90), bino, 16)
+	# Central axle + ribbed brass focus wheel + twin bridges
+	_prop_cyl(0.06, 0.06, 1.05, Vector3(0.08, 0.03, 0), dark_metal, Vector3(0, 0, 90), bino, 14)
+	_prop_cyl(0.11, 0.11, 0.24, Vector3(0.18, 0.03, 0), brass, Vector3(0, 0, 90), bino, 16)
+	_prop_box(Vector3(0.18, 0.08, 0.62), Vector3(-0.22, 0.03, 0), dark_brass, Vector3.ZERO, bino)
+	_prop_box(Vector3(0.18, 0.08, 0.56), Vector3(0.42, 0.03, 0), dark_brass, Vector3.ZERO, bino)
 
-	# 5. Officer Ceramic Coffee Mug & Tactical Folder (Left-Front: -7.6, +3.6)
-	var mug_pos := Vector3(-7.6, table_y, 3.6)
-	_prop_cyl(0.54, 0.54, 0.04, mug_pos + Vector3(0, 0.02, 0), brass)
-	_prop_cyl(0.38, 0.34, 0.72, mug_pos + Vector3(0, 0.40, 0), paper)
-	_prop_cyl(0.32, 0.32, 0.04, mug_pos + Vector3(0, 0.73, 0), leather)
-	_prop_box(Vector3(0.12, 0.36, 0.08), mug_pos + Vector3(0.42, 0.40, 0), paper)
+	# 6. Officer Naval Ceramic Mug with Curved Torus Handle + Brass Coaster (Left-Front: -7.6, +3.7)
+	var mug := Node3D.new()
+	mug.position = Vector3(-7.6, table_y, 3.7)
+	mug.rotation_degrees = Vector3(0, -28, 0)
+	_props_container.add_child(mug)
+	# Recessed brass coaster with raised torus lip
+	_prop_cyl(0.56, 0.58, 0.04, Vector3(0, 0.02, 0), dark_brass, Vector3.ZERO, mug, 28)
+	_prop_torus(0.52, 0.58, Vector3(0, 0.045, 0), brass, Vector3.ZERO, mug)
+	# Tapered navy ceramic officer mug + gold rim band + glossy coffee inside
+	_prop_cyl(0.39, 0.34, 0.72, Vector3(0, 0.40, 0), ceramic_navy, Vector3.ZERO, mug, 24)
+	_prop_torus(0.35, 0.40, Vector3(0, 0.75, 0), brass, Vector3.ZERO, mug)
+	_prop_cyl(0.33, 0.33, 0.03, Vector3(0, 0.71, 0), coffee_mat, Vector3.ZERO, mug, 24)
+	# True curved mug handle using upright TorusMesh!
+	_prop_torus(0.16, 0.22, Vector3(0.39, 0.42, 0), ceramic_navy, Vector3(90, 0, 0), mug)
 
-	# Extra stack of mission files & red tactical markers (-7.8, -0.4)
-	_prop_box(Vector3(2.4, 0.12, 3.0), Vector3(-7.9, table_y + 0.06, -0.4), leather, Vector3(0, 12, 0))
-	_prop_box(Vector3(2.2, 0.03, 2.7), Vector3(-7.85, table_y + 0.135, -0.35), paper, Vector3(0, 16, 0))
-	for px in [0, 1, 2]:
-		_prop_cyl(0.08, 0.10, 0.26, Vector3(-6.9 + float(px) * 0.28, table_y + 0.13, 1.9), crimson if px < 2 else brass)
+	# 7. Left-Side Mission Dossier & Brass Tactical Peg Tray (-7.9, -0.3)
+	var dossier := Node3D.new()
+	dossier.position = Vector3(-8.0, table_y, -0.45)
+	dossier.rotation_degrees = Vector3(0, 14, 0)
+	_props_container.add_child(dossier)
+	_prop_box(Vector3(2.45, 0.11, 3.05), Vector3(0, 0.055, 0), leather, Vector3.ZERO, dossier)
+	_prop_box(Vector3(0.28, 0.03, 0.46), Vector3(1.18, 0.115, 0), brass, Vector3.ZERO, dossier)
+	_prop_box(Vector3(2.15, 0.025, 2.75), Vector3(0.06, 0.125, -0.04), paper, Vector3(0, 4, 0), dossier)
+
+	# Recessed brass tactical peg tray holding miniature hit/miss war-room pegs (-6.9, +1.85)
+	var tray := Node3D.new()
+	tray.position = Vector3(-6.95, table_y, 1.85)
+	tray.rotation_degrees = Vector3(0, -12, 0)
+	_props_container.add_child(tray)
+	_prop_box(Vector3(1.55, 0.08, 0.76), Vector3(0, 0.04, 0), leather, Vector3.ZERO, tray)
+	for rail in [
+		[Vector3(1.62, 0.12, 0.06), Vector3(0, 0.07, -0.38)],
+		[Vector3(1.62, 0.12, 0.06), Vector3(0, 0.07, 0.38)],
+		[Vector3(0.06, 0.12, 0.76), Vector3(-0.78, 0.07, 0)],
+		[Vector3(0.06, 0.12, 0.76), Vector3(0.78, 0.07, 0)]
+	]:
+		_prop_box(rail[0], rail[1], brass, Vector3.ZERO, tray)
+	# 5 neat miniature war-room pegs (3 crimson hit pins, 2 ivory miss pins)
+	for i in range(5):
+		var px := -0.52 + float(i) * 0.26
+		var peg_mat := crimson if i < 3 else paper
+		_prop_cyl(0.045, 0.065, 0.16, Vector3(px, 0.15, 0), brass, Vector3.ZERO, tray, 12)
+		var head := MeshInstance3D.new()
+		var hs := SphereMesh.new()
+		hs.radius = 0.075
+		hs.height = 0.15
+		head.mesh = hs
+		head.position = Vector3(px, 0.26, 0)
+		head.material_override = peg_mat
+		tray.add_child(head)
+
+	# 8. Dried Coffee-Cup Ring Stain on the desk beside the mug + Drifting Warm Dust Motes
+	var stain_mat := StandardMaterial3D.new()
+	stain_mat.albedo_color = Color(0.14, 0.08, 0.04, 0.42)
+	stain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	stain_mat.roughness = 0.88
+	_prop_torus(0.32, 0.37, Vector3(-6.45, table_y + 0.012, 4.35), stain_mat, Vector3.ZERO, _props_container)
+
+	_build_dust_motes()
+
+func _make_weathered_mat(
+	shader: Shader,
+	base_col: Color,
+	patina_col: Color,
+	metallic: float,
+	roughness: float,
+	wear: float,
+	dust: float
+) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = shader
+	sm.set_shader_parameter("base_color", base_col)
+	sm.set_shader_parameter("patina_color", patina_col)
+	sm.set_shader_parameter("metallic_val", metallic)
+	sm.set_shader_parameter("roughness_val", roughness)
+	sm.set_shader_parameter("wear_strength", wear)
+	sm.set_shader_parameter("dust_strength", dust)
+	return sm
+
+func _build_dust_motes() -> void:
+	_dust_motes.clear()
+	var mote_mat := StandardMaterial3D.new()
+	mote_mat.albedo_color = Color(1.0, 0.90, 0.70, 0.42)
+	mote_mat.emission_enabled = true
+	mote_mat.emission = Color("#FFE0A3")
+	mote_mat.emission_energy_multiplier = 1.15
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var sph := SphereMesh.new()
+	sph.radius = 0.032
+	sph.height = 0.064
+
+	for i in range(36):
+		var mi := MeshInstance3D.new()
+		mi.mesh = sph
+		mi.material_override = mote_mat
+		var base_p := Vector3(randf_range(-9.5, 9.5), randf_range(0.5, 4.4), randf_range(-7.5, 7.5))
+		mi.position = base_p
+		var s := randf_range(0.55, 1.35)
+		mi.scale = Vector3(s, s, s)
+		_props_container.add_child(mi)
+		_dust_motes.append({
+			"node": mi,
+			"base": base_p,
+			"phase": randf() * TAU,
+			"speed": randf_range(0.35, 0.85)
+		})
+
+func _create_uv_disc_mesh(radius: float, segments: int = 32) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(segments):
+		var a0 := (float(i) / float(segments)) * TAU
+		var a1 := (float(i + 1) / float(segments)) * TAU
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.5, 0.5))
+		st.add_vertex(Vector3.ZERO)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.5 + cos(a0) * 0.48, 0.5 + sin(a0) * 0.48))
+		st.add_vertex(Vector3(cos(a0) * radius, 0.0, sin(a0) * radius))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.5 + cos(a1) * 0.48, 0.5 + sin(a1) * 0.48))
+		st.add_vertex(Vector3(cos(a1) * radius, 0.0, sin(a1) * radius))
+	return st.commit()
+
+func _prop_torus(inner_r: float, outer_r: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = inner_r
+	t.outer_radius = outer_r
+	t.rings = 24
+	t.ring_segments = 12
+	mi.mesh = t
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	(parent if parent != null else _props_container).add_child(mi)
+	return mi
 
 func _prop_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -286,13 +545,13 @@ func _prop_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Ve
 	(parent if parent != null else _props_container).add_child(mi)
 	return mi
 
-func _prop_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+func _prop_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null, segs: int = 16) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = top_r
 	c.bottom_radius = bot_r
 	c.height = height
-	c.radial_segments = 16
+	c.radial_segments = segs
 	mi.mesh = c
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
@@ -302,22 +561,41 @@ func _prop_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Mat
 
 func _process(delta: float) -> void:
 	if layout == StageLayout.MENU_SHOWCASE:
-		_orbit_angle += delta * 0.18
-		var r := 15.6
-		var pos := Vector3(cos(_orbit_angle) * r, 10.6, sin(_orbit_angle) * r)
+		_orbit_angle += delta * 0.16
+		var r := 15.8
+		var pos := Vector3(cos(_orbit_angle) * r, 10.7, sin(_orbit_angle) * r)
 		camera.look_at_from_position(pos, _base_cam_look, Vector3.UP)
 		if _compass_needle != null:
 			_compass_needle.rotation.y = sin(_orbit_angle * 2.5) * 0.25
+		for dm in _dust_motes:
+			var n: Node3D = dm["node"]
+			if is_instance_valid(n):
+				dm["phase"] = float(dm["phase"]) + delta * float(dm["speed"])
+				var ph := float(dm["phase"])
+				var bp: Vector3 = dm["base"]
+				n.position = bp + Vector3(sin(ph) * 0.35, cos(ph * 0.7) * 0.22, cos(ph * 0.9) * 0.35)
 		return
 
+	# Subtle tactile mouse parallax in Battle & Deploy scenes
+	var vp := get_viewport()
+	if vp != null:
+		var vs := vp.get_visible_rect().size
+		if vs.x > 1.0 and vs.y > 1.0:
+			var m := vp.get_mouse_position()
+			var nx := clampf((m.x / vs.x - 0.5) * 2.0, -1.0, 1.0)
+			var ny := clampf((m.y / vs.y - 0.5) * 2.0, -1.0, 1.0)
+			var target_p := Vector3(nx * 0.28, -ny * 0.12, ny * 0.18)
+			_parallax_offset = _parallax_offset.lerp(target_p, minf(1.0, delta * 4.5))
+
+	var shake_vec := Vector3.ZERO
 	if _shake_amount > 0.001:
 		_shake_amount = maxf(0.0, _shake_amount - delta * 2.8)
-		var offset := Vector3(
+		shake_vec = Vector3(
 			randf_range(-1.0, 1.0) * _shake_amount,
 			randf_range(-0.6, 0.6) * _shake_amount,
 			randf_range(-1.0, 1.0) * _shake_amount
 		)
-		camera.look_at_from_position(_base_cam_pos + offset, _base_cam_look, Vector3.UP)
+	camera.look_at_from_position(_base_cam_pos + _parallax_offset + shake_vec, _base_cam_look, Vector3.UP)
 
 func add_camera_shake(intensity: float = 0.35) -> void:
 	_shake_amount = minf(0.85, _shake_amount + intensity)
@@ -340,59 +618,249 @@ func spawn_projectile_arc(
 	duration: float = 0.38,
 	is_hit: bool = false
 ) -> void:
+	# Muzzle flash burst at firing origin
+	_spawn_muzzle_flash(from_world, color)
+
 	var shell := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.18
-	sph.height = 0.36
+	sph.radius = 0.15
+	sph.height = 0.30
 	shell.mesh = sph
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Color.WHITE
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 2.6
+	mat.emission_energy_multiplier = 3.0
 	shell.material_override = mat
 	shell.position = from_world
 	_vfx_container.add_child(shell)
 
-	var mid := (from_world + to_world) * 0.5 + Vector3(0, 4.2, 0)
+	var mid := (from_world + to_world) * 0.5 + Vector3(0, 4.4, 0)
+	var trail_state := {"last_t": 0.0}
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
 		if not is_instance_valid(shell):
 			return
 		var a := from_world.lerp(mid, t)
 		var b := mid.lerp(to_world, t)
-		shell.position = a.lerp(b, t)
+		var pos := a.lerp(b, t)
+		shell.position = pos
+		if t - float(trail_state["last_t"]) >= 0.09:
+			trail_state["last_t"] = t
+			_spawn_trail_puff(pos, color)
 	, 0.0, 1.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(shell):
 			shell.queue_free()
 		spawn_impact_burst(to_world, is_hit)
 		if is_hit:
-			add_camera_shake(0.32)
+			add_camera_shake(0.36)
 	)
 
-func spawn_impact_burst(world_pos: Vector3, is_hit: bool) -> void:
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.16
-	torus.outer_radius = 0.28
-	ring.mesh = torus
+func _spawn_muzzle_flash(pos: Vector3, color: Color) -> void:
+	var flash := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.28
+	sph.height = 0.56
+	flash.mesh = sph
 	var mat := StandardMaterial3D.new()
-	var col := Color("#FF6B35") if is_hit else Color("#80EDFF")
-	mat.albedo_color = col
+	mat.albedo_color = Color(1.0, 0.92, 0.72, 0.9)
 	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.2
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.2
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = mat
-	ring.position = world_pos + Vector3(0, 0.12, 0)
-	_vfx_container.add_child(ring)
+	flash.material_override = mat
+	flash.position = pos
+	_vfx_container.add_child(flash)
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(2.8, 1.0, 2.8), 0.42).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.42)
-	tw.chain().tween_callback(ring.queue_free)
+	tw.tween_property(flash, "scale", Vector3(2.2, 2.2, 2.2), 0.14).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.14)
+	tw.chain().tween_callback(flash.queue_free)
+
+func _spawn_trail_puff(pos: Vector3, color: Color) -> void:
+	var puff := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.09
+	sph.height = 0.18
+	puff.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.55)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 1.2
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff.material_override = mat
+	puff.position = pos
+	_vfx_container.add_child(puff)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(puff, "scale", Vector3(1.8, 1.8, 1.8), 0.28)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.28)
+	tw.chain().tween_callback(puff.queue_free)
+
+func spawn_impact_burst(world_pos: Vector3, is_hit: bool) -> void:
+	if is_hit:
+		_spawn_hit_explosion(world_pos)
+	else:
+		_spawn_water_plume(world_pos)
+
+func _spawn_water_plume(world_pos: Vector3) -> void:
+	# Stylized rising water splash column + double expanding water ripple rings
+	var plume := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.26
+	cyl.bottom_radius = 0.12
+	cyl.height = 1.15
+	plume.mesh = cyl
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.82, 0.96, 1.0, 0.85)
+	pmat.emission_enabled = true
+	pmat.emission = Color("#7AD7F0")
+	pmat.emission_energy_multiplier = 0.65
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	plume.material_override = pmat
+	plume.position = world_pos + Vector3(0, 0.1, 0)
+	plume.scale = Vector3(0.4, 0.15, 0.4)
+	_vfx_container.add_child(plume)
+
+	var ptw := create_tween()
+	ptw.tween_property(plume, "scale", Vector3(1.0, 1.0, 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ptw.parallel().tween_property(plume, "position:y", world_pos.y + 0.55, 0.16)
+	ptw.tween_property(plume, "scale", Vector3(1.3, 0.08, 1.3), 0.30).set_ease(Tween.EASE_IN)
+	ptw.parallel().tween_property(plume, "position:y", world_pos.y + 0.05, 0.30)
+	ptw.parallel().tween_property(pmat, "albedo_color:a", 0.0, 0.30)
+	ptw.tween_callback(plume.queue_free)
+
+	# Double concentric water ripple rings
+	for delay in [0.0, 0.14]:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.16
+		torus.outer_radius = 0.24
+		ring.mesh = torus
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(0.75, 0.95, 1.0, 0.85)
+		rmat.emission_enabled = true
+		rmat.emission = Color("#80EDFF")
+		rmat.emission_energy_multiplier = 1.1
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring.material_override = rmat
+		ring.position = world_pos + Vector3(0, 0.08, 0)
+		_vfx_container.add_child(ring)
+
+		var tw := create_tween()
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.set_parallel(true)
+		tw.tween_property(ring, "scale", Vector3(3.1, 1.0, 3.1), 0.48).set_ease(Tween.EASE_OUT)
+		tw.tween_property(rmat, "albedo_color:a", 0.0, 0.48)
+		tw.chain().tween_callback(ring.queue_free)
+
+func _spawn_hit_explosion(world_pos: Vector3) -> void:
+	# 1. Bright fiery blast core
+	var core := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.36
+	sph.height = 0.72
+	core.mesh = sph
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(1.0, 0.85, 0.42, 0.95)
+	cmat.emission_enabled = true
+	cmat.emission = Color("#FF6B2B")
+	cmat.emission_energy_multiplier = 3.2
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core.material_override = cmat
+	core.position = world_pos + Vector3(0, 0.25, 0)
+	core.scale = Vector3(0.3, 0.3, 0.3)
+	_vfx_container.add_child(core)
+
+	var ctw := create_tween()
+	ctw.set_parallel(true)
+	ctw.tween_property(core, "scale", Vector3(2.1, 2.1, 2.1), 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	ctw.tween_property(cmat, "albedo_color:a", 0.0, 0.38)
+	ctw.chain().tween_callback(core.queue_free)
+
+	# 2. Shockwave ring
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.18
+	torus.outer_radius = 0.30
+	ring.mesh = torus
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(1.0, 0.55, 0.25, 0.9)
+	rmat.emission_enabled = true
+	rmat.emission = Color("#FF5A1F")
+	rmat.emission_energy_multiplier = 2.4
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	ring.position = world_pos + Vector3(0, 0.14, 0)
+	_vfx_container.add_child(ring)
+
+	var rtw := create_tween()
+	rtw.set_parallel(true)
+	rtw.tween_property(ring, "scale", Vector3(3.4, 1.0, 3.4), 0.42).set_ease(Tween.EASE_OUT)
+	rtw.tween_property(rmat, "albedo_color:a", 0.0, 0.42)
+	rtw.chain().tween_callback(ring.queue_free)
+
+	# 3. 7 flying golden-orange embers/sparks arcing outward
+	for i in range(7):
+		var spark := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.08, 0.08, 0.16)
+		spark.mesh = sb
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color("#FFE082")
+		smat.emission_enabled = true
+		smat.emission = Color("#FF9F1C")
+		smat.emission_energy_multiplier = 2.8
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spark.material_override = smat
+		spark.position = world_pos + Vector3(0, 0.24, 0)
+		_vfx_container.add_child(spark)
+
+		var ang := (float(i) / 7.0) * TAU + randf_range(-0.3, 0.3)
+		var dist := randf_range(0.85, 1.65)
+		var peak_y := randf_range(0.95, 1.75)
+		var end_pos := world_pos + Vector3(cos(ang) * dist, 0.04, sin(ang) * dist)
+		var mid_pos := (spark.position + end_pos) * 0.5 + Vector3(0, peak_y, 0)
+		var start_pos := spark.position
+
+		var stw := create_tween()
+		stw.set_parallel(true)
+		stw.tween_method(func(t: float) -> void:
+			if is_instance_valid(spark):
+				var a := start_pos.lerp(mid_pos, t)
+				var b := mid_pos.lerp(end_pos, t)
+				spark.position = a.lerp(b, t)
+				spark.rotate_x(0.22)
+		, 0.0, 1.0, 0.48)
+		stw.tween_property(smat, "albedo_color:a", 0.0, 0.48)
+		stw.chain().tween_callback(spark.queue_free)
+
+	# 4. 3 rising dark smoke puffs that dissolve cleanly
+	for s_idx in range(3):
+		var smoke := MeshInstance3D.new()
+		var ss := SphereMesh.new()
+		ss.radius = 0.24
+		ss.height = 0.44
+		smoke.mesh = ss
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color(0.14, 0.16, 0.20, 0.72)
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.roughness = 0.95
+		smoke.material_override = sm
+		smoke.position = world_pos + Vector3(randf_range(-0.18, 0.18), 0.28 + float(s_idx) * 0.15, randf_range(-0.18, 0.18))
+		_vfx_container.add_child(smoke)
+
+		var mtw := create_tween()
+		mtw.set_parallel(true)
+		mtw.tween_property(smoke, "position:y", smoke.position.y + randf_range(1.1, 1.7), 0.78).set_ease(Tween.EASE_OUT)
+		mtw.tween_property(smoke, "scale", Vector3(2.2, 2.2, 2.2), 0.78)
+		mtw.tween_property(sm, "albedo_color:a", 0.0, 0.78)
+		mtw.chain().tween_callback(smoke.queue_free)
 
 func spawn_sonar_wave(world_pos: Vector3) -> void:
 	var ring := MeshInstance3D.new()

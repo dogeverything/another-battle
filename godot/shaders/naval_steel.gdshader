@@ -44,27 +44,28 @@ void fragment() {
 	float seam_y = 1.0 - smoothstep(0.0, 0.045, min(cell.y, 1.0 - cell.y));
 	float seam = max(seam_x, seam_y);
 
-	// Subtle per-plate tonal variation + fine brushed steel grain
-	float plate_var = (hash21(floor(p)) - 0.5) * 0.09;
-	float micro_grit = (value_noise(uv * 28.0) - 0.5) * 0.10;
-	float grime = value_noise(uv * 7.5) * weather_strength;
+	// Subtle per-plate tonal variation, fine brushed steel grain & battle-worn grime/streaks
+	float plate_var = (hash21(floor(p)) - 0.5) * 0.11;
+	float micro_grit = (value_noise(uv * 30.0) - 0.5) * 0.12;
+	float grime = (value_noise(uv * 7.5) * 0.65 + value_noise(uv * 18.0) * 0.35) * (weather_strength * 1.45);
+	float salt_streak = smoothstep(0.68, 0.95, value_noise(vec2(uv.x * 16.0, uv.y * 3.2))) * 0.16;
 
 	// Waterline salt & rust darkening near bottom of hull
-	float waterline = 1.0 - smoothstep(0.0, 0.22, v_local_pos.y);
-	vec3 rust_tint = vec3(0.24, 0.14, 0.10);
+	float waterline = 1.0 - smoothstep(0.0, 0.25, v_local_pos.y);
+	vec3 rust_tint = vec3(0.24, 0.13, 0.09);
 
-	vec3 col = base_color.rgb * (1.0 + plate_var + micro_grit - grime * 0.45);
-	col *= mix(1.0, 0.76, seam * 0.65);
-	col = mix(col, rust_tint, waterline * 0.26 * (1.0 - is_deck));
+	vec3 col = base_color.rgb * (1.0 + plate_var + micro_grit - grime * 0.52);
+	col *= mix(1.0, 0.70, seam * 0.75);
+	col = mix(col, rust_tint, clamp(waterline * 0.34 + salt_streak * 0.45, 0.0, 0.55) * (1.0 - is_deck));
 
-	// Anti-skid deck wear streaks
+	// Anti-skid deck wear streaks & soot dust
 	if (is_deck > 0.5) {
 		float grit = value_noise(uv * 52.0);
-		col *= mix(0.88, 1.08, grit);
+		col *= mix(0.84, 1.06, grit);
 	}
 
 	ALBEDO = clamp(col, 0.0, 1.0);
-	METALLIC = clamp(metallic_val - grime * 0.18 - is_deck * 0.22, 0.05, 0.92);
-	ROUGHNESS = clamp(roughness_val + grime * 0.22 + seam * 0.15 + is_deck * 0.14, 0.35, 0.96);
+	METALLIC = clamp(metallic_val - grime * 0.24 - is_deck * 0.22, 0.04, 0.88);
+	ROUGHNESS = clamp(roughness_val + grime * 0.26 + seam * 0.18 + is_deck * 0.14, 0.40, 0.97);
 	SPECULAR = 0.38;
 }

@@ -176,3 +176,19 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 	frame.add_child(tr)
 	return frame
 
+static func get_arsenal_icon(slot_index: int) -> Texture2D:
+	var sheet := load_texture_safe("res://assets/icons/icons_arsenal_2x2.jpg")
+	if sheet == null:
+		return null
+	var sz := sheet.get_size()
+	var hw := sz.x * 0.5
+	var hh := sz.y * 0.5
+	var col := slot_index % 2
+	var row := int(slot_index / 2)
+	var pad_x := hw * 0.10
+	var pad_y := hh * 0.10
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = Rect2(col * hw + pad_x, row * hh + pad_y, hw - pad_x * 2.0, hh - pad_y * 2.0)
+	return atlas
+

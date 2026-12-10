@@ -146,11 +146,17 @@ func _build_ui() -> void:
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bot_bar.add_child(bh)
 
+	var ammo_icons := {
+		GameConstants.AMMO_STANDARD: 0,
+		GameConstants.AMMO_CLUSTER: 1,
+		GameConstants.AMMO_RICOCHET: 2
+	}
 	for ammo_id in [GameConstants.AMMO_STANDARD, GameConstants.AMMO_CLUSTER, GameConstants.AMMO_RICOCHET]:
-		var info: Dictionary = GameConstants.AMMO_TYPES[ammo_id]
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(205, 48)
+		btn.custom_minimum_size = Vector2(205, 50)
 		btn.add_theme_font_size_override("font_size", 14)
+		btn.expand_icon = true
+		btn.icon = ThemeHelper.get_arsenal_icon(int(ammo_icons[ammo_id]))
 		btn.pressed.connect(func() -> void:
 			_skill_mode = ""
 			_selected_ammo = ammo_id
@@ -162,8 +168,10 @@ func _build_ui() -> void:
 	bh.add_child(VSeparator.new())
 
 	_skill_btn = Button.new()
-	_skill_btn.custom_minimum_size = Vector2(265, 48)
+	_skill_btn.custom_minimum_size = Vector2(265, 50)
 	_skill_btn.add_theme_font_size_override("font_size", 14)
+	_skill_btn.expand_icon = true
+	_skill_btn.icon = ThemeHelper.get_arsenal_icon(3)
 	_skill_btn.pressed.connect(_on_skill_button_pressed)
 	bh.add_child(_skill_btn)
 
@@ -552,9 +560,25 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool) -> void:
 
 	var sunk_units: Array = shot_res.get("sunkUnits", [])
 	var decoys: Array = shot_res.get("revealedDecoys", [])
+
+	# Ship hit recoil feedback on visible ships
+	for imp in impacts:
+		if bool(imp.get("isHit", false)) and imp.get("unitId", null) != null:
+			to_board.play_unit_hit_recoil(String(imp["unitId"]))
+
 	if not sunk_units.is_empty():
 		AudioManager.play_sfx("sunk")
+		_stage.add_camera_shake(0.55)
 		_log_lbl.text = "💀 ĐÃ ĐÁNH CHÌM: %s!" % String(sunk_units[0].get("name", "Tàu địch"))
+		# Dramatic chained explosions + sinking tilt animation before wreck tiles replace ship
+		for su in sunk_units:
+			var su_id := String(su.get("id", ""))
+			if su_id != "":
+				to_board.play_unit_sink_animation(su_id)
+			for pt in su.get("cells", []):
+				var wpos := to_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.15)
+				_stage.spawn_impact_burst(wpos, true)
+		await get_tree().create_timer(0.82).timeout
 	elif not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
 		_log_lbl.text = "👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!"
