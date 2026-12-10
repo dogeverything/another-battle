@@ -4,6 +4,8 @@ var _stage: DioramaStage3D
 var _board: Dictionary = {}
 var _player_idx: int = 0
 var _selected_unit_id: String = ""
+var _last_focused_unit_id: String = ""
+var _picked_origin: Dictionary = {} # {id, x, y, ori} when lifted off the 3D board
 var _orientation: String = "H"
 var _hover_cell: Vector2i = Vector2i(-1, -1)
 var _waiting_online: bool = false
@@ -73,7 +75,7 @@ func _build_ui() -> void:
 	)
 	th.add_child(_header_lbl)
 
-	_status_lbl = ThemeHelper.make_label("Click lên sa bàn để đặt tàu • [R] / Chuột phải để xoay", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_status_lbl = ThemeHelper.make_label("Click tàu trên bàn cờ để nhấc lên • [R]/Chuột phải xoay • [Esc] hủy", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(_status_lbl)
 
@@ -145,7 +147,10 @@ func _build_ui() -> void:
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(auto_btn, ThemeHelper.COL_CYAN, false)
 	auto_btn.pressed.connect(func() -> void:
+		_picked_origin.clear()
 		BoardEngine.auto_place_fleet(_board, true)
+		_selected_unit_id = ""
+		_status_lbl.text = "✓ Đã xếp tự động! Click thẳng vào tàu trên bàn cờ để nhấc lên chỉnh lại."
 		_refresh_all()
 	)
 	util_row.add_child(auto_btn)
@@ -155,6 +160,7 @@ func _build_ui() -> void:
 	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(clear_btn, ThemeHelper.COL_CRIMSON, false)
 	clear_btn.pressed.connect(func() -> void:
+		_picked_origin.clear()
 		BoardEngine.clear_all_placements(_board)
 		_select_first_unplaced()
 		_refresh_all()
@@ -198,10 +204,9 @@ func _rebuild_unit_list() -> void:
 		btn.text = "%s%s (%d ô)%s" % [mark, u["shortName"], int(u["size"]), tag]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var col := ThemeHelper.COL_PURPLE if bool(u.get("isDecoy", false)) else (ThemeHelper.COL_CYAN if placed else ThemeHelper.COL_AMBER)
-		ThemeHelper.style_button(btn, col, uid == _selected_unit_id)
+		ThemeHelper.style_button(btn, col, uid == _selected_unit_id or (_selected_unit_id == "" and uid == _last_focused_unit_id))
 		btn.pressed.connect(func() -> void:
-			_selected_unit_id = uid
-			_refresh_all()
+			_pickup_or_select_unit(uid, false)
 		)
 		_unit_list_box.add_child(btn)
 		_unit_buttons[uid] = btn
@@ -210,16 +215,58 @@ func _select_first_unplaced() -> void:
 	for u in _board["units"]:
 		if not bool(u["placed"]):
 			_selected_unit_id = String(u["id"])
+			_last_focused_unit_id = _selected_unit_id
 			return
-	if not _board["units"].is_empty():
-		_selected_unit_id = String(_board["units"][0]["id"])
+	# All units placed -> empty hand so player can freely click & lift any ship on the 3D board
+	_selected_unit_id = ""
+	if not _board["units"].is_empty() and _last_focused_unit_id == "":
+		_last_focused_unit_id = String(_board["units"][0]["id"])
+
+func _pickup_or_select_unit(unit_id: String, from_board: bool) -> void:
+	# If currently carrying another ship that was picked up from the board, restore it first
+	if _selected_unit_id != "" and _selected_unit_id != unit_id and not _picked_origin.is_empty():
+		_restore_picked_unit()
+
+	var unit := BoardEngine.find_unit(_board, unit_id)
+	if unit.is_empty():
+		return
+
+	_picked_origin.clear()
+	if bool(unit.get("placed", false)):
+		_picked_origin = {
+			"id": unit_id,
+			"x": int(unit["anchorX"]),
+			"y": int(unit["anchorY"]),
+			"ori": String(unit["orientation"])
+		}
+		_orientation = String(unit["orientation"])
+		_ori_btn.text = "↻ Hướng đặt [R]: DỌC (V)" if _orientation == "V" else "↻ Hướng đặt [R]: NGANG (H)"
+		BoardEngine.remove_unit_from_grid(_board, unit_id)
+
+	_selected_unit_id = unit_id
+	_last_focused_unit_id = unit_id
+	AudioManager.play_sfx("splash", 1.65, -12.0)
+	_status_lbl.text = "⚓ Đang nhấc %s — Click ô mới để thả • [R]/Chuột phải xoay • [Esc] hủy" % unit["shortName"]
+	_refresh_all(from_board)
+
+func _restore_picked_unit() -> void:
+	if _picked_origin.is_empty():
+		_selected_unit_id = ""
+		_refresh_all()
+		return
+	var oid := String(_picked_origin["id"])
+	BoardEngine.place_unit_on_grid(_board, oid, int(_picked_origin["x"]), int(_picked_origin["y"]), String(_picked_origin["ori"]))
+	_picked_origin.clear()
+	_selected_unit_id = ""
+	_status_lbl.text = "Đã trả tàu về vị trí cũ."
+	_refresh_all()
 
 func _toggle_orientation() -> void:
 	_orientation = "V" if _orientation == "H" else "H"
 	_ori_btn.text = "↻ Hướng đặt [R]: DỌC (V)" if _orientation == "V" else "↻ Hướng đặt [R]: NGANG (H)"
-	_update_hover_preview()
+	_update_hover_preview(false)
 
-func _refresh_all() -> void:
+func _refresh_all(animate_lift: bool = false) -> void:
 	_stage.allied_board.sync_from_board(_board, true, false)
 	_rebuild_unit_list()
 	_ready_btn.disabled = not BoardEngine.are_all_units_placed(_board) or _waiting_online
@@ -227,7 +274,7 @@ func _refresh_all() -> void:
 		_skill_btn.disabled = bool(_board.get("skillUsed", false)) or _waiting_online
 		if bool(_board.get("skillUsed", false)):
 			_skill_btn.text = "✓ KỸ NĂNG ĐÃ KÍCH HOẠT"
-	_update_hover_preview()
+	_update_hover_preview(animate_lift)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _waiting_online:
@@ -236,44 +283,90 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_toggle_orientation()
+		elif event.keycode == KEY_ESCAPE and _selected_unit_id != "":
+			_restore_picked_unit()
 
 	elif event is InputEventMouseMotion:
 		var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
 		if cell != _hover_cell:
 			_hover_cell = cell
-			_update_hover_preview()
+			_update_hover_preview(false)
 
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_toggle_orientation()
+			if _selected_unit_id != "":
+				_toggle_orientation()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
-			if cell.x >= 0 and cell.y >= 0 and _selected_unit_id != "":
-				var ok := BoardEngine.place_unit_on_grid(_board, _selected_unit_id, cell.x, cell.y, _orientation)
-				if ok:
-					AudioManager.play_sfx("splash", 1.35, -10.0)
-					_select_first_unplaced()
-					_refresh_all()
-				else:
-					_status_lbl.text = "⚠ Không thể đặt đơn vị tại %s!" % GameConstants.coord_label(cell.x, cell.y)
+			if cell.x < 0 or cell.y < 0:
+				return
 
-func _update_hover_preview() -> void:
-	if _hover_cell.x < 0 or _hover_cell.y < 0 or _selected_unit_id == "":
+			var clicked_uid = _board["cells"][cell.y][cell.x].get("unitId", null)
+
+			# Case 1: Empty hand -> clicking any placed ship lifts it straight into the air!
+			if _selected_unit_id == "":
+				if clicked_uid != null and String(clicked_uid) != "":
+					_pickup_or_select_unit(String(clicked_uid), true)
+				return
+
+			# Case 2: Holding a ship -> try placing it down onto the ocean with drop splash!
+			var placed_id := _selected_unit_id
+			var ok := BoardEngine.place_unit_on_grid(_board, placed_id, cell.x, cell.y, _orientation)
+			if ok:
+				_picked_origin.clear()
+				AudioManager.play_sfx("splash", 1.30, -9.0)
+				_stage.spawn_impact_burst(_stage.allied_board.cell_to_world(cell.x, cell.y, 0.08), false)
+				_select_first_unplaced()
+				_refresh_all(false)
+				_stage.allied_board.play_unit_drop_animation(placed_id, 0.94)
+				if _selected_unit_id == "":
+					_status_lbl.text = "✓ Đã đặt đủ đội hình! Click bất kỳ tàu nào trên bàn cờ để nhấc lên chỉnh lại."
+			elif clicked_uid != null and String(clicked_uid) != "":
+				# Clicked directly on another placed ship -> swap & lift that ship right off the board!
+				_pickup_or_select_unit(String(clicked_uid), true)
+			else:
+				_status_lbl.text = "⚠ Không thể thả tàu tại %s!" % GameConstants.coord_label(cell.x, cell.y)
+
+func _update_hover_preview(animate_lift: bool = false) -> void:
+	if _hover_cell.x < 0 or _hover_cell.y < 0:
 		_stage.allied_board.clear_hover()
 		return
+
+	# Empty hand: highlight hovered placed ship on the 3D board so user knows they can click to lift it
+	if _selected_unit_id == "":
+		var hovered_uid = _board["cells"][_hover_cell.y][_hover_cell.x].get("unitId", null)
+		if hovered_uid != null and String(hovered_uid) != "":
+			var hu := BoardEngine.find_unit(_board, String(hovered_uid))
+			if not hu.is_empty():
+				_stage.allied_board.show_hover_cells(hu["cells"], ThemeHelper.COL_CYAN)
+				_status_lbl.text = "👆 Click để nhấc %s lên di chuyển" % hu["shortName"]
+				return
+		_stage.allied_board.clear_hover()
+		return
+
 	var unit := BoardEngine.find_unit(_board, _selected_unit_id)
 	if unit.is_empty():
 		_stage.allied_board.clear_hover()
 		return
 	var valid := BoardEngine.can_place_unit(_board, unit, _hover_cell.x, _hover_cell.y, _orientation)
-	_stage.allied_board.show_ghost_unit(unit, String(_board["commanderId"]), _hover_cell.x, _hover_cell.y, _orientation, valid)
+	_stage.allied_board.show_ghost_unit(
+		unit,
+		String(_board["commanderId"]),
+		_hover_cell.x,
+		_hover_cell.y,
+		_orientation,
+		valid,
+		animate_lift
+	)
 
 func _on_use_deploy_skill() -> void:
 	var cid := String(_board["commanderId"])
 	if cid == "SPLITTER":
-		if _selected_unit_id == "":
+		var target_id := _selected_unit_id if _selected_unit_id != "" else _last_focused_unit_id
+		if target_id == "":
 			return
-		var res := CommanderSkills.use_splitter_skill(_board, _selected_unit_id)
+		_picked_origin.clear()
+		var res := CommanderSkills.use_splitter_skill(_board, target_id)
 		if bool(res.get("valid", false)):
 			AudioManager.play_commander_voice("SPLITTER", "select")
 			_status_lbl.text = "✓ Đã phân tách đơn vị thành 2 phần độc lập!"

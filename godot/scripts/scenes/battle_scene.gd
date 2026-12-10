@@ -430,7 +430,9 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 
 	_skill_mode = ""
 	_evac_unit_id = ""
-	_play_skill_feedback(skill_type, res, true)
+	_busy = true
+	await _play_skill_feedback(skill_type, res, true)
+	_busy = false
 	_sync_view()
 
 func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> void:
@@ -438,11 +440,17 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		AudioManager.play_sfx("smoke")
 		_log_lbl.text = "☁ SƯƠNG MÙ KÍCH HOẠT! Che phủ tầm nhìn đối phương 2 lượt!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ! Radar của bạn bị che 2 lượt!"
 	elif skill_type == "SONAR":
-		AudioManager.play_sfx("splash", 1.8)
+		AudioManager.play_sfx("cannon", 1.55, -7.0)
 		var cx := int(res.get("centerX", 4))
 		var cy := int(res.get("centerY", 4))
+		var from_board := _stage.allied_board if by_me else _stage.enemy_board
 		var target_board := _stage.enemy_board if by_me else _stage.allied_board
-		_stage.spawn_sonar_wave(target_board.cell_to_world(cx, cy, 0.2))
+		var scanned: Array = res.get("scannedCells", [])
+		_log_lbl.text = "✈ PHI CƠ TRINH SÁT AWACS đang bay quét khu vực %s..." % GameConstants.coord_label(cx, cy) if by_me else "✈ Phi cơ trinh sát địch đang bay quét vùng biển của bạn!"
+		_stage.play_awacs_sonar_flyby(from_board, target_board, cx, cy, scanned)
+		await get_tree().create_timer(0.95).timeout
+		AudioManager.play_sfx("splash", 1.85, -6.0)
+		await get_tree().create_timer(0.55).timeout
 		var detected: Array = res.get("detectedCells", [])
 		var found: int = detected.size()
 		_log_lbl.text = "📡 SONAR QUÉT %s: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found] if by_me else "📡 Địch vừa quét Sonar vùng biển của bạn!"
@@ -497,9 +505,9 @@ func _run_ai_turn() -> void:
 	if not skill_dec.is_empty():
 		var sres := TacticalAI.execute_ai_skill(ai_board, pl_board, skill_dec)
 		if bool(sres.get("valid", false)):
-			_play_skill_feedback(String(skill_dec["skillType"]), sres, false)
+			await _play_skill_feedback(String(skill_dec["skillType"]), sres, false)
 			_sync_view()
-			await get_tree().create_timer(0.65).timeout
+			await get_tree().create_timer(0.55).timeout
 
 	var shot_dec := TacticalAI.choose_ai_shot(ai_board, pl_board)
 	var shot_res := AmmoSystem.resolve_fire_shot(
@@ -570,15 +578,21 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool) -> void:
 		AudioManager.play_sfx("sunk")
 		_stage.add_camera_shake(0.55)
 		_log_lbl.text = "💀 ĐÃ ĐÁNH CHÌM: %s!" % String(sunk_units[0].get("name", "Tàu địch"))
-		# Dramatic chained explosions + sinking tilt animation before wreck tiles replace ship
+		var target_board_idx := _enemy_idx() if fired_by_viewer else _viewer_idx()
+		var target_board_data: Dictionary = GameState.boards[target_board_idx]
+		var target_cmd_id := String(target_board_data.get("commanderId", "SPLITTER"))
+		# Reveal sunken ship (on enemy board too!), trigger chained explosions & sinking tilt animation
 		for su in sunk_units:
 			var su_id := String(su.get("id", ""))
+			var full_unit := BoardEngine.find_unit(target_board_data, su_id)
+			if full_unit.is_empty():
+				full_unit = su
 			if su_id != "":
-				to_board.play_unit_sink_animation(su_id)
+				to_board.play_unit_sink_animation(su_id, full_unit, target_cmd_id)
 			for pt in su.get("cells", []):
 				var wpos := to_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.15)
 				_stage.spawn_impact_burst(wpos, true)
-		await get_tree().create_timer(0.82).timeout
+		await get_tree().create_timer(0.98).timeout
 	elif not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
 		_log_lbl.text = "👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!"
@@ -628,8 +642,9 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
 		_skill_mode = ""
 		_evac_unit_id = ""
+		_busy = true
+		await _play_skill_feedback(String(sres.get("skill", "")), sres, by_idx == my_idx)
 		_busy = false
-		_play_skill_feedback(String(sres.get("skill", "")), sres, by_idx == my_idx)
 		_sync_view()
 
 	elif msg_type == "ACTION_ERROR":

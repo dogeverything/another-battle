@@ -1,15 +1,16 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec4 core_color : source_color = vec4(0.86, 0.92, 0.97, 1.0);
-uniform vec4 shadow_color : source_color = vec4(0.42, 0.56, 0.70, 1.0);
-uniform vec4 frost_glow : source_color = vec4(0.55, 0.84, 0.98, 1.0);
+uniform vec4 core_color : source_color = vec4(0.87, 0.92, 0.96, 1.0);
+uniform vec4 shadow_color : source_color = vec4(0.45, 0.56, 0.68, 1.0);
+uniform vec4 rim_shadow_color : source_color = vec4(0.24, 0.33, 0.44, 1.0);
 uniform float density : hint_range(0.0, 1.0) = 1.0;
+uniform float is_spill_layer : hint_range(0.0, 1.0) = 0.0;
 uniform float base_opacity : hint_range(0.0, 1.0) = 1.0;
 uniform float max_alpha : hint_range(0.0, 1.0) = 1.0;
-uniform float noise_scale = 3.6;
+uniform float noise_scale = 3.4;
 uniform float layer_seed = 0.0;
-uniform vec2 scroll_dir = vec2(0.06, -0.04);
+uniform vec2 scroll_dir = vec2(0.035, -0.025);
 
 varying vec2 v_uv;
 
@@ -35,7 +36,7 @@ float fbm(vec2 p) {
 	float amp = 0.52;
 	for (int i = 0; i < 4; i++) {
 		v += amp * vnoise(p);
-		p = p * 2.04 + vec2(13.7, 9.2);
+		p = p * 2.02 + vec2(11.3, 7.9);
 		amp *= 0.5;
 	}
 	return v;
@@ -43,47 +44,57 @@ float fbm(vec2 p) {
 
 void vertex() {
 	v_uv = UV;
-	float t = TIME * 0.65 + layer_seed * 3.1;
-	float billow = sin(VERTEX.x * 0.65 + t) * cos(VERTEX.z * 0.6 - t * 0.85);
-	// Dome profile: thicker in center, gently tapering down as mist spills over the rim
+	float t = TIME * 0.55 + layer_seed * 2.7;
+	float swirl = sin(VERTEX.x * 0.8 + t) * cos(VERTEX.z * 0.75 - t * 0.8);
 	vec2 d = abs(UV - vec2(0.5)) * 2.0;
-	float rim_drop = smoothstep(0.75, 1.0, max(d.x, d.y));
-	VERTEX.y += billow * 0.16 * (1.0 - rim_drop) - rim_drop * 0.35;
+	float edge_norm = max(d.x, d.y);
+
+	if (is_spill_layer > 0.5) {
+		// Spill layer gently curls up slightly at the rim then cascades DOWN over the lip of the basin like heavy dry-ice smoke!
+		float lip = smoothstep(0.76, 0.88, edge_norm) * (1.0 - smoothstep(0.88, 1.0, edge_norm));
+		float cascade_down = smoothstep(0.86, 1.0, edge_norm);
+		VERTEX.y += swirl * 0.055 * (1.0 - cascade_down) + lip * 0.045 - cascade_down * 0.16;
+	} else {
+		// Inside-cup layers stay snugly nestled inside the wooden walls with soft rolling surface waves
+		float wall_clamp = 1.0 - smoothstep(0.86, 1.0, edge_norm);
+		VERTEX.y += swirl * 0.045 * wall_clamp;
+	}
 }
 
 void fragment() {
 	vec2 uv = v_uv;
-	vec2 from_center = uv - vec2(0.5);
-	float dist_c = length(from_center);
-	// Subtle outward radial spill motion from center toward the edges
-	vec2 radial_spill = (dist_c > 0.001) ? (from_center / dist_c) * (-TIME * 0.085) : vec2(0.0);
+	vec2 from_c = uv - vec2(0.5);
+	float dist_c = length(from_c);
 
-	vec2 p = uv * noise_scale + vec2(layer_seed * 7.3, layer_seed * 4.1) + scroll_dir * TIME + radial_spill;
+	// Slow heavy liquid-smoke swirl; spill layer drifts gently outward over the rim
+	vec2 outward = (dist_c > 0.001 && is_spill_layer > 0.5) ? (from_c / dist_c) * (-TIME * 0.065) : vec2(0.0);
+	vec2 p = uv * noise_scale + vec2(layer_seed * 6.7, layer_seed * 3.9) + scroll_dir * TIME + outward;
 
-	// Domain-warped FBM for organic billowing Arctic mist wisps
 	vec2 warp = vec2(
-		fbm(p + vec2(1.7, 9.2) - scroll_dir * TIME * 0.4),
-		fbm(p + vec2(8.3, 2.8) + scroll_dir * TIME * 0.3)
+		fbm(p + vec2(1.7, 9.2) - scroll_dir * TIME * 0.35),
+		fbm(p + vec2(8.3, 2.8) + scroll_dir * TIME * 0.25)
 	);
-	float cloud = fbm(p + (warp - 0.5) * 1.5);
+	float cloud = fbm(p + (warp - 0.5) * 1.65);
+	float puff = smoothstep(0.18, 0.82, cloud);
 
-	// Plane is ~12.4 wide vs 10.0 basin -> inner 0.10..0.90 covers 100% of A1-J10;
-	// outer 0.00..0.10 & 0.90..1.00 thins out organically with wispy cloud tongues!
 	float dist_edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-	float wispy_edge = smoothstep(0.01, 0.115, dist_edge + (cloud - 0.48) * 0.09);
-	// Guarantee the inner 10x10 basin (dist_edge >= 0.095) is 100% solid on base layer
-	float core_solid = smoothstep(0.085, 0.105, dist_edge);
-
-	float center_glow = clamp(1.0 - dist_c * 1.4, 0.0, 1.0) * 0.22;
-	float puff = smoothstep(0.18, 0.80, cloud);
 	vec3 col = mix(shadow_color.rgb, core_color.rgb, puff);
-	col = mix(col, frost_glow.rgb, center_glow * (1.0 - puff * 0.45));
 
-	// Dense opaque core inside 10x10, soft wispy thinning mist spilling outside
-	float base_alpha = mix(wispy_edge * (0.55 + puff * 0.45), 1.0, core_solid);
-	float upper_alpha = smoothstep(0.16, 0.65, cloud + 0.12) * wispy_edge;
-	float final_alpha = mix(upper_alpha, base_alpha, base_opacity) * max_alpha * density;
+	float alpha = 1.0;
+	if (is_spill_layer > 0.5) {
+		// Delicate wispy smoke tongues spilling gently over the rim (11.4 wide vs 10.0 basin -> rim sits around dist_edge = 0.06)
+		float spill_wisps = smoothstep(0.005, 0.095, dist_edge + (cloud - 0.50) * 0.075);
+		float crest = smoothstep(0.24, 0.76, cloud);
+		alpha = crest * spill_wisps * max_alpha;
+	} else {
+		// Contained inside the 10x10 cup walls: subtle wall-contact shadow right along the inner frame!
+		float wall_ao = 1.0 - smoothstep(0.0, 0.085, dist_edge);
+		col = mix(col, rim_shadow_color.rgb, wall_ao * 0.58);
+		float tight_fit = smoothstep(0.0, 0.012, dist_edge);
+		float layer_a = mix(smoothstep(0.20, 0.72, cloud + 0.12), 1.0, base_opacity);
+		alpha = layer_a * tight_fit * max_alpha;
+	}
 
 	ALBEDO = col;
-	ALPHA = clamp(final_alpha, 0.0, 1.0);
+	ALPHA = clamp(alpha * density, 0.0, 1.0);
 }

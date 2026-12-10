@@ -12,6 +12,9 @@ var _units_container: Node3D
 var _markers_container: Node3D
 var _hover_container: Node3D
 var _ghost_unit: NavalUnitMesh3D
+var _lifted_target_pos: Vector3 = Vector3.ZERO
+var _lifted_active: bool = false
+var _lifted_cache_key: String = ""
 var _fog_root: Node3D
 var _fog_materials: Array[ShaderMaterial] = []
 var _fog_light: OmniLight3D
@@ -67,6 +70,13 @@ func _process(delta: float) -> void:
 		if is_instance_valid(sn):
 			sn.rotate_y(delta * 2.4)
 			sn.position.y = 0.42 + sin(_pulse_time * 4.5 + float(i)) * 0.08
+	if _lifted_active and is_instance_valid(_ghost_unit) and _ghost_unit.visible:
+		# Smoothly glide lifted ship in mid-air above the waves with gentle hover bobbing
+		var bob_y := sin(_pulse_time * 3.8) * 0.055
+		var target := _lifted_target_pos + Vector3(0.0, bob_y, 0.0)
+		_ghost_unit.position = _ghost_unit.position.lerp(target, minf(1.0, delta * 18.0))
+		_ghost_unit.rotation.z = sin(_pulse_time * 2.4) * 0.045 + 0.04
+		_ghost_unit.rotation.x = cos(_pulse_time * 1.9) * 0.03
 
 func _init_shared_materials() -> void:
 	_miss_mat = StandardMaterial3D.new()
@@ -232,23 +242,28 @@ func _build_fog_overlay() -> void:
 	_fog_materials.clear()
 
 	var fog_shader: Shader = load("res://shaders/fog_cloud.gdshader")
-	# Oversized planes (~12.4) so inner 10x10 is 100% opaque while outer rim spills & thins over the frame
+	# Heavy dry-ice smoke pooled snugly inside the 10x10 basin like smoke filling a cup:
+	# Layers 0-3 fill the recessed basin from y=0.12 up to flush with the wooden rim (y=0.30),
+	# Layer 4 curls softly over the inner brass rim with wispy cascading tendrils!
 	var layer_cfgs := [
-		{"y": 0.64, "size": BOARD_SPAN + 2.2, "scale": 3.0, "seed": 1.0, "dir": Vector2(0.04, -0.025), "base_op": 1.0, "alpha": 1.0},
-		{"y": 0.96, "size": BOARD_SPAN + 2.6, "scale": 3.9, "seed": 2.7, "dir": Vector2(-0.035, 0.04), "base_op": 0.0, "alpha": 0.78},
-		{"y": 1.28, "size": BOARD_SPAN + 2.8, "scale": 5.0, "seed": 4.3, "dir": Vector2(0.025, 0.03), "base_op": 0.0, "alpha": 0.56}
+		{"y": 0.13, "size": BOARD_SPAN + 0.04, "scale": 2.6, "seed": 0.8, "dir": Vector2(0.025, -0.018), "base_op": 1.0, "spill": 0.0, "alpha": 1.0},
+		{"y": 0.19, "size": BOARD_SPAN + 0.04, "scale": 3.4, "seed": 2.1, "dir": Vector2(-0.028, 0.024), "base_op": 0.0, "spill": 0.0, "alpha": 0.72},
+		{"y": 0.25, "size": BOARD_SPAN + 0.06, "scale": 4.2, "seed": 3.6, "dir": Vector2(0.022, 0.028), "base_op": 0.0, "spill": 0.0, "alpha": 0.64},
+		{"y": 0.30, "size": BOARD_SPAN + 0.08, "scale": 5.1, "seed": 5.2, "dir": Vector2(-0.018, -0.025), "base_op": 0.0, "spill": 0.0, "alpha": 0.52},
+		{"y": 0.34, "size": BOARD_SPAN + 1.35, "scale": 4.4, "seed": 6.9, "dir": Vector2(0.020, -0.016), "base_op": 0.0, "spill": 1.0, "alpha": 0.58}
 	]
 	for cfg in layer_cfgs:
 		var mi := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(float(cfg["size"]), float(cfg["size"]))
-		plane.subdivide_width = 16
-		plane.subdivide_depth = 16
+		plane.subdivide_width = 20
+		plane.subdivide_depth = 20
 		mi.mesh = plane
 		var sm := ShaderMaterial.new()
 		sm.shader = fog_shader
 		sm.set_shader_parameter("density", 0.0)
 		sm.set_shader_parameter("base_opacity", float(cfg["base_op"]))
+		sm.set_shader_parameter("is_spill_layer", float(cfg["spill"]))
 		sm.set_shader_parameter("max_alpha", float(cfg["alpha"]))
 		sm.set_shader_parameter("noise_scale", float(cfg["scale"]))
 		sm.set_shader_parameter("layer_seed", float(cfg["seed"]))
@@ -258,12 +273,12 @@ func _build_fog_overlay() -> void:
 		_fog_root.add_child(mi)
 		_fog_materials.append(sm)
 
-	# Subtle cold frost-blue glow illuminating the inner brass rim
+	# Soft icy-blue glow pooled right inside the basin
 	_fog_light = OmniLight3D.new()
-	_fog_light.light_color = Color("#7AD7F0")
+	_fog_light.light_color = Color("#8BD8F2")
 	_fog_light.light_energy = 0.0
-	_fog_light.omni_range = 8.5
-	_fog_light.position = Vector3(0, 1.4, 0)
+	_fog_light.omni_range = 7.5
+	_fog_light.position = Vector3(0, 0.85, 0)
 	_fog_root.add_child(_fog_light)
 
 func _set_fog_visible(active: bool) -> void:
@@ -275,26 +290,31 @@ func _set_fog_visible(active: bool) -> void:
 
 	if active:
 		_fog_root.visible = true
-		_fog_root.scale = Vector3(0.92, 0.65, 0.92)
+		# Smoothly rise from bottom of the basin to fill up to the rim like pouring heavy smoke into a cup!
+		_fog_root.position.y = -0.22
+		_fog_root.scale = Vector3(0.98, 0.35, 0.98)
 		_fog_tween = create_tween()
 		_fog_tween.set_parallel(true)
-		_fog_tween.tween_property(_fog_root, "scale", Vector3.ONE, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_fog_tween.tween_property(_fog_light, "light_energy", 0.75, 0.65)
+		_fog_tween.tween_property(_fog_root, "position:y", 0.0, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_fog_tween.tween_property(_fog_root, "scale", Vector3.ONE, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_fog_tween.tween_property(_fog_light, "light_energy", 0.65, 0.75)
 		_fog_tween.tween_method(func(v: float) -> void:
 			for sm in _fog_materials:
 				sm.set_shader_parameter("density", v)
-		, 0.0, 1.0, 0.65)
+		, 0.0, 1.0, 0.75)
 	else:
 		_fog_tween = create_tween()
 		_fog_tween.set_parallel(true)
+		_fog_tween.tween_property(_fog_root, "position:y", -0.18, 0.60)
 		_fog_tween.tween_property(_fog_light, "light_energy", 0.0, 0.55)
 		_fog_tween.tween_method(func(v: float) -> void:
 			for sm in _fog_materials:
 				sm.set_shader_parameter("density", v)
-		, 1.0, 0.0, 0.55)
+		, 1.0, 0.0, 0.60)
 		_fog_tween.chain().tween_callback(func() -> void:
 			if not _fog_active:
 				_fog_root.visible = false
+				_fog_root.position.y = 0.0
 		)
 
 func cell_to_local(x: int, y: int, height: float = 0.0) -> Vector3:
@@ -324,10 +344,49 @@ func play_unit_hit_recoil(unit_id: String) -> void:
 	if ship != null:
 		ship.play_hit_recoil()
 
-func play_unit_sink_animation(unit_id: String) -> void:
+func play_unit_sink_animation(unit_id: String, fallback_unit: Dictionary = {}, commander_id: String = "SPLITTER") -> void:
 	var ship := get_unit_mesh(unit_id)
+	if ship == null and not fallback_unit.is_empty():
+		# Enemy ship was hidden by Fog of War -> reveal its real 3D model so player sees it list & sink!
+		var reveal_unit := fallback_unit.duplicate(true)
+		reveal_unit["isSunk"] = false
+		var ax := int(reveal_unit.get("anchorX", -1))
+		var ay := int(reveal_unit.get("anchorY", -1))
+		var cells: Array = reveal_unit.get("cells", [])
+		if (ax < 0 or ay < 0) and not cells.is_empty():
+			if String(reveal_unit.get("type", "")) == "base":
+				var sx := 0
+				var sy := 0
+				for pt in cells:
+					sx += int(pt["x"])
+					sy += int(pt["y"])
+				ax = int(round(float(sx) / float(cells.size())))
+				ay = int(round(float(sy) / float(cells.size())))
+			else:
+				var min_x := 99
+				var min_y := 99
+				var max_y := -1
+				for pt in cells:
+					var px := int(pt["x"])
+					var py := int(pt["y"])
+					if px < min_x: min_x = px
+					if py < min_y: min_y = py
+					if py > max_y: max_y = py
+				ax = min_x
+				ay = min_y
+				reveal_unit["orientation"] = "V" if max_y > min_y else "H"
+		if ax >= 0 and ay >= 0:
+			ship = NavalUnitMesh3D.new()
+			ship.position = cell_to_local(ax, ay, 0.03)
+			_units_container.add_child(ship)
+			ship.build_from_unit(reveal_unit, commander_id, false, true)
 	if ship != null:
 		ship.play_sink_sequence()
+
+func play_unit_drop_animation(unit_id: String, from_height: float = 0.92) -> void:
+	var ship := get_unit_mesh(unit_id)
+	if ship != null:
+		ship.play_drop_animation(from_height)
 
 func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog_cover: bool = false) -> void:
 	if board.is_empty():
@@ -501,9 +560,19 @@ func _spawn_sunk_cell_marker(x: int, y: int) -> void:
 		root.add_child(bar)
 
 func _spawn_sonar_marker(x: int, y: int) -> void:
+	# Glowing golden sonar target diamond hovering cleanly above a subtle gold lock ring
+	var base_ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.28
+	torus.outer_radius = 0.34
+	base_ring.mesh = torus
+	base_ring.position = cell_to_local(x, y, 0.06)
+	base_ring.material_override = _sonar_mat
+	_markers_container.add_child(base_ring)
+
 	var mi := MeshInstance3D.new()
 	var prism := BoxMesh.new()
-	prism.size = Vector3(0.32, 0.32, 0.32)
+	prism.size = Vector3(0.28, 0.28, 0.28)
 	mi.mesh = prism
 	mi.rotation_degrees = Vector3(45, 45, 0)
 	mi.position = cell_to_local(x, y, 0.42)
@@ -515,18 +584,36 @@ func clear_hover() -> void:
 	for child in _hover_container.get_children():
 		child.queue_free()
 	_ghost_unit.visible = false
+	_lifted_active = false
+	_lifted_cache_key = ""
 
 func show_hover_cells(cells: Array, color: Color) -> void:
 	clear_hover()
+	_draw_hover_tiles(cells, color, false)
+
+func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> void:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.42)
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.40)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.15
+	mat.emission_energy_multiplier = 1.1
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	var hover_y := 1.42 if _fog_active else 0.08
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.albedo_color = Color(0.01, 0.03, 0.06, 0.45)
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var guide_mat := StandardMaterial3D.new()
+	guide_mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
+	guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	guide_mat.emission_enabled = true
+	guide_mat.emission = color
+	guide_mat.emission_energy_multiplier = 1.2
+	guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	var hover_y := 0.39 if _fog_active else 0.06
 	for pt in cells:
 		var x := int(pt["x"])
 		var y := int(pt["y"])
@@ -534,20 +621,61 @@ func show_hover_cells(cells: Array, color: Color) -> void:
 			continue
 		var tile := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(0.92, 0.05, 0.92)
+		box.size = Vector3(0.92, 0.04, 0.92)
 		tile.mesh = box
 		tile.material_override = mat
 		tile.position = cell_to_local(x, y, hover_y)
 		_hover_container.add_child(tile)
 
-func show_ghost_unit(unit: Dictionary, commander_id: String, anchor_x: int, anchor_y: int, orientation: String, is_valid: bool) -> void:
-	clear_hover()
-	var preview_cells := BoardEngine.get_unit_cells(unit, anchor_x, anchor_y, orientation)
-	show_hover_cells(preview_cells, Color("#00F5D4") if is_valid else Color("#FF3B5C"))
+		if with_drop_guides:
+			# Soft shadow footprint + thin vertical drop alignment beam connecting lifted ship to water cell
+			var sh := MeshInstance3D.new()
+			var sb := BoxMesh.new()
+			sb.size = Vector3(0.74, 0.015, 0.74)
+			sh.mesh = sb
+			sh.material_override = shadow_mat
+			sh.position = cell_to_local(x, y, 0.085)
+			_hover_container.add_child(sh)
 
-	var preview_unit := unit.duplicate(true)
-	preview_unit["orientation"] = orientation
-	preview_unit["isSunk"] = false
+			var beam := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.018
+			cyl.bottom_radius = 0.024
+			cyl.height = 0.84
+			beam.mesh = cyl
+			beam.material_override = guide_mat
+			beam.position = cell_to_local(x, y, 0.50)
+			_hover_container.add_child(beam)
+
+func show_ghost_unit(
+	unit: Dictionary,
+	commander_id: String,
+	anchor_x: int,
+	anchor_y: int,
+	orientation: String,
+	is_valid: bool,
+	animate_lift: bool = false
+) -> void:
+	for child in _hover_container.get_children():
+		child.queue_free()
+
+	var preview_cells := BoardEngine.get_unit_cells(unit, anchor_x, anchor_y, orientation)
+	_draw_hover_tiles(preview_cells, Color("#00F5D4") if is_valid else Color("#FF3B5C"), true)
+
+	# Show REAL full-detail 3D ship model lifted high in mid-air (turns red ghost if invalid spot)
+	var use_ghost_shader := not is_valid
+	var cache_key := "%s|%s|%s|%s" % [String(unit.get("id", "")), commander_id, orientation, str(use_ghost_shader)]
+	if cache_key != _lifted_cache_key or not _ghost_unit.visible:
+		var preview_unit := unit.duplicate(true)
+		preview_unit["orientation"] = orientation
+		preview_unit["isSunk"] = false
+		_ghost_unit.build_from_unit(preview_unit, commander_id, use_ghost_shader, is_valid)
+		_lifted_cache_key = cache_key
+
+	var target_pos := cell_to_local(anchor_x, anchor_y, 0.96)
+	if not _ghost_unit.visible or animate_lift:
+		# Lift up cleanly from water surface into mid-air
+		_ghost_unit.position = cell_to_local(anchor_x, anchor_y, 0.12 if animate_lift else 0.96)
+	_lifted_target_pos = target_pos
 	_ghost_unit.visible = true
-	_ghost_unit.position = cell_to_local(anchor_x, anchor_y, 0.05)
-	_ghost_unit.build_from_unit(preview_unit, commander_id, true, is_valid)
+	_lifted_active = true

@@ -863,23 +863,280 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 		mtw.chain().tween_callback(smoke.queue_free)
 
 func spawn_sonar_wave(world_pos: Vector3) -> void:
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.3
-	torus.outer_radius = 0.42
-	ring.mesh = torus
+	for delay in [0.0, 0.22]:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.28
+		torus.outer_radius = 0.38
+		ring.mesh = torus
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.9, 0.4, 0.88)
+		mat.emission_enabled = true
+		mat.emission = Color("#FFE66D")
+		mat.emission_energy_multiplier = 2.2
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring.material_override = mat
+		ring.position = world_pos + Vector3(0, 0.16, 0)
+		_vfx_container.add_child(ring)
+
+		var tw := create_tween()
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.set_parallel(true)
+		tw.tween_property(ring, "scale", Vector3(4.6, 1.0, 4.6), 0.65).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mat, "albedo_color:a", 0.0, 0.65)
+		tw.chain().tween_callback(ring.queue_free)
+
+func _create_awacs_aircraft() -> Dictionary:
+	var plane := Node3D.new()
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color("#EAE0C8")
+	body_mat.metallic = 0.28
+	body_mat.roughness = 0.42
+
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color("#D4A44A")
+	brass_mat.metallic = 0.72
+	brass_mat.roughness = 0.30
+
+	var dark_mat := StandardMaterial3D.new()
+	dark_mat.albedo_color = Color("#242C36")
+	dark_mat.metallic = 0.55
+	dark_mat.roughness = 0.40
+
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color("#183E54")
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color("#5CE1E6")
+	glass_mat.emission_energy_multiplier = 0.75
+	glass_mat.roughness = 0.12
+
+	var glow_cyan := StandardMaterial3D.new()
+	glow_cyan.albedo_color = Color("#80F5FF")
+	glow_cyan.emission_enabled = true
+	glow_cyan.emission = Color("#00F5D4")
+	glow_cyan.emission_energy_multiplier = 2.6
+
+	var glow_gold := StandardMaterial3D.new()
+	glow_gold.albedo_color = Color("#FFF0A6")
+	glow_gold.emission_enabled = true
+	glow_gold.emission = Color("#FFE66D")
+	glow_gold.emission_energy_multiplier = 2.4
+
+	var red_nav := StandardMaterial3D.new()
+	red_nav.albedo_color = Color("#FF3B5C")
+	red_nav.emission_enabled = true
+	red_nav.emission = Color("#FF3B5C")
+	red_nav.emission_energy_multiplier = 2.2
+
+	var green_nav := StandardMaterial3D.new()
+	green_nav.albedo_color = Color("#2CEAA3")
+	green_nav.emission_enabled = true
+	green_nav.emission = Color("#2CEAA3")
+	green_nav.emission_energy_multiplier = 2.2
+
+	# Aircraft points toward -Z in local space (standard Godot look_at forward)
+	# Tapered fuselage + nose radome + cockpit
+	_vfx_cyl(0.11, 0.14, 1.35, Vector3(0, 0, 0.05), body_mat, Vector3(90, 0, 0), plane)
+	_vfx_cyl(0.03, 0.11, 0.42, Vector3(0, 0, -0.82), brass_mat, Vector3(90, 0, 0), plane)
+	_vfx_box(Vector3(0.16, 0.08, 0.28), Vector3(0, 0.09, -0.46), glass_mat, Vector3(14, 0, 0), plane)
+
+	# Swept high wings + twin engines + nav lights
+	_vfx_box(Vector3(2.15, 0.045, 0.34), Vector3(0, 0.06, -0.04), body_mat, Vector3.ZERO, plane)
+	_vfx_box(Vector3(1.95, 0.05, 0.08), Vector3(0, 0.065, -0.18), brass_mat, Vector3.ZERO, plane)
+	for side in [-1.0, 1.0]:
+		_vfx_cyl(0.065, 0.075, 0.46, Vector3(side * 0.48, 0.01, -0.06), dark_mat, Vector3(90, 0, 0), plane)
+		_vfx_cyl(0.05, 0.05, 0.05, Vector3(side * 0.48, 0.01, 0.19), glow_cyan, Vector3(90, 0, 0), plane)
+		_vfx_box(Vector3(0.06, 0.06, 0.06), Vector3(side * 1.08, 0.06, -0.04), green_nav if side > 0 else red_nav, Vector3.ZERO, plane)
+
+	# Horizontal tail + twin vertical stabilizers
+	_vfx_box(Vector3(0.76, 0.035, 0.22), Vector3(0, 0.08, 0.64), body_mat, Vector3.ZERO, plane)
+	for side in [-1.0, 1.0]:
+		_vfx_box(Vector3(0.04, 0.26, 0.24), Vector3(side * 0.32, 0.20, 0.64), brass_mat, Vector3.ZERO, plane)
+
+	# Iconic spinning AWACS radar rotodome mounted atop fuselage!
+	_vfx_box(Vector3(0.05, 0.22, 0.12), Vector3(0, 0.18, 0.14), dark_mat, Vector3.ZERO, plane)
+	var rotodome := Node3D.new()
+	rotodome.position = Vector3(0, 0.32, 0.14)
+	plane.add_child(rotodome)
+	_vfx_cyl(0.42, 0.46, 0.075, Vector3.ZERO, body_mat, Vector3.ZERO, rotodome)
+	_vfx_cyl(0.24, 0.42, 0.04, Vector3(0, 0.055, 0), brass_mat, Vector3.ZERO, rotodome)
+	_vfx_box(Vector3(0.84, 0.04, 0.09), Vector3(0, 0.045, 0), glow_gold, Vector3.ZERO, rotodome)
+
+	# Downward volumetric golden-cyan radar scanner cone (hidden until sweeping the 3x3 target!)
+	var cone := MeshInstance3D.new()
+	var cmesh := CylinderMesh.new()
+	cmesh.top_radius = 0.14
+	cmesh.bottom_radius = 1.65
+	cmesh.height = 2.65
+	cmesh.radial_segments = 24
+	cone.mesh = cmesh
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.albedo_color = Color(1.0, 0.90, 0.42, 0.0)
+	cone_mat.emission_enabled = true
+	cone_mat.emission = Color("#5CE1E6")
+	cone_mat.emission_energy_multiplier = 1.25
+	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone.material_override = cone_mat
+	cone.position = Vector3(0, -1.40, -0.05)
+	plane.add_child(cone)
+
+	return {"node": plane, "rotodome": rotodome, "cone_mat": cone_mat}
+
+func _vfx_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3, parent: Node3D) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _vfx_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3, parent: Node3D) -> void:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = top_r
+	c.bottom_radius = bot_r
+	c.height = height
+	c.radial_segments = 16
+	mi.mesh = c
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	mi.material_override = mat
+
+func _spawn_sonar_cell_flash(world_pos: Vector3, detected: bool) -> void:
+	# Flashes each scanned cell as the AWACS scanner cone passes over it
+	var col := Color("#FFE66D") if detected else Color("#4CE0F5")
+	var tile := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.88, 0.06, 0.88)
+	tile.mesh = box
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.9, 0.4, 0.9)
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.72 if detected else 0.42)
 	mat.emission_enabled = true
-	mat.emission = Color("#FFE66D")
-	mat.emission_energy_multiplier = 2.4
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4 if detected else 1.2
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring.material_override = mat
-	ring.position = world_pos + Vector3(0, 0.18, 0)
-	_vfx_container.add_child(ring)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tile.material_override = mat
+	tile.position = world_pos + Vector3(0, 0.12, 0)
+	_vfx_container.add_child(tile)
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(4.5, 1.0, 4.5), 0.65).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.65)
-	tw.chain().tween_callback(ring.queue_free)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.65 if detected else 0.42)
+	tw.chain().tween_callback(tile.queue_free)
+
+	if detected:
+		# Tall golden lock-on light pillar bursting upward when enemy ship cell is detected!
+		var pillar := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.18
+		cyl.bottom_radius = 0.24
+		cyl.height = 1.65
+		pillar.mesh = cyl
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(1.0, 0.90, 0.35, 0.82)
+		pmat.emission_enabled = true
+		pmat.emission = Color("#FFE66D")
+		pmat.emission_energy_multiplier = 2.6
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pillar.material_override = pmat
+		pillar.position = world_pos + Vector3(0, 0.85, 0)
+		pillar.scale = Vector3(0.35, 0.1, 0.35)
+		_vfx_container.add_child(pillar)
+
+		var ptw := create_tween()
+		ptw.tween_property(pillar, "scale", Vector3(1.0, 1.0, 1.0), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		ptw.tween_property(pmat, "albedo_color:a", 0.0, 0.55)
+		ptw.parallel().tween_property(pillar, "scale", Vector3(0.25, 1.25, 0.25), 0.55)
+		ptw.tween_callback(pillar.queue_free)
+
+func play_awacs_sonar_flyby(
+	from_board: DioramaBoard3D,
+	to_board: DioramaBoard3D,
+	cx: int,
+	cy: int,
+	scanned_cells: Array
+) -> void:
+	var target_world := to_board.cell_to_world(cx, cy, 0.15)
+	var dir_x := 1.0 if target_world.x >= from_board.global_position.x else -1.0
+
+	# Curved cinematic flight path: launch from allied side -> low sweep over 3x3 -> climb out far side
+	var p0 := from_board.global_position + Vector3(-dir_x * 4.5, 4.6, 5.2)
+	var p1 := Vector3(target_world.x - dir_x * 5.2, 2.75, target_world.z + 1.8)
+	var p2 := Vector3(target_world.x + dir_x * 5.2, 2.75, target_world.z - 1.6)
+	var p3 := Vector3(target_world.x + dir_x * 13.5, 7.2, target_world.z - 6.8)
+
+	var awacs := _create_awacs_aircraft()
+	var plane: Node3D = awacs["node"]
+	var rotodome: Node3D = awacs["rotodome"]
+	var cone_mat: StandardMaterial3D = awacs["cone_mat"]
+	plane.position = p0
+	_vfx_container.add_child(plane)
+
+	var state := {
+		"last_trail": 0.0,
+		"wave_fired": false,
+		"cells_revealed": false
+	}
+
+	var total_dur := 1.75
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(plane):
+			return
+		# Cubic Bezier interpolation for silky-smooth aviation flight path
+		var u := 1.0 - t
+		var pos := (u * u * u) * p0 + (3.0 * u * u * t) * p1 + (3.0 * u * t * t) * p2 + (t * t * t) * p3
+		var dt := 0.015
+		var t2 := minf(1.0, t + dt)
+		var u2 := 1.0 - t2
+		var next_pos := (u2 * u2 * u2) * p0 + (3.0 * u2 * u2 * t2) * p1 + (3.0 * u2 * t2 * t2) * p2 + (t2 * t2 * t2) * p3
+
+		plane.position = pos
+		if next_pos.distance_squared_to(pos) > 0.0001:
+			plane.look_at(next_pos, Vector3.UP)
+			# Dynamic banking roll into entry & climb-out turns
+			var bank := sin(t * PI * 2.0) * 0.34 * dir_x
+			plane.rotate_object_local(Vector3.FORWARD, bank)
+
+		# Spin AWACS radar rotodome rapidly throughout the flyby!
+		rotodome.rotate_y(0.24)
+
+		# Power on downward golden-cyan scanner cone smoothly during the low-pass sweep (t = 0.28..0.72)
+		var scan_alpha := 0.0
+		if t >= 0.25 and t <= 0.75:
+			scan_alpha = sin(((t - 0.25) / 0.50) * PI) * 0.30
+		cone_mat.albedo_color.a = scan_alpha
+
+		# Wingtip contrails
+		if t - float(state["last_trail"]) >= 0.055:
+			state["last_trail"] = t
+			for wing_x in [-1.05, 1.05]:
+				var wtip := plane.to_global(Vector3(wing_x, 0.05, 0.1))
+				_spawn_trail_puff(wtip, Color("#FFE66D") if scan_alpha > 0.05 else Color("#B8E6FF"))
+
+		# Fire expanding sonar rings & staggered 3x3 cell scan flashes right as aircraft crosses target center!
+		if t >= 0.44 and not bool(state["wave_fired"]):
+			state["wave_fired"] = true
+			spawn_sonar_wave(target_world)
+
+		if t >= 0.48 and not bool(state["cells_revealed"]):
+			state["cells_revealed"] = true
+			for cell_info in scanned_cells:
+				var sx := int(cell_info["x"])
+				var sy := int(cell_info["y"])
+				var det := bool(cell_info.get("detected", false))
+				_spawn_sonar_cell_flash(to_board.cell_to_world(sx, sy, 0.08), det)
+	, 0.0, 1.0, total_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(plane):
+			plane.queue_free()
+	)

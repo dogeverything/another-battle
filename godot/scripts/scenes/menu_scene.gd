@@ -88,7 +88,7 @@ func _build_ui() -> void:
 	vbox.add_child(accent_line)
 
 	var btn_pve := Button.new()
-	btn_pve.text = "⚔  CHƠI VỚI AI"
+	btn_pve.text = "⚔  CHƠI VỚI MÁY"
 	btn_pve.custom_minimum_size = Vector2(0, 50)
 	btn_pve.add_theme_font_size_override("font_size", 17)
 	ThemeHelper.style_button(btn_pve, ThemeHelper.COL_CYAN, true)
