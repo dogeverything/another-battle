@@ -12,7 +12,11 @@ var _units_container: Node3D
 var _markers_container: Node3D
 var _hover_container: Node3D
 var _ghost_unit: NavalUnitMesh3D
-var _fog_mesh: MeshInstance3D
+var _fog_root: Node3D
+var _fog_materials: Array[ShaderMaterial] = []
+var _fog_light: OmniLight3D
+var _fog_active: bool = false
+var _fog_tween: Tween = null
 var _title_label: Label3D
 var _ember_nodes: Array[Node3D] = []
 var _radar_ring_nodes: Array[Node3D] = []
@@ -214,17 +218,77 @@ func _build_table_basin() -> void:
 	add_child(_title_label)
 
 func _build_fog_overlay() -> void:
-	_fog_mesh = MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(BOARD_SPAN + 0.2, BOARD_SPAN + 0.2)
-	_fog_mesh.mesh = plane
+	_fog_root = Node3D.new()
+	_fog_root.name = "ArcticFog"
+	_fog_root.visible = false
+	add_child(_fog_root)
+	_fog_materials.clear()
+
 	var fog_shader: Shader = load("res://shaders/fog_cloud.gdshader")
-	var sm := ShaderMaterial.new()
-	sm.shader = fog_shader
-	_fog_mesh.material_override = sm
-	_fog_mesh.position = Vector3(0, 1.35, 0)
-	_fog_mesh.visible = false
-	add_child(_fog_mesh)
+	# Oversized planes (~12.4) so inner 10x10 is 100% opaque while outer rim spills & thins over the frame
+	var layer_cfgs := [
+		{"y": 0.64, "size": BOARD_SPAN + 2.2, "scale": 3.0, "seed": 1.0, "dir": Vector2(0.04, -0.025), "base_op": 1.0, "alpha": 1.0},
+		{"y": 0.96, "size": BOARD_SPAN + 2.6, "scale": 3.9, "seed": 2.7, "dir": Vector2(-0.035, 0.04), "base_op": 0.0, "alpha": 0.78},
+		{"y": 1.28, "size": BOARD_SPAN + 2.8, "scale": 5.0, "seed": 4.3, "dir": Vector2(0.025, 0.03), "base_op": 0.0, "alpha": 0.56}
+	]
+	for cfg in layer_cfgs:
+		var mi := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(float(cfg["size"]), float(cfg["size"]))
+		plane.subdivide_width = 16
+		plane.subdivide_depth = 16
+		mi.mesh = plane
+		var sm := ShaderMaterial.new()
+		sm.shader = fog_shader
+		sm.set_shader_parameter("density", 0.0)
+		sm.set_shader_parameter("base_opacity", float(cfg["base_op"]))
+		sm.set_shader_parameter("max_alpha", float(cfg["alpha"]))
+		sm.set_shader_parameter("noise_scale", float(cfg["scale"]))
+		sm.set_shader_parameter("layer_seed", float(cfg["seed"]))
+		sm.set_shader_parameter("scroll_dir", cfg["dir"])
+		mi.material_override = sm
+		mi.position = Vector3(0, float(cfg["y"]), 0)
+		_fog_root.add_child(mi)
+		_fog_materials.append(sm)
+
+	# Subtle cold frost-blue glow illuminating the inner brass rim
+	_fog_light = OmniLight3D.new()
+	_fog_light.light_color = Color("#7AD7F0")
+	_fog_light.light_energy = 0.0
+	_fog_light.omni_range = 8.5
+	_fog_light.position = Vector3(0, 1.4, 0)
+	_fog_root.add_child(_fog_light)
+
+func _set_fog_visible(active: bool) -> void:
+	if _fog_active == active and (_fog_root.visible == active or _fog_tween != null):
+		return
+	_fog_active = active
+	if _fog_tween != null and _fog_tween.is_valid():
+		_fog_tween.kill()
+
+	if active:
+		_fog_root.visible = true
+		_fog_root.scale = Vector3(0.92, 0.65, 0.92)
+		_fog_tween = create_tween()
+		_fog_tween.set_parallel(true)
+		_fog_tween.tween_property(_fog_root, "scale", Vector3.ONE, 0.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_fog_tween.tween_property(_fog_light, "light_energy", 0.75, 0.65)
+		_fog_tween.tween_method(func(v: float) -> void:
+			for sm in _fog_materials:
+				sm.set_shader_parameter("density", v)
+		, 0.0, 1.0, 0.65)
+	else:
+		_fog_tween = create_tween()
+		_fog_tween.set_parallel(true)
+		_fog_tween.tween_property(_fog_light, "light_energy", 0.0, 0.55)
+		_fog_tween.tween_method(func(v: float) -> void:
+			for sm in _fog_materials:
+				sm.set_shader_parameter("density", v)
+		, 1.0, 0.0, 0.55)
+		_fog_tween.chain().tween_callback(func() -> void:
+			if not _fog_active:
+				_fog_root.visible = false
+		)
 
 func cell_to_local(x: int, y: int, height: float = 0.0) -> Vector3:
 	return Vector3((float(x) - 4.5) * CELL_SIZE, height, (float(y) - 4.5) * CELL_SIZE)
@@ -299,7 +363,8 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 			elif bool(c.get("sonarDetected", false)):
 				_spawn_sonar_marker(x, y)
 
-	_fog_mesh.visible = show_fog_cover
+	_markers_container.visible = not show_fog_cover
+	_set_fog_visible(show_fog_cover)
 
 func _spawn_miss_marker(x: int, y: int) -> void:
 	var root := Node3D.new()
@@ -436,6 +501,7 @@ func show_hover_cells(cells: Array, color: Color) -> void:
 	mat.emission_energy_multiplier = 1.15
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	var hover_y := 1.42 if _fog_active else 0.08
 	for pt in cells:
 		var x := int(pt["x"])
 		var y := int(pt["y"])
@@ -446,7 +512,7 @@ func show_hover_cells(cells: Array, color: Color) -> void:
 		box.size = Vector3(0.92, 0.05, 0.92)
 		tile.mesh = box
 		tile.material_override = mat
-		tile.position = cell_to_local(x, y, 0.08)
+		tile.position = cell_to_local(x, y, hover_y)
 		_hover_container.add_child(tile)
 
 func show_ghost_unit(unit: Dictionary, commander_id: String, anchor_x: int, anchor_y: int, orientation: String, is_valid: bool) -> void:
