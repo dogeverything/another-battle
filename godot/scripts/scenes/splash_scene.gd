@@ -28,14 +28,14 @@ func _ready() -> void:
 	splash_tex.texture = ThemeHelper.load_texture_safe("res://assets/splash/boot_splash.png")
 	root.add_child(splash_tex)
 
-	# Bottom Naval CIC Loading Bar
+	# Bottom Naval CIC Loading Bar (tucked low below splash artwork)
 	var bar_box := VBoxContainer.new()
 	bar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bar_box.offset_left = -260
 	bar_box.offset_right = 260
-	bar_box.offset_top = -82
-	bar_box.offset_bottom = -26
-	bar_box.add_theme_constant_override("separation", 6)
+	bar_box.offset_top = -52
+	bar_box.offset_bottom = -12
+	bar_box.add_theme_constant_override("separation", 4)
 	root.add_child(bar_box)
 
 	var label_row := HBoxContainer.new()
@@ -53,17 +53,17 @@ func _ready() -> void:
 	_progress_bar.max_value = 100.0
 	_progress_bar.value = 0.0
 	_progress_bar.show_percentage = false
-	_progress_bar.custom_minimum_size = Vector2(0, 12)
+	_progress_bar.custom_minimum_size = Vector2(0, 10)
 
 	var bar_bg := StyleBoxFlat.new()
-	bar_bg.bg_color = Color(0.06, 0.11, 0.18, 0.92)
-	bar_bg.border_color = Color(0.83, 0.64, 0.35, 0.65)
+	bar_bg.bg_color = Color("#121A22")
+	bar_bg.border_color = ThemeHelper.COL_BRASS
 	bar_bg.set_border_width_all(1)
-	bar_bg.set_corner_radius_all(6)
+	bar_bg.set_corner_radius_all(3)
 
 	var bar_fill := StyleBoxFlat.new()
-	bar_fill.bg_color = ThemeHelper.COL_CYAN
-	bar_fill.set_corner_radius_all(5)
+	bar_fill.bg_color = ThemeHelper.COL_BRASS.lerp(ThemeHelper.COL_CYAN, 0.35)
+	bar_fill.set_corner_radius_all(2)
 
 	_progress_bar.add_theme_stylebox_override("background", bar_bg)
 	_progress_bar.add_theme_stylebox_override("fill", bar_fill)

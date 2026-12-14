@@ -37,18 +37,18 @@ func _draw() -> void:
 	if not is_active:
 		accent = ThemeHelper.COL_TEXT_DIM
 	elif urgent:
-		accent = Color("#FF2A54").lerp(Color("#FF99AA"), pulse * 0.45)
+		accent = Color("#C43E44").lerp(Color("#F0787E"), pulse * 0.55)
 	elif time_left <= 9.0:
 		accent = ThemeHelper.COL_AMBER
 	else:
 		accent = ThemeHelper.COL_CYAN
 
-	# Urgent red pulsing pill background behind stopwatch + readout
+	# Urgent red pulsing steel bezel behind stopwatch + readout
 	if urgent:
 		var bg_rect := Rect2(Vector2(1, 2), Vector2(size.x - 2, h - 4))
-		var flash_col := Color(0.95, 0.14, 0.28, 0.16 + pulse * 0.34)
+		var flash_col := Color(0.78, 0.18, 0.22, 0.18 + pulse * 0.32)
 		draw_rect(bg_rect, flash_col, true)
-		draw_rect(bg_rect, Color(1.0, 0.22, 0.36, 0.45 + pulse * 0.55), false, 1.8)
+		draw_rect(bg_rect, Color(0.88, 0.26, 0.30, 0.50 + pulse * 0.50), false, 1.8)
 
 	# Stopwatch top crown + side reset plunger
 	var crown_col := accent if urgent else ThemeHelper.COL_BRASS

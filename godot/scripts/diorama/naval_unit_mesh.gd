@@ -5,6 +5,7 @@ var unit_id: String = ""
 var is_decoy: bool = false
 var is_sunk: bool = false
 var is_ghost: bool = false
+var is_command_base: bool = false
 var _bob_phase: float = 0.0
 var _base_y: float = 0.04
 var _radar_node: Node3D = null
@@ -39,8 +40,13 @@ func _process(delta: float) -> void:
 		_model_root.rotation.x = 0.12
 	elif not is_ghost:
 		_model_root.position.y = _base_y + sin(_bob_phase) * 0.018 - _recoil_offset * 0.08
-		_model_root.rotation.z = sin(_bob_phase * 0.7) * 0.014 + sin(_recoil_offset * 18.0) * _recoil_offset * 0.14
-		_model_root.rotation.x = cos(_bob_phase * 0.5) * 0.010
+		if is_command_base:
+			_model_root.rotation.z = sin(_bob_phase * 0.7) * 0.014 + sin(_recoil_offset * 18.0) * _recoil_offset * 0.14
+			_model_root.rotation.x = cos(_bob_phase * 0.5) * 0.010
+		else:
+			# Roll port/starboard (2 bên mạn) around local X hull axis when hit
+			_model_root.rotation.z = sin(_bob_phase * 0.7) * 0.014
+			_model_root.rotation.x = cos(_bob_phase * 0.5) * 0.010 + sin(_recoil_offset * 18.0) * _recoil_offset * 0.22
 	if _radar_node != null and not is_sunk:
 		_radar_node.rotate_y(delta * 2.2)
 	for sh in _floating_shards:
@@ -133,8 +139,9 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 	var unit_type := String(unit.get("type", "ship"))
 	var size := int(unit.get("size", 2))
 	var orientation := String(unit.get("orientation", "H"))
+	is_command_base = (unit_type == "base" and not bool(unit.get("isSplitPart", false)))
 
-	if unit_type == "base" and not bool(unit.get("isSplitPart", false)):
+	if is_command_base:
 		_build_command_base(commander_id, mats)
 	elif is_decoy and not ghost_mode:
 		_build_phantom_decoy(size, mats)

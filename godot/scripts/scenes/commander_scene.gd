@@ -45,6 +45,16 @@ func _build_ui() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
+	var war_room_tex := ThemeHelper.load_texture_safe(ThemeHelper.WAR_ROOM_BG_PATH)
+	if war_room_tex != null:
+		var bg_tex := TextureRect.new()
+		bg_tex.texture = war_room_tex
+		bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bg_tex)
+
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 36)
@@ -130,19 +140,12 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 	outer_v.add_theme_constant_override("separation", 0)
 	card.add_child(outer_v)
 
-	# Top glowing faction accent ribbon
-	var top_ribbon := ColorRect.new()
-	top_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_ribbon.color = accent
-	top_ribbon.custom_minimum_size = Vector2(0, 4)
-	outer_v.add_child(top_ribbon)
-
 	var inner_margin := MarginContainer.new()
 	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inner_margin.add_theme_constant_override("margin_left", 10)
-	inner_margin.add_theme_constant_override("margin_right", 10)
-	inner_margin.add_theme_constant_override("margin_top", 10)
+	inner_margin.add_theme_constant_override("margin_left", 14)
+	inner_margin.add_theme_constant_override("margin_right", 14)
+	inner_margin.add_theme_constant_override("margin_top", 14)
 	inner_margin.add_theme_constant_override("margin_bottom", 14)
 	outer_v.add_child(inner_margin)
 
@@ -156,10 +159,10 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 	portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var p_sb := StyleBoxFlat.new()
-	p_sb.bg_color = Color(0.03, 0.06, 0.11, 1.0)
-	p_sb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
+	p_sb.bg_color = Color("#0E151D")
+	p_sb.border_color = Color(0.45, 0.54, 0.62, 0.55)
 	p_sb.set_border_width_all(1)
-	p_sb.set_corner_radius_all(8)
+	p_sb.set_corner_radius_all(3)
 	p_sb.content_margin_left = 2
 	p_sb.content_margin_right = 2
 	p_sb.content_margin_top = 2
@@ -223,19 +226,40 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 
 	return card
 
-func _make_card_style(accent: Color, highlighted: bool) -> StyleBoxFlat:
+func _make_card_style(accent: Color, highlighted: bool) -> StyleBox:
+	var panel_tex := ThemeHelper.load_texture_safe(ThemeHelper.PANEL_STEEL_TEX_PATH)
+	if panel_tex != null:
+		var st := StyleBoxTexture.new()
+		st.texture = panel_tex
+		st.texture_margin_left = 20.0
+		st.texture_margin_right = 20.0
+		st.texture_margin_top = 20.0
+		st.texture_margin_bottom = 20.0
+		st.content_margin_left = 0.0
+		st.content_margin_right = 0.0
+		st.content_margin_top = 0.0
+		st.content_margin_bottom = 0.0
+		var tint := Color.WHITE.lerp(accent.lerp(ThemeHelper.COL_BRASS, 0.35), 0.24 if highlighted else 0.10)
+		st.modulate_color = tint.lightened(0.14) if highlighted else tint
+		st.modulate_color.a = 0.98
+		return st
+
+	var steel_trim := accent.lerp(ThemeHelper.COL_BRASS, 0.40)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.14, 0.23, 0.96) if highlighted else Color(0.05, 0.10, 0.17, 0.94)
-	sb.border_color = accent if highlighted else Color(accent.r, accent.g, accent.b, 0.42)
-	sb.set_border_width_all(3 if highlighted else 2)
-	sb.set_corner_radius_all(14)
+	sb.bg_color = Color("#1C2733") if highlighted else Color("#141D26")
+	sb.border_color = steel_trim if highlighted else Color("#4A5C6E")
+	sb.border_width_left = 2
+	sb.border_width_right = 2
+	sb.border_width_top = 2
+	sb.border_width_bottom = 4 if highlighted else 3
+	sb.set_corner_radius_all(4)
 	sb.content_margin_left = 0
 	sb.content_margin_right = 0
 	sb.content_margin_top = 0
 	sb.content_margin_bottom = 0
-	sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.35) if highlighted else Color(0, 0, 0, 0.50)
-	sb.shadow_size = 14 if highlighted else 8
-	sb.shadow_offset = Vector2(0, 5)
+	sb.shadow_color = Color(0, 0, 0, 0.72)
+	sb.shadow_size = 12 if highlighted else 8
+	sb.shadow_offset = Vector2(0, 6)
 	return sb
 
 func _build_detail_overlay() -> void:
@@ -245,7 +269,7 @@ func _build_detail_overlay() -> void:
 	add_child(_overlay_root)
 
 	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0.02, 0.05, 0.10, 0.86)
+	_backdrop.color = Color(0.02, 0.05, 0.10, 0.78)
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:

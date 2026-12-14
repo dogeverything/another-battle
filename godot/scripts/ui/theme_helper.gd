@@ -1,16 +1,17 @@
 class_name ThemeHelper
 extends RefCounted
 
-const COL_BG_DARK := Color("#0A121E")
-const COL_PANEL := Color(0.06, 0.11, 0.18, 0.88)
-const COL_PANEL_SOLID := Color("#101D30")
-const COL_BRASS := Color("#D4A359")
-const COL_CYAN := Color("#00F5D4")
-const COL_AMBER := Color("#FF9F1C")
-const COL_CRIMSON := Color("#EF476F")
-const COL_PURPLE := Color("#C77DFF")
-const COL_TEXT := Color("#EAF4F8")
-const COL_TEXT_DIM := Color("#8BA4B8")
+const COL_BG_DARK := Color("#0C1218")
+const COL_PANEL := Color(0.09, 0.13, 0.17, 0.94)
+const COL_PANEL_SOLID := Color("#16202A")
+const COL_STEEL_LIGHT := Color("#5A6E80")
+const COL_BRASS := Color("#C89B54")
+const COL_CYAN := Color("#6BA8B8")
+const COL_AMBER := Color("#D69132")
+const COL_CRIMSON := Color("#C4454A")
+const COL_PURPLE := Color("#7E95B0")
+const COL_TEXT := Color("#E4EBF0")
+const COL_TEXT_DIM := Color("#8B9BA8")
 
 static var _display_font: Font = null
 static var _button_font: Font = null
@@ -21,6 +22,11 @@ static var _texture_cache: Dictionary = {}
 static var _card_portrait_cache: Dictionary = {}
 static var _arsenal_icon_cache: Dictionary = {}
 static var _button_style_cache: Dictionary = {}
+static var _panel_style_cache: Dictionary = {}
+
+const PANEL_STEEL_TEX_PATH := "res://assets/ui/ui_panel_steel.png"
+const BTN_STEEL_TEX_PATH := "res://assets/ui/ui_btn_steel.png"
+const WAR_ROOM_BG_PATH := "res://assets/ui/bg_war_room.jpg"
 
 static func get_fallback_fonts() -> Array[Font]:
 	if not _fallbacks_loaded:
@@ -67,53 +73,127 @@ static func get_body_font() -> Font:
 
 static func make_panel_style(
 	bg_color: Color = COL_PANEL,
-	border_color: Color = Color(0.83, 0.64, 0.35, 0.55),
-	radius: int = 10,
+	border_color: Color = Color(0.78, 0.61, 0.33, 0.72),
+	radius: int = 4,
 	border_width: int = 2
-) -> StyleBoxFlat:
+) -> StyleBox:
+	var cache_key := "%s_%s_%d_%d" % [bg_color.to_html(true), border_color.to_html(true), radius, border_width]
+	if _panel_style_cache.has(cache_key):
+		return _panel_style_cache[cache_key]
+
+	var tex := load_texture_safe(PANEL_STEEL_TEX_PATH)
+	if tex != null:
+		var st := StyleBoxTexture.new()
+		st.texture = tex
+		st.texture_margin_left = 22.0
+		st.texture_margin_right = 22.0
+		st.texture_margin_top = 22.0
+		st.texture_margin_bottom = 22.0
+		st.content_margin_left = 16.0
+		st.content_margin_right = 16.0
+		st.content_margin_top = 12.0
+		st.content_margin_bottom = 12.0
+		var tint := Color.WHITE.lerp(Color(border_color.r, border_color.g, border_color.b, 1.0), 0.14)
+		tint.a = clampf(maxf(bg_color.a, 0.94), 0.90, 1.0)
+		st.modulate_color = tint
+		_panel_style_cache[cache_key] = st
+		return st
+
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg_color
-	sb.border_color = border_color
-	sb.set_border_width_all(border_width)
-	sb.set_corner_radius_all(radius)
+	# Fallback armored gunmetal steel surface
+	sb.bg_color = bg_color.lerp(COL_PANEL_SOLID, 0.35)
+	sb.bg_color.a = maxf(bg_color.a, 0.92)
+	sb.border_color = border_color.lerp(COL_STEEL_LIGHT, 0.28)
+	sb.border_width_left = border_width
+	sb.border_width_right = border_width
+	sb.border_width_top = border_width
+	sb.border_width_bottom = border_width + 1
+	sb.set_corner_radius_all(mini(radius, 4))
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 10
 	sb.content_margin_bottom = 10
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 8
-	sb.shadow_offset = Vector2(0, 4)
+	sb.shadow_color = Color(0, 0, 0, 0.62)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 5)
+	_panel_style_cache[cache_key] = sb
 	return sb
 
 static func style_button(btn: Button, accent: Color = COL_CYAN, filled: bool = false) -> void:
-	var cache_key := "%s_%s" % [accent.to_html(true), "1" if filled else "0"]
+	var steel_accent := accent.lerp(COL_STEEL_LIGHT, 0.18)
+	var cache_key := "%s_%s" % [steel_accent.to_html(true), "1" if filled else "0"]
 	var styles: Array
 	if _button_style_cache.has(cache_key):
 		styles = _button_style_cache[cache_key]
 	else:
-		var normal := StyleBoxFlat.new()
-		normal.bg_color = accent.darkened(0.45) if filled else Color(0.08, 0.14, 0.22, 0.92)
-		normal.border_color = accent if filled else Color(accent.r, accent.g, accent.b, 0.65)
-		normal.set_border_width_all(2)
-		normal.set_corner_radius_all(8)
-		normal.content_margin_left = 14
-		normal.content_margin_right = 14
-		normal.content_margin_top = 8
-		normal.content_margin_bottom = 8
+		var btn_tex := load_texture_safe(BTN_STEEL_TEX_PATH)
+		if btn_tex != null:
+			var base_tint := steel_accent.darkened(0.28).lerp(Color("#4A5E70"), 0.18) if filled else Color("#384756").lerp(steel_accent, 0.20)
+			base_tint.a = 0.98
 
-		var hover := normal.duplicate()
-		hover.bg_color = accent.darkened(0.25) if filled else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.96)
-		hover.border_color = accent.lightened(0.25)
+			var normal := StyleBoxTexture.new()
+			normal.texture = btn_tex
+			normal.texture_margin_left = 16.0
+			normal.texture_margin_right = 16.0
+			normal.texture_margin_top = 16.0
+			normal.texture_margin_bottom = 16.0
+			normal.content_margin_left = 14.0
+			normal.content_margin_right = 14.0
+			normal.content_margin_top = 8.0
+			normal.content_margin_bottom = 8.0
+			normal.modulate_color = base_tint
 
-		var pressed := normal.duplicate()
-		pressed.bg_color = accent.darkened(0.55)
-		pressed.border_color = accent
+			var hover := normal.duplicate() as StyleBoxTexture
+			hover.modulate_color = base_tint.lightened(0.18)
+			hover.modulate_color.a = 1.0
 
-		var disabled := normal.duplicate()
-		disabled.bg_color = Color(0.08, 0.10, 0.14, 0.6)
-		disabled.border_color = Color(0.3, 0.35, 0.4, 0.35)
+			var pressed := normal.duplicate() as StyleBoxTexture
+			pressed.modulate_color = base_tint.darkened(0.26)
+			pressed.modulate_color.a = 1.0
+			pressed.content_margin_top = 9.0
+			pressed.content_margin_bottom = 7.0
 
-		styles = [normal, hover, pressed, disabled]
+			var disabled := normal.duplicate() as StyleBoxTexture
+			disabled.modulate_color = Color(0.28, 0.32, 0.36, 0.72)
+
+			styles = [normal, hover, pressed, disabled]
+		else:
+			var normal := StyleBoxFlat.new()
+			normal.bg_color = steel_accent.darkened(0.56).lerp(Color("#1A242E"), 0.25) if filled else Color("#18222C")
+			normal.bg_color.a = 0.96
+			normal.border_color = steel_accent if filled else Color(steel_accent.r, steel_accent.g, steel_accent.b, 0.62)
+			normal.border_width_left = 2
+			normal.border_width_right = 2
+			normal.border_width_top = 2
+			normal.border_width_bottom = 3
+			normal.set_corner_radius_all(4)
+			normal.content_margin_left = 14
+			normal.content_margin_right = 14
+			normal.content_margin_top = 8
+			normal.content_margin_bottom = 8
+			normal.shadow_color = Color(0, 0, 0, 0.45)
+			normal.shadow_size = 4
+			normal.shadow_offset = Vector2(0, 2)
+
+			var hover := normal.duplicate()
+			hover.bg_color = steel_accent.darkened(0.40).lerp(Color("#243240"), 0.22) if filled else Color("#22303D")
+			hover.bg_color.a = 0.98
+			hover.border_color = steel_accent.lightened(0.22)
+
+			var pressed := normal.duplicate()
+			pressed.bg_color = Color("#111920")
+			pressed.border_color = steel_accent.darkened(0.15)
+			pressed.border_width_top = 3
+			pressed.border_width_bottom = 1
+			pressed.shadow_size = 1
+			pressed.shadow_offset = Vector2(0, 1)
+
+			var disabled := normal.duplicate()
+			disabled.bg_color = Color(0.10, 0.13, 0.16, 0.72)
+			disabled.border_color = Color(0.28, 0.34, 0.40, 0.45)
+			disabled.shadow_size = 0
+
+			styles = [normal, hover, pressed, disabled]
 		_button_style_cache[cache_key] = styles
 
 	btn.add_theme_stylebox_override("normal", styles[0])
@@ -121,8 +201,8 @@ static func style_button(btn: Button, accent: Color = COL_CYAN, filled: bool = f
 	btn.add_theme_stylebox_override("pressed", styles[2])
 	btn.add_theme_stylebox_override("disabled", styles[3])
 	btn.add_theme_color_override("font_color", COL_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.5, 0.55, 0.8))
+	btn.add_theme_color_override("font_hover_color", Color("#F5F8FA"))
+	btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.54, 0.60, 0.78))
 	var bf := get_button_font()
 	if bf != null:
 		btn.add_theme_font_override("font", bf)
@@ -139,18 +219,18 @@ static func make_label(text: String, font_size: int = 16, color: Color = COL_TEX
 		lbl.add_theme_font_override("font", f)
 	return lbl
 
-static func make_title_label(text: String, font_size: int = 36, color: Color = COL_CYAN) -> Label:
+static func make_title_label(text: String, font_size: int = 36, color: Color = COL_TEXT) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
-	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.12, 0.95))
-	lbl.add_theme_constant_override("outline_size", 6)
-	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.75, 0.72, 0.35))
+	lbl.add_theme_color_override("font_color", color.lerp(COL_TEXT, 0.35))
+	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.08, 0.96))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
 	lbl.add_theme_constant_override("shadow_offset_x", 0)
 	lbl.add_theme_constant_override("shadow_offset_y", 3)
-	lbl.add_theme_constant_override("shadow_outline_size", 6)
+	lbl.add_theme_constant_override("shadow_outline_size", 2)
 	var df := get_display_font()
 	if df != null:
 		lbl.add_theme_font_override("font", df)
@@ -226,10 +306,10 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = frame_size
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.09, 0.16, 1.0)
-	sb.border_color = accent
+	sb.bg_color = Color("#111922")
+	sb.border_color = accent.lerp(COL_BRASS, 0.35)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(4)
 	sb.content_margin_left = 3
 	sb.content_margin_right = 3
 	sb.content_margin_top = 3

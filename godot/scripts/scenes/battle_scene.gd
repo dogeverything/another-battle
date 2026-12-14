@@ -15,14 +15,18 @@ var _optimistic_cell: Vector2i = Vector2i(-1, -1)
 const TURN_TIME_LIMIT := 15.0
 var _turn_time_left: float = TURN_TIME_LIMIT
 var _turn_stopwatch: StopwatchWidget
+var _enemy_dots_lbl: Label
+var _enemy_dots_timer: float = 0.0
 var _match_ended: bool = false
 var _ui_root: Control
 
 # UI refs
 var _turn_lbl: Label
-var _log_lbl: Label
 var _allied_hp_lbl: Label
 var _enemy_hp_lbl: Label
+var _allied_hp_bar: FleetHealthBar
+var _enemy_hp_bar: FleetHealthBar
+var _last_hud_viewer_idx: int = -1
 var _allied_name_lbl: Label
 var _enemy_name_lbl: Label
 var _allied_portrait: TextureRect
@@ -55,7 +59,7 @@ func _ready() -> void:
 			if bool(c.get("trapTriggered", false)) and not bool(c.get("isShot", false)):
 				triggered_count += 1
 	if triggered_count > 0:
-		_log_lbl.text = "★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy! Hãy khai hỏa!" % triggered_count
+		_show_event_banner("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!" % triggered_count, ThemeHelper.COL_AMBER, 4.0)
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
@@ -75,13 +79,30 @@ func _enemy_idx() -> int:
 func _process(delta: float) -> void:
 	if _match_ended or _turn_stopwatch == null:
 		return
-	if _is_my_turn():
-		_turn_time_left = maxf(0.0, _turn_time_left - delta)
-		_update_timer_label()
-		if _turn_time_left <= 0.0:
-			_on_turn_timeout()
+	if _is_enemy_turn_visual():
+		_turn_stopwatch.visible = false
+		if _enemy_dots_lbl != null:
+			_enemy_dots_lbl.visible = true
+			_enemy_dots_timer += delta
+			var dot_count := int(floor(_enemy_dots_timer / 0.38)) % 3 + 1
+			_enemy_dots_lbl.text = ".".repeat(dot_count)
 	else:
-		_update_timer_label()
+		_turn_stopwatch.visible = true
+		if _enemy_dots_lbl != null:
+			_enemy_dots_lbl.visible = false
+			_enemy_dots_timer = 0.0
+		if _is_my_turn():
+			_turn_time_left = maxf(0.0, _turn_time_left - delta)
+			_update_timer_label()
+			if _turn_time_left <= 0.0:
+				_on_turn_timeout()
+		else:
+			_update_timer_label()
+
+func _is_enemy_turn_visual() -> bool:
+	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		return false
+	return GameState.current_turn != GameState.get_my_index()
 
 func _reset_turn_timer() -> void:
 	_turn_time_left = TURN_TIME_LIMIT
@@ -102,7 +123,6 @@ func _on_turn_timeout() -> void:
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		_busy = true
-		_log_lbl.text = "⏳ HẾT GIỜ (15s)! Mất lượt — đang chuyển sang đối thủ..."
 		_show_event_banner("⏳ HẾT GIỜ 15 GIÂY — CHUYỂN LƯỢT!", ThemeHelper.COL_CRIMSON, 3.0)
 		NetworkManager.send_message("TURN_TIMEOUT", {})
 		return
@@ -114,7 +134,6 @@ func _on_turn_timeout() -> void:
 		my_board["fogTurnsRemaining"] = maxi(0, int(my_board["fogTurnsRemaining"]) - 1)
 
 	_show_event_banner("⏳ HẾT GIỜ 15 GIÂY — MẤT LƯỢT BẮN!", ThemeHelper.COL_CRIMSON, 3.2)
-	_log_lbl.text = "⏳ Hết 15 giây! Mất lượt bắn — chuyển sang đối thủ."
 	GameState.current_turn = e_idx
 	_reset_turn_timer()
 
@@ -151,7 +170,7 @@ func _build_ui() -> void:
 	top_bar.offset_left = 14
 	top_bar.offset_right = -14
 	top_bar.offset_top = 10
-	top_bar.offset_bottom = 86
+	top_bar.offset_bottom = 82
 	root.add_child(top_bar)
 
 	var th := HBoxContainer.new()
@@ -159,48 +178,76 @@ func _build_ui() -> void:
 	top_bar.add_child(th)
 
 	# Allied Info (Left)
-	var allied_frame := ThemeHelper.make_avatar_frame("", ThemeHelper.COL_CYAN, Vector2(60, 60))
+	var allied_frame := ThemeHelper.make_avatar_frame("", ThemeHelper.COL_CYAN, Vector2(56, 56))
+	allied_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_allied_portrait = allied_frame.get_node("PortraitTex") as TextureRect
 	th.add_child(allied_frame)
 
 	var av := VBoxContainer.new()
+	av.custom_minimum_size = Vector2(216, 0)
+	av.alignment = BoxContainer.ALIGNMENT_CENTER
+	av.add_theme_constant_override("separation", 6)
 	th.add_child(av)
+	var a_hdr := HBoxContainer.new()
+	a_hdr.add_theme_constant_override("separation", 8)
+	av.add_child(a_hdr)
 	_allied_name_lbl = ThemeHelper.make_label("HẠM ĐỘI TA", 15, ThemeHelper.COL_CYAN)
-	av.add_child(_allied_name_lbl)
-	_allied_hp_lbl = ThemeHelper.make_label("Còn lại: 22/22 ô", 14, ThemeHelper.COL_TEXT)
-	av.add_child(_allied_hp_lbl)
+	_allied_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	a_hdr.add_child(_allied_name_lbl)
+	_allied_hp_lbl = ThemeHelper.make_label("22 / 22", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+	a_hdr.add_child(_allied_hp_lbl)
+	_allied_hp_bar = FleetHealthBar.new()
+	_allied_hp_bar.configure(false, 22)
+	_allied_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	av.add_child(_allied_hp_bar)
 
-	# Center Turn & Combat Log
+	# Center Turn Indicator & Stopwatch (vertically centered cleanly)
 	var cv := VBoxContainer.new()
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
 	th.add_child(cv)
 	var turn_row := HBoxContainer.new()
 	turn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	turn_row.add_theme_constant_override("separation", 14)
 	cv.add_child(turn_row)
-	_turn_lbl = ThemeHelper.make_label("LƯỢT CỦA BẠN", 19, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_turn_lbl = ThemeHelper.make_label("LƯỢT CỦA BẠN", 21, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	turn_row.add_child(_turn_lbl)
+	_enemy_dots_lbl = ThemeHelper.make_label("...", 21, ThemeHelper.COL_CRIMSON, HORIZONTAL_ALIGNMENT_LEFT)
+	_enemy_dots_lbl.custom_minimum_size = Vector2(28, 0)
+	_enemy_dots_lbl.visible = false
+	turn_row.add_child(_enemy_dots_lbl)
 	_turn_stopwatch = StopwatchWidget.new()
 	_turn_stopwatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	turn_row.add_child(_turn_stopwatch)
-	_log_lbl = ThemeHelper.make_label("Chọn tọa độ trên vùng biển địch để khai hỏa!", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	cv.add_child(_log_lbl)
 
 	# Enemy Info (Right)
 	var ev := VBoxContainer.new()
+	ev.custom_minimum_size = Vector2(216, 0)
+	ev.alignment = BoxContainer.ALIGNMENT_CENTER
+	ev.add_theme_constant_override("separation", 6)
 	th.add_child(ev)
+	var e_hdr := HBoxContainer.new()
+	e_hdr.add_theme_constant_override("separation", 8)
+	ev.add_child(e_hdr)
+	_enemy_hp_lbl = ThemeHelper.make_label("22 / 22", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	e_hdr.add_child(_enemy_hp_lbl)
 	_enemy_name_lbl = ThemeHelper.make_label("HẠM ĐỘI ĐỊCH", 15, ThemeHelper.COL_CRIMSON, HORIZONTAL_ALIGNMENT_RIGHT)
-	ev.add_child(_enemy_name_lbl)
-	_enemy_hp_lbl = ThemeHelper.make_label("Còn lại: 22/22 ô", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
-	ev.add_child(_enemy_hp_lbl)
+	_enemy_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e_hdr.add_child(_enemy_name_lbl)
+	_enemy_hp_bar = FleetHealthBar.new()
+	_enemy_hp_bar.configure(true, 22)
+	_enemy_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ev.add_child(_enemy_hp_bar)
 
-	var enemy_frame := ThemeHelper.make_avatar_frame("", ThemeHelper.COL_CRIMSON, Vector2(60, 60))
+	var enemy_frame := ThemeHelper.make_avatar_frame("", ThemeHelper.COL_CRIMSON, Vector2(56, 56))
+	enemy_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_enemy_portrait = enemy_frame.get_node("PortraitTex") as TextureRect
 	th.add_child(enemy_frame)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "✕"
 	menu_btn.custom_minimum_size = Vector2(38, 38)
+	menu_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(menu_btn, ThemeHelper.COL_CRIMSON, false)
 	menu_btn.pressed.connect(func() -> void:
 		NetworkManager.disconnect_from_server(false)
@@ -213,8 +260,8 @@ func _build_ui() -> void:
 	_fog_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_fog_banner.offset_left = -240
 	_fog_banner.offset_right = 240
-	_fog_banner.offset_top = 92
-	_fog_banner.offset_bottom = 118
+	_fog_banner.offset_top = 86
+	_fog_banner.offset_bottom = 110
 	root.add_child(_fog_banner)
 
 	# Event Toast Banner (for Command Base Skill Recovery & Flare Recon results)
@@ -225,8 +272,8 @@ func _build_ui() -> void:
 	_event_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_event_banner.offset_left = -360
 	_event_banner.offset_right = 360
-	_event_banner.offset_top = 122
-	_event_banner.offset_bottom = 166
+	_event_banner.offset_top = 114
+	_event_banner.offset_bottom = 158
 	root.add_child(_event_banner)
 
 	_event_banner_lbl = ThemeHelper.make_label("", 16, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
@@ -345,24 +392,41 @@ func _sync_hud() -> void:
 	_allied_name_lbl.add_theme_color_override("font_color", my_cmd["accentColor"])
 	_enemy_name_lbl.text = String(en_cmd["name"])
 
+	var viewer_changed := _last_hud_viewer_idx != v_idx
+	_last_hud_viewer_idx = v_idx
+
 	var my_hp := BoardEngine.get_remaining_real_cells(my_board)
 	var en_hp := BoardEngine.get_remaining_real_cells(en_board)
-	_allied_hp_lbl.text = "Còn lại: %d / 22 ô" % my_hp
-	_enemy_hp_lbl.text = "Còn lại: %d / 22 ô" % en_hp
+	_allied_hp_lbl.text = "%d / 22" % my_hp
+	_allied_hp_lbl.add_theme_color_override("font_color",
+		ThemeHelper.COL_CRIMSON if my_hp <= 5 else (ThemeHelper.COL_AMBER if my_hp <= 11 else ThemeHelper.COL_TEXT))
+	_enemy_hp_lbl.text = "%d / 22" % en_hp
+	_enemy_hp_lbl.add_theme_color_override("font_color",
+		ThemeHelper.COL_AMBER if en_hp <= 5 else ThemeHelper.COL_TEXT)
+	if _allied_hp_bar != null:
+		_allied_hp_bar.set_hp(my_hp, viewer_changed)
+	if _enemy_hp_bar != null:
+		_enemy_hp_bar.set_hp(en_hp, viewer_changed)
 
 	var fog_left := int(my_board.get("fogTurnsRemaining", 0))
 	_fog_banner.text = "☁ SƯƠNG MÙ BẮC CỰC CHE PHỦ RADAR (%d LƯỢT)" % fog_left if fog_left > 0 else ""
 
 	var my_turn := _is_my_turn()
+	var enemy_turn_vis := _is_enemy_turn_visual()
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		_turn_lbl.text = "⚔ LƯỢT NGƯỜI CHƠI %d (%s)" % [v_idx + 1, my_cmd["name"]]
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
-	elif my_turn:
+	elif not enemy_turn_vis:
 		_turn_lbl.text = "⚔ LƯỢT CỦA BẠN"
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	else:
-		_turn_lbl.text = "⏳ ĐỐI THỦ ĐANG HÀNH ĐỘNG..."
+		_turn_lbl.text = "⏳ ĐỐI THỦ ĐANG TÍNH TOÁN"
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
+
+	if _turn_stopwatch != null:
+		_turn_stopwatch.visible = not enemy_turn_vis
+	if _enemy_dots_lbl != null:
+		_enemy_dots_lbl.visible = enemy_turn_vis
 
 	# Auto-fallback to STANDARD if current special ammo is 0
 	if _selected_ammo != GameConstants.AMMO_STANDARD and int(my_board["ammo"].get(_selected_ammo, 0)) <= 0:
@@ -531,14 +595,13 @@ func _on_flare_button_pressed() -> void:
 	if _skill_mode == "FLARE":
 		_skill_mode = ""
 		_stage.enemy_board.clear_hover()
-		_log_lbl.text = "Đã hủy Pháo Sáng Trinh Sát."
 		_sync_hud()
 		return
 	if int(my_board["ammo"].get("FLARE", 0)) <= 0:
 		return
 	_skill_mode = "FLARE"
 	_evac_unit_id = ""
-	_log_lbl.text = "★ PHÁO SÁNG TRINH SÁT: Click vùng biển địch để soi 3x3 (báo có địch hay không)!"
+	_show_event_banner("★ PHÁO SÁNG 3x3: Click vùng biển địch để soi!", ThemeHelper.COL_AMBER, 2.6)
 	_sync_hud()
 
 func _on_skill_button_pressed() -> void:
@@ -554,7 +617,6 @@ func _on_skill_button_pressed() -> void:
 		_evac_unit_id = ""
 		_stage.allied_board.clear_hover()
 		_stage.enemy_board.clear_hover()
-		_log_lbl.text = "Đã hủy chế độ kỹ năng."
 		_sync_hud()
 		return
 
@@ -562,12 +624,12 @@ func _on_skill_button_pressed() -> void:
 		_execute_skill("FOG", {})
 	elif cid == "SONAR":
 		_skill_mode = "SONAR"
-		_log_lbl.text = "📡 QUÉT SONAR: Click vào vùng biển địch để quét khu vực 3x3!"
+		_show_event_banner("📡 QUÉT SONAR: Click vùng biển địch để quét 3x3!", ThemeHelper.COL_CYAN, 2.6)
 		_sync_hud()
 	elif cid == "EVACUATOR":
 		_skill_mode = "EVAC_PICK"
 		_evac_unit_id = ""
-		_log_lbl.text = "⚓ DI TẢN: Click vào 1 tàu CHƯA CHÌM trên bảng bên trái (kể cả tàu đã trúng đạn)!"
+		_show_event_banner("⚓ DI TẢN: Click tàu chưa chìm bên trái để di dời!", ThemeHelper.COL_AMBER, 2.8)
 		_sync_hud()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -619,10 +681,10 @@ func _unhandled_input(event: InputEvent) -> void:
 						_evac_unit_id = String(uid)
 						_evac_orientation = String(unit.get("orientation", "H"))
 						_skill_mode = "EVAC_PLACE"
-						_log_lbl.text = "⚓ Đang di dời %s — Click ô mới chưa bị bắn bên trái ([R] để xoay)!" % unit["shortName"]
+						_show_event_banner("⚓ Di dời %s — Click ô trống bên trái ([R] xoay)!" % unit["shortName"], ThemeHelper.COL_AMBER, 2.8)
 						_update_hovers()
 					else:
-						_log_lbl.text = "⚠ Tàu này đã bị đánh chìm, không thể di tản!"
+						_show_event_banner("⚠ Tàu này đã bị đánh chìm, không thể di tản!", ThemeHelper.COL_CRIMSON, 2.4)
 			return
 
 		if _skill_mode == "EVAC_PLACE":
@@ -688,7 +750,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 		res = CommanderSkills.use_evacuator_skill(GameState.boards[v_idx], String(params["unitId"]), int(params["x"]), int(params["y"]), String(params["orientation"]))
 
 	if not bool(res.get("valid", false)):
-		_log_lbl.text = "⚠ " + String(res.get("reason", "Không thể dùng kỹ năng"))
+		_show_event_banner("⚠ " + String(res.get("reason", "Không thể dùng kỹ năng")), ThemeHelper.COL_CRIMSON, 2.4)
 		return
 
 	_skill_mode = ""
@@ -701,7 +763,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> void:
 	if skill_type == "FOG":
 		AudioManager.play_sfx("smoke")
-		_log_lbl.text = "☁ SƯƠNG MÙ KÍCH HOẠT! Che phủ tầm nhìn đối phương 3 lượt!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ! Radar của bạn bị che 3 lượt!"
+		_show_event_banner("☁ SƯƠNG MÙ KÍCH HOẠT (3 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ BẮC CỰC (3 LƯỢT)!", ThemeHelper.COL_PURPLE, 2.8)
 		await get_tree().create_timer(0.50).timeout
 	elif skill_type == "FLARE":
 		AudioManager.play_sfx("cannon", 1.75, -7.0)
@@ -713,13 +775,9 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		target_board.play_flare_zone_flash(scanned, detected)
 		if by_me:
 			if detected:
-				_log_lbl.text = "★ PHÁO SÁNG 3x3 [%s]: PHÁT HIỆN CÓ ĐỊCH trong vùng!" % GameConstants.coord_label(cx, cy)
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
 			else:
-				_log_lbl.text = "★ PHÁO SÁNG 3x3 [%s]: Khu vực trống, không có địch!" % GameConstants.coord_label(cx, cy)
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
-		else:
-			_log_lbl.text = "★ Địch vừa bắn Pháo Sáng Trinh Sát vùng %s!" % GameConstants.coord_label(cx, cy)
 		await get_tree().create_timer(0.95).timeout
 	elif skill_type == "SONAR":
 		AudioManager.play_sfx("cannon", 1.55, -7.0)
@@ -728,17 +786,17 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		var from_board := _stage.allied_board if by_me else _stage.enemy_board
 		var target_board := _stage.enemy_board if by_me else _stage.allied_board
 		var scanned: Array = res.get("scannedCells", [])
-		_log_lbl.text = "✈ PHI CƠ TRINH SÁT AWACS đang bay quét khu vực %s..." % GameConstants.coord_label(cx, cy) if by_me else "✈ Phi cơ trinh sát địch đang bay quét vùng biển của bạn!"
 		_stage.play_awacs_sonar_flyby(from_board, target_board, cx, cy, scanned)
 		await get_tree().create_timer(1.20).timeout
 		AudioManager.play_sfx("splash", 1.85, -6.0)
 		await get_tree().create_timer(0.80).timeout
 		var detected: Array = res.get("detectedCells", [])
 		var found: int = detected.size()
-		_log_lbl.text = "📡 QUÉT SONAR %s: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found] if by_me else "📡 Địch vừa Quét Sonar vùng biển của bạn!"
+		if by_me:
+			_show_event_banner("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found], ThemeHelper.COL_CYAN, 3.0)
 	elif skill_type == "EVACUATOR":
 		AudioManager.play_sfx("splash", 1.2)
-		_log_lbl.text = "⚓ ĐÃ DI TẢN THÀNH CÔNG sang tọa độ an toàn!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản hạm đội!"
+		_show_event_banner("⚓ ĐÃ DI TẢN THÀNH CÔNG!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản!", ThemeHelper.COL_AMBER, 2.6)
 		await get_tree().create_timer(0.50).timeout
 
 func _fire_player_shot(x: int, y: int) -> void:
@@ -747,11 +805,11 @@ func _fire_player_shot(x: int, y: int) -> void:
 		var my_board: Dictionary = GameState.boards[_viewer_idx()]
 		if _selected_ammo == GameConstants.AMMO_STANDARD or _selected_ammo == GameConstants.AMMO_RICOCHET:
 			if bool(en_board["cells"][y][x].get("isShot", false)):
-				_log_lbl.text = "⚠ Ô này đã bị bắn trước đó!"
+				_show_event_banner("⚠ Ô này đã bị bắn trước đó!", ThemeHelper.COL_CRIMSON, 1.8)
 				return
 		elif _selected_ammo == GameConstants.AMMO_CLUSTER:
 			if int(my_board["ammo"].get("CLUSTER", 0)) <= 0:
-				_log_lbl.text = "⚠ Đã hết Đạn Chùm 3x3!"
+				_show_event_banner("⚠ Đã hết Đạn Chùm 3x3!", ThemeHelper.COL_CRIMSON, 1.8)
 				return
 		_busy = true
 		_optimistic_pending = true
@@ -770,7 +828,7 @@ func _fire_player_shot(x: int, y: int) -> void:
 	var e_idx := _enemy_idx()
 	var shot_res := AmmoSystem.resolve_fire_shot(GameState.boards[v_idx], GameState.boards[e_idx], _selected_ammo, x, y)
 	if not bool(shot_res.get("valid", false)):
-		_log_lbl.text = "⚠ " + String(shot_res.get("reason", "Không thể bắn ô này"))
+		_show_event_banner("⚠ " + String(shot_res.get("reason", "Không thể bắn ô này")), ThemeHelper.COL_CRIMSON, 1.8)
 		return
 
 	_record_stats(v_idx, shot_res)
@@ -785,7 +843,6 @@ func _fire_player_shot(x: int, y: int) -> void:
 	if bool(shot_res.get("keepTurn", false)):
 		_busy = false
 		_reset_turn_timer()
-		_log_lbl.text = "🔥 BẮN TRÚNG! Bạn được thưởng thêm lượt bắn (+15s)!"
 		_sync_hud()
 		return
 
@@ -836,13 +893,11 @@ func _run_ai_turn() -> void:
 		return
 
 	if bool(shot_res.get("keepTurn", false)):
-		_log_lbl.text = "💥 AI BẮN TRÚNG! Địch được bắn tiếp..."
 		await _run_ai_turn()
 	else:
 		GameState.current_turn = 0
 		_busy = false
 		_reset_turn_timer()
-		_log_lbl.text = "Địch bắn trượt! Đến lượt bạn phản công."
 		_sync_view()
 
 func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_optimistic: bool = false) -> void:
@@ -910,7 +965,7 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 	if not sunk_units.is_empty():
 		AudioManager.play_sfx("sunk")
 		_stage.add_camera_shake(0.55)
-		_log_lbl.text = "💀 ĐÃ ĐÁNH CHÌM: %s!" % String(sunk_units[0].get("name", "Tàu địch"))
+		_show_event_banner("💀 ĐÃ ĐÁNH CHÌM: %s!" % String(sunk_units[0].get("name", "Tàu địch")), ThemeHelper.COL_AMBER if fired_by_viewer else ThemeHelper.COL_CRIMSON, 2.8)
 		var target_board_idx := _enemy_idx() if fired_by_viewer else _viewer_idx()
 		var target_board_data: Dictionary = GameState.boards[target_board_idx]
 		var target_cmd_id := String(target_board_data.get("commanderId", "SPLITTER"))
@@ -933,7 +988,7 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 			_play_skill_restore_animation(rid, slabel, fired_by_viewer)
 	elif not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
-		_log_lbl.text = "👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!"
+		_show_event_banner("👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!", ThemeHelper.COL_PURPLE, 2.6)
 	elif bool(shot_res.get("anyHit", false)):
 		AudioManager.play_sfx("cannon", 0.8)
 	else:
@@ -986,10 +1041,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_optimistic_pending = false
 		_busy = false
 		_reset_turn_timer()
-		if timed_out_idx == my_idx:
-			_log_lbl.text = "⏳ Bạn đã hết 15 giây! Lượt chuyển sang đối phương."
-		else:
-			_log_lbl.text = "⏳ Đối phương hết 15 giây! Đến lượt bạn phản công!"
+		if timed_out_idx != my_idx:
 			_show_event_banner("⏳ ĐỐI PHƯƠNG HẾT GIỜ — ĐẾN LƯỢT BẠN!", ThemeHelper.COL_CYAN, 3.2)
 		_sync_view()
 
@@ -1010,9 +1062,9 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	elif msg_type == "ACTION_ERROR":
 		_busy = false
 		_optimistic_pending = false
-		_log_lbl.text = "⚠ " + String(payload.get("message", "Hành động không hợp lệ"))
+		_show_event_banner("⚠ " + String(payload.get("message", "Hành động không hợp lệ")), ThemeHelper.COL_CRIMSON, 2.4)
 		_sync_hud()
 
 	elif msg_type == "OPPONENT_LEFT":
 		_busy = false
-		_log_lbl.text = "⚠ Đối phương đã rời khỏi trận đấu!"
+		_show_event_banner("⚠ Đối phương đã rời khỏi trận đấu!", ThemeHelper.COL_CRIMSON, 4.5)
