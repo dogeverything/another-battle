@@ -64,41 +64,48 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 
 	elif cmd == "EVACUATOR":
 		var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+		# Prioritize evacuating a damaged-but-unsunk unit first; otherwise an undamaged unit with nearby shots
+		var candidates: Array = []
 		for unit in ai_board["units"]:
-			if not bool(unit.get("placed", false)) or unit["hitCells"].size() > 0 or bool(unit.get("isSunk", false)):
+			if not bool(unit.get("placed", false)) or bool(unit.get("isSunk", false)):
 				continue
-			var danger_nearby := false
-			for pt in unit["cells"]:
-				for d in dirs:
-					var nx: int = int(pt["x"]) + d.x
-					var ny: int = int(pt["y"]) + d.y
-					if BoardEngine.is_in_bounds(nx, ny) and bool(ai_board["cells"][ny][nx]["isShot"]):
-						danger_nearby = true
+			if unit["hitCells"].size() > 0:
+				candidates.push_front(unit)
+			else:
+				var danger_nearby := false
+				for pt in unit["cells"]:
+					for d in dirs:
+						var nx: int = int(pt["x"]) + d.x
+						var ny: int = int(pt["y"]) + d.y
+						if BoardEngine.is_in_bounds(nx, ny) and bool(ai_board["cells"][ny][nx]["isShot"]):
+							danger_nearby = true
+							break
+					if danger_nearby:
 						break
 				if danger_nearby:
-					break
+					candidates.append(unit)
 
-			if danger_nearby:
-				var orientations := ["H", "V"] if bool(unit.get("rotatable", true)) else ["H"]
-				var valid_moves: Array = []
-				for ori in orientations:
-					for y in range(GameConstants.GRID_SIZE):
-						for x in range(GameConstants.GRID_SIZE):
-							if (x != int(unit["anchorX"]) or y != int(unit["anchorY"])) and BoardEngine.can_place_unit(
-								ai_board, unit, x, y, ori, String(unit["id"]), true
-							):
-								valid_moves.append({"x": x, "y": y, "ori": ori})
-				if not valid_moves.is_empty():
-					var pick: Dictionary = valid_moves[r.randi_range(0, valid_moves.size() - 1)]
-					return {
-						"skillType": "EVACUATOR",
-						"params": {
-							"unitId": String(unit["id"]),
-							"x": int(pick["x"]),
-							"y": int(pick["y"]),
-							"orientation": String(pick["ori"])
-						}
+		for unit in candidates:
+			var orientations := ["H", "V"] if bool(unit.get("rotatable", true)) else ["H"]
+			var valid_moves: Array = []
+			for ori in orientations:
+				for y in range(GameConstants.GRID_SIZE):
+					for x in range(GameConstants.GRID_SIZE):
+						if (x != int(unit["anchorX"]) or y != int(unit["anchorY"])) and BoardEngine.can_place_unit(
+							ai_board, unit, x, y, ori, String(unit["id"]), true
+						):
+							valid_moves.append({"x": x, "y": y, "ori": ori})
+			if not valid_moves.is_empty():
+				var pick: Dictionary = valid_moves[r.randi_range(0, valid_moves.size() - 1)]
+				return {
+					"skillType": "EVACUATOR",
+					"params": {
+						"unitId": String(unit["id"]),
+						"x": int(pick["x"]),
+						"y": int(pick["y"]),
+						"orientation": String(pick["ori"])
 					}
+				}
 
 	return {}
 

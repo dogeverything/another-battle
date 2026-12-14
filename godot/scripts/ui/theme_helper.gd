@@ -15,6 +15,22 @@ const COL_TEXT_DIM := Color("#8BA4B8")
 static var _display_font: Font = null
 static var _button_font: Font = null
 static var _body_font: Font = null
+static var _fallback_fonts: Array[Font] = []
+static var _fallbacks_loaded: bool = false
+
+static func get_fallback_fonts() -> Array[Font]:
+	if not _fallbacks_loaded:
+		_fallbacks_loaded = true
+		for path in [
+			"res://assets/fonts/NotoEmoji-UI.ttf",
+			"res://assets/fonts/NotoSymbols2-UI.ttf",
+			"res://assets/fonts/NotoMath-UI.ttf",
+		]:
+			if ResourceLoader.exists(path):
+				var f = load(path)
+				if f is Font:
+					_fallback_fonts.append(f)
+	return _fallback_fonts
 
 static func get_display_font() -> Font:
 	if _display_font == null and ResourceLoader.exists("res://assets/fonts/ChakraPetch-Bold.ttf"):
@@ -22,6 +38,7 @@ static func get_display_font() -> Font:
 		var fv := FontVariation.new()
 		fv.base_font = base
 		fv.spacing_glyph = 3
+		fv.fallbacks = get_fallback_fonts()
 		_display_font = fv
 	return _display_font
 
@@ -31,12 +48,17 @@ static func get_button_font() -> Font:
 		var fv := FontVariation.new()
 		fv.base_font = base
 		fv.spacing_glyph = 1
+		fv.fallbacks = get_fallback_fonts()
 		_button_font = fv
 	return _button_font
 
 static func get_body_font() -> Font:
 	if _body_font == null and ResourceLoader.exists("res://assets/fonts/BeVietnamPro-SemiBold.ttf"):
-		_body_font = load("res://assets/fonts/BeVietnamPro-SemiBold.ttf")
+		var base: FontFile = load("res://assets/fonts/BeVietnamPro-SemiBold.ttf")
+		var fv := FontVariation.new()
+		fv.base_font = base
+		fv.fallbacks = get_fallback_fonts()
+		_body_font = fv
 	return _body_font
 
 static func make_panel_style(

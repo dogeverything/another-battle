@@ -145,8 +145,8 @@ static func use_evacuator_skill(
 	var unit := BoardEngine.find_unit(board, unit_id)
 	if unit.is_empty():
 		return {"valid": false, "reason": "Không tìm thấy đơn vị cần di tản."}
-	if unit["hitCells"].size() > 0 or bool(unit.get("isSunk", false)):
-		return {"valid": false, "reason": "Chỉ có thể di tản đơn vị chưa bị bắn trúng!"}
+	if bool(unit.get("isSunk", false)):
+		return {"valid": false, "reason": "Không thể di tản đơn vị đã bị đánh chìm!"}
 
 	var can_move := BoardEngine.can_place_unit(
 		board, unit, new_anchor_x, new_anchor_y, new_orientation, String(unit["id"]), true
@@ -157,17 +157,50 @@ static func use_evacuator_skill(
 			"reason": "Vị trí di tản không hợp lệ (tràn biên, trùng tàu khác hoặc ô đã bị địch bắn)!"
 		}
 
-	for pt in unit["cells"]:
-		board["cells"][int(pt["y"])][int(pt["x"])]["sonarDetected"] = false
+	# Record which local segment indices of the unit were already hit
+	var old_cells: Array = unit["cells"].duplicate(true)
+	var old_hit_cells: Array = unit.get("hitCells", [])
+	var hit_indices: Array[int] = []
+	for i in range(old_cells.size()):
+		var opt: Dictionary = old_cells[i]
+		var old_key := "%d,%d" % [int(opt["x"]), int(opt["y"])]
+		if old_hit_cells.has(old_key):
+			hit_indices.append(i)
+
+	# Clear old shot/hit/sonar traces on the vacated cells
+	for pt in old_cells:
+		var old_cell: Dictionary = board["cells"][int(pt["y"])][int(pt["x"])]
+		old_cell["isShot"] = false
+		old_cell["isHit"] = false
+		old_cell["hiddenHit"] = false
+		old_cell["sonarDetected"] = false
+		old_cell["sonarScanned"] = false
 
 	BoardEngine.place_unit_on_grid(board, String(unit["id"]), new_anchor_x, new_anchor_y, new_orientation, true)
+
+	# Preserve hit damage on the unit at its new cells, but keep those hit marks hidden until hit again
+	var new_hit_cells: Array = []
+	var new_cells: Array = unit["cells"]
+	for idx in hit_indices:
+		if idx >= 0 and idx < new_cells.size():
+			var npt: Dictionary = new_cells[idx]
+			var nx := int(npt["x"])
+			var ny := int(npt["y"])
+			new_hit_cells.append("%d,%d" % [nx, ny])
+			var new_cell: Dictionary = board["cells"][ny][nx]
+			new_cell["isShot"] = false
+			new_cell["isHit"] = false
+			new_cell["hiddenHit"] = true
+	unit["hitCells"] = new_hit_cells
+
 	board["skillUsed"] = true
 
 	return {
 		"valid": true,
 		"skill": "EVACUATOR",
 		"unitId": String(unit["id"]),
-		"newCells": unit["cells"]
+		"newCells": unit["cells"],
+		"preservedHits": new_hit_cells.size()
 	}
 
 static func use_sonar_skill(attacker_board: Dictionary, defender_board: Dictionary, center_x: int, center_y: int) -> Dictionary:

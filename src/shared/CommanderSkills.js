@@ -156,7 +156,8 @@ export function usePhantomSkill(board, autoPlace = true) {
 
 /**
  * BATTLE SKILL 3: Akira Sato - DI TẢN (EVACUATOR)
- * Relocates an undamaged friendly unit (hitCells.length === 0) to a new valid unshot location.
+ * Relocates any unsunk friendly unit (including damaged ones) to a new valid unshot location.
+ * Preserves existing hit segments as hidden hits, clears old shot traces, and reveals all hits when struck again.
  */
 export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrientation = 'H') {
   if (board.commanderId !== 'EVACUATOR') {
@@ -170,8 +171,8 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
   if (!unit) {
     return { valid: false, reason: 'Không tìm thấy đơn vị cần di tản.' };
   }
-  if (unit.hitCells.length > 0 || unit.isSunk) {
-    return { valid: false, reason: 'Chỉ có thể di tản đơn vị chưa bị bắn trúng!' };
+  if (unit.isSunk) {
+    return { valid: false, reason: 'Không thể di tản đơn vị đã bị đánh chìm!' };
   }
 
   const canMove = canPlaceUnit(board, unit, newAnchorX, newAnchorY, newOrientation, {
@@ -186,21 +187,53 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
     };
   }
 
-  // Clear any sonar detection flags on old cells
-  for (const pt of unit.cells) {
-    board.cells[pt.y][pt.x].sonarDetected = false;
+  // Record which local segment indices of the unit were already hit
+  const oldCells = unit.cells.map((pt) => ({ x: pt.x, y: pt.y }));
+  const oldHitSet = new Set(unit.hitCells || []);
+  const hitIndices = [];
+  for (let i = 0; i < oldCells.length; i++) {
+    const key = `${oldCells[i].x},${oldCells[i].y}`;
+    if (oldHitSet.has(key)) {
+      hitIndices.push(i);
+    }
+  }
+
+  // Clear old shot/hit/sonar traces on the vacated cells
+  for (const pt of oldCells) {
+    const oldCell = board.cells[pt.y][pt.x];
+    oldCell.isShot = false;
+    oldCell.isHit = false;
+    oldCell.hiddenHit = false;
+    oldCell.sonarDetected = false;
+    oldCell.sonarScanned = false;
   }
 
   placeUnitOnGrid(board, unit.id, newAnchorX, newAnchorY, newOrientation, {
     forbidShotCells: true
   });
+
+  // Preserve hit damage at new cells as hidden hits until enemy hits the unit again
+  const newHitCells = [];
+  for (const idx of hitIndices) {
+    if (idx >= 0 && idx < unit.cells.length) {
+      const npt = unit.cells[idx];
+      newHitCells.push(`${npt.x},${npt.y}`);
+      const newCell = board.cells[npt.y][npt.x];
+      newCell.isShot = false;
+      newCell.isHit = false;
+      newCell.hiddenHit = true;
+    }
+  }
+  unit.hitCells = newHitCells;
+
   board.skillUsed = true;
 
   return {
     valid: true,
     skill: 'EVACUATOR',
     unitId: unit.id,
-    newCells: unit.cells
+    newCells: unit.cells,
+    preservedHits: newHitCells.length
   };
 }
 

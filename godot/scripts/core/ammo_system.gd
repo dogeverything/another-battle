@@ -25,11 +25,24 @@ static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dicti
 
 	var unit := BoardEngine.find_unit(target_board, String(uid))
 	cell["isHit"] = true
+	cell["hiddenHit"] = false
 	var key := "%d,%d" % [x, y]
+	var revealed_hidden_hits: Array = []
 	if not unit.is_empty():
 		var hit_cells: Array = unit["hitCells"]
 		if not hit_cells.has(key):
 			hit_cells.append(key)
+		# Reveal any concealed prior hit marks on this unit (from Evacuator relocation)
+		for pt in unit.get("cells", []):
+			var ux := int(pt["x"])
+			var uy := int(pt["y"])
+			var ucell: Dictionary = target_board["cells"][uy][ux]
+			if bool(ucell.get("hiddenHit", false)):
+				ucell["hiddenHit"] = false
+				ucell["isShot"] = true
+				ucell["isHit"] = true
+				ucell["sonarDetected"] = false
+				revealed_hidden_hits.append({"x": ux, "y": uy})
 
 	var unit_sunk = null
 	var decoy_revealed = null
@@ -58,7 +71,8 @@ static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dicti
 		"isHit": true,
 		"unitId": String(uid),
 		"unitSunk": unit_sunk,
-		"decoyRevealed": decoy_revealed
+		"decoyRevealed": decoy_revealed,
+		"revealedHiddenHits": revealed_hidden_hits
 	}
 
 static func resolve_fire_shot(

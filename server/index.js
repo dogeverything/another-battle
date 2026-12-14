@@ -126,7 +126,7 @@ function sanitizeEnemyBoardForViewer(enemyBoard) {
       isDecoy: false, // Hide decoy status until sunk!
       placed: true,
       cells: [],
-      hitCells: u.hitCells,
+      hitCells: (u.hitCells || []).map((_, i) => `hidden_${i}`),
       isSunk: false,
       decoyRevealed: false
     };

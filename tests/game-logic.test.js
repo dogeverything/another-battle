@@ -128,18 +128,57 @@ console.log('===============================================================\n')
 // 5. Verify Commander 3, 4, 5: Akira Sato (EVACUATOR), Lyra Chen (SONAR), Viktor Krane (FOG)
 {
   const pEvac = createPlayerBoard('EVACUATOR');
-  placeUnitOnGrid(pEvac, 'scout', 0, 0, 'H');
-  const evacRes = useEvacuatorSkill(pEvac, 'scout', 5, 5, 'V');
+  const pEnemy = createPlayerBoard('SONAR');
+  placeUnitOnGrid(pEvac, 'battleship', 0, 0, 'H'); // (0,0),(1,0),(2,0),(3,0)
+  // Hit 2 cells of battleship before evacuating
+  resolveFireShot(pEnemy, pEvac, 'STANDARD', 1, 0);
+  resolveFireShot(pEnemy, pEvac, 'STANDARD', 2, 0);
+  const bship = pEvac.units.find((u) => u.id === 'battleship');
+  assert.equal(bship.hitCells.length, 2);
+
+  // Cannot relocate onto shot cell (1,0)
+  const badEvac = useEvacuatorSkill(pEvac, 'battleship', 1, 0, 'V');
+  assert.equal(badEvac.valid, false);
+
+  // Relocate damaged battleship to unshot cells (6,2)..(6,5)
+  const evacRes = useEvacuatorSkill(pEvac, 'battleship', 6, 2, 'V');
   assert.equal(evacRes.valid, true);
-  const scout = pEvac.units.find((u) => u.id === 'scout');
-  assert.equal(scout.anchorX, 5);
-  assert.equal(scout.anchorY, 5);
-  assert.equal(scout.orientation, 'V');
+  assert.equal(evacRes.preservedHits, 2);
+  assert.equal(bship.anchorX, 6);
+  assert.equal(bship.anchorY, 2);
+  assert.equal(bship.orientation, 'V');
+  // Old shot traces cleared
+  assert.equal(pEvac.cells[0][1].isShot, false);
+  assert.equal(pEvac.cells[0][2].isShot, false);
+  // New hit cells are hidden until hit again
+  assert.equal(pEvac.cells[3][6].hiddenHit, true);
+  assert.equal(pEvac.cells[3][6].isShot, false);
+  assert.equal(pEvac.cells[4][6].hiddenHit, true);
+  assert.equal(pEvac.cells[4][6].isShot, false);
+
+  // Next hit on relocated battleship reveals all hidden hits
+  const hitAfterEvac = resolveFireShot(pEnemy, pEvac, 'STANDARD', 6, 2);
+  assert.equal(hitAfterEvac.anyHit, true);
+  assert.equal(pEvac.cells[3][6].isShot, true);
+  assert.equal(pEvac.cells[3][6].isHit, true);
+  assert.equal(pEvac.cells[3][6].hiddenHit, false);
+  assert.equal(pEvac.cells[4][6].isShot, true);
+  assert.equal(pEvac.cells[4][6].isHit, true);
+  assert.equal(pEvac.cells[4][6].hiddenHit, false);
+  assert.equal(bship.hitCells.length, 3);
+  assert.equal(bship.isSunk, false);
+
+  // Final hit sinks battleship
+  const sinkAfterEvac = resolveFireShot(pEnemy, pEvac, 'STANDARD', 6, 5);
+  assert.equal(bship.isSunk, true);
+  assert.equal(sinkAfterEvac.sunkUnits.length, 1);
 
   const pSonar = createPlayerBoard('SONAR');
-  const sonarRes = useSonarSkill(pSonar, pEvac, 5, 5);
+  const pTarget = createPlayerBoard('EVACUATOR');
+  placeUnitOnGrid(pTarget, 'scout', 5, 5, 'V');
+  const sonarRes = useSonarSkill(pSonar, pTarget, 5, 5);
   assert.equal(sonarRes.valid, true);
-  assert.equal(sonarRes.detectedCells.length, 2, 'Sonar must detect both cells of relocated scout');
+  assert.equal(sonarRes.detectedCells.length, 2, 'Sonar must detect both cells of scout');
 
   const pFog = createPlayerBoard('FOG');
   const fogRes = useFogSkill(pFog, pSonar);

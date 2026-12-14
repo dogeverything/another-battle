@@ -80,49 +80,56 @@ export function chooseAISkillAction(aiBoard, playerBoard, rng = Math.random) {
       return { skillType: 'SONAR', params: { x: bestCenter.x, y: bestCenter.y } };
     }
   } else if (cmd === 'EVACUATOR') {
-    // Relocate an undamaged ship if enemy shots have landed adjacent to it
-    const undamagedUnits = aiBoard.units.filter((u) => u.placed && u.hitCells.length === 0 && !u.isSunk);
-    for (const unit of undamagedUnits) {
-      let dangerNearby = false;
-      for (const pt of unit.cells) {
-        const dirs = [
-          { dx: 1, dy: 0 },
-          { dx: -1, dy: 0 },
-          { dx: 0, dy: 1 },
-          { dx: 0, dy: -1 }
-        ];
-        for (const d of dirs) {
-          const nx = pt.x + d.dx;
-          const ny = pt.y + d.dy;
-          if (isInBounds(nx, ny) && aiBoard.cells[ny][nx].isShot) {
-            dangerNearby = true;
-            break;
+    // Prioritize evacuating a damaged-but-unsunk unit; otherwise an undamaged unit with shots adjacent
+    const candidates = [];
+    for (const unit of aiBoard.units) {
+      if (!unit.placed || unit.isSunk) continue;
+      if (unit.hitCells.length > 0) {
+        candidates.unshift(unit);
+      } else {
+        let dangerNearby = false;
+        for (const pt of unit.cells) {
+          const dirs = [
+            { dx: 1, dy: 0 },
+            { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: -1 }
+          ];
+          for (const d of dirs) {
+            const nx = pt.x + d.dx;
+            const ny = pt.y + d.dy;
+            if (isInBounds(nx, ny) && aiBoard.cells[ny][nx].isShot) {
+              dangerNearby = true;
+              break;
+            }
           }
+          if (dangerNearby) break;
         }
+        if (dangerNearby) candidates.push(unit);
       }
+    }
 
-      if (dangerNearby) {
-        const orientations = unit.rotatable ? ['H', 'V'] : ['H'];
-        const validMoves = [];
-        for (const ori of orientations) {
-          for (let y = 0; y < GRID_SIZE; y++) {
-            for (let x = 0; x < GRID_SIZE; x++) {
-              if (
-                (x !== unit.anchorX || y !== unit.anchorY) &&
-                canPlaceUnit(aiBoard, unit, x, y, ori, { ignoreUnitId: unit.id, forbidShotCells: true })
-              ) {
-                validMoves.push({ x, y, ori });
-              }
+    for (const unit of candidates) {
+      const orientations = unit.rotatable ? ['H', 'V'] : ['H'];
+      const validMoves = [];
+      for (const ori of orientations) {
+        for (let y = 0; y < GRID_SIZE; y++) {
+          for (let x = 0; x < GRID_SIZE; x++) {
+            if (
+              (x !== unit.anchorX || y !== unit.anchorY) &&
+              canPlaceUnit(aiBoard, unit, x, y, ori, { ignoreUnitId: unit.id, forbidShotCells: true })
+            ) {
+              validMoves.push({ x, y, ori });
             }
           }
         }
-        if (validMoves.length > 0) {
-          const pick = validMoves[Math.floor(rng() * validMoves.length)];
-          return {
-            skillType: 'EVACUATOR',
-            params: { unitId: unit.id, x: pick.x, y: pick.y, orientation: pick.ori }
-          };
-        }
+      }
+      if (validMoves.length > 0) {
+        const pick = validMoves[Math.floor(rng() * validMoves.length)];
+        return {
+          skillType: 'EVACUATOR',
+          params: { unitId: unit.id, x: pick.x, y: pick.y, orientation: pick.ori }
+        };
       }
     }
   }

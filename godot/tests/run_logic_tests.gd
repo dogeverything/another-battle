@@ -41,6 +41,33 @@ func _initialize() -> void:
 	var fr := CommanderSkills.use_fog_skill(b_fog, b_sonar)
 	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 2, "Viktor Krane Fog sets 2 turns")
 
+	# 4b. Upgraded Akira Sato Evacuator: relocate damaged unit, clear old traces, hide hits, reveal all on next hit
+	var b_evac := BoardEngine.create_player_board("EVACUATOR")
+	var b_enemy := BoardEngine.create_player_board("SONAR")
+	BoardEngine.place_unit_on_grid(b_evac, "battleship", 0, 0, "H") # (0,0),(1,0),(2,0),(3,0)
+	AmmoSystem.resolve_fire_shot(b_enemy, b_evac, GameConstants.AMMO_STANDARD, 1, 0)
+	AmmoSystem.resolve_fire_shot(b_enemy, b_evac, GameConstants.AMMO_STANDARD, 2, 0)
+	var bship := BoardEngine.find_unit(b_evac, "battleship")
+	_assert(bship["hitCells"].size() == 2, "Battleship has 2 hits before evacuation")
+
+	var evac_bad := CommanderSkills.use_evacuator_skill(b_evac, "battleship", 1, 0, "V")
+	_assert(not bool(evac_bad.get("valid", false)), "Evacuator blocks moving onto already-shot cell")
+
+	var evac_ok := CommanderSkills.use_evacuator_skill(b_evac, "battleship", 6, 2, "V") # (6,2),(6,3),(6,4),(6,5)
+	_assert(bool(evac_ok.get("valid", false)) and int(evac_ok.get("preservedHits", 0)) == 2, "Evacuator relocates damaged battleship preserving 2 hits")
+	_assert(not bool(b_evac["cells"][0][1]["isShot"]) and not bool(b_evac["cells"][0][2]["isShot"]), "Old shot traces cleared after evacuation")
+	_assert(bool(b_evac["cells"][3][6]["hiddenHit"]) and not bool(b_evac["cells"][3][6]["isShot"]), "Relocated hit cell (6,3) is hidden")
+	_assert(bool(b_evac["cells"][4][6]["hiddenHit"]) and not bool(b_evac["cells"][4][6]["isShot"]), "Relocated hit cell (6,4) is hidden")
+
+	var reveal_shot := AmmoSystem.resolve_fire_shot(b_enemy, b_evac, GameConstants.AMMO_STANDARD, 6, 2)
+	_assert(bool(reveal_shot.get("anyHit", false)), "Shooting relocated battleship registers HIT")
+	_assert(bool(b_evac["cells"][3][6]["isShot"]) and bool(b_evac["cells"][3][6]["isHit"]) and not bool(b_evac["cells"][3][6]["hiddenHit"]), "Hidden hit (6,3) revealed on next hit")
+	_assert(bool(b_evac["cells"][4][6]["isShot"]) and bool(b_evac["cells"][4][6]["isHit"]) and not bool(b_evac["cells"][4][6]["hiddenHit"]), "Hidden hit (6,4) revealed on next hit")
+	_assert(bship["hitCells"].size() == 3 and not bool(bship["isSunk"]), "Battleship now has 3/4 hits and is not sunk yet")
+
+	var sink_shot := AmmoSystem.resolve_fire_shot(b_enemy, b_evac, GameConstants.AMMO_STANDARD, 6, 5)
+	_assert(bool(bship["isSunk"]) and sink_shot["sunkUnits"].size() == 1, "4th hit sinks relocated battleship")
+
 	# 5. Ammo: Cluster 3x3 & Ricochet +2
 	var b_atk := TacticalAI.setup_ai_board("EVACUATOR")
 	var b_def := TacticalAI.setup_ai_board("SPLITTER")

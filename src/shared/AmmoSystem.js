@@ -26,15 +26,30 @@ export function applyCellImpact(targetBoard, x, y) {
 
   const unit = targetBoard.units.find((u) => u.id === cell.unitId);
   cell.isHit = true;
+  cell.hiddenHit = false;
   const key = `${x},${y}`;
-  if (!unit.hitCells.includes(key)) {
-    unit.hitCells.push(key);
+  const revealedHiddenHits = [];
+  if (unit) {
+    if (!unit.hitCells.includes(key)) {
+      unit.hitCells.push(key);
+    }
+    // Reveal any concealed prior hit marks on this unit (from Evacuator relocation)
+    for (const pt of unit.cells || []) {
+      const ucell = targetBoard.cells[pt.y][pt.x];
+      if (ucell.hiddenHit) {
+        ucell.hiddenHit = false;
+        ucell.isShot = true;
+        ucell.isHit = true;
+        ucell.sonarDetected = false;
+        revealedHiddenHits.push({ x: pt.x, y: pt.y });
+      }
+    }
   }
 
   let unitSunk = null;
   let decoyRevealed = null;
 
-  if (unit.hitCells.length >= unit.size) {
+  if (unit && unit.hitCells.length >= unit.size) {
     unit.isSunk = true;
     if (unit.isDecoy) {
       unit.decoyRevealed = true;
@@ -60,7 +75,8 @@ export function applyCellImpact(targetBoard, x, y) {
     isHit: true,
     unitId: unit.id,
     unitSunk,
-    decoyRevealed
+    decoyRevealed,
+    revealedHiddenHits
   };
 }
 

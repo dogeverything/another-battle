@@ -40,6 +40,7 @@ static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary
 				"unitId": null,
 				"isShot": false,
 				"isHit": false,
+				"hiddenHit": false,
 				"sonarDetected": false,
 				"sonarScanned": false
 			})
@@ -239,6 +240,7 @@ static func normalize_board(raw: Dictionary) -> Dictionary:
 			c["y"] = int(c.get("y", y))
 			c["isShot"] = bool(c.get("isShot", false))
 			c["isHit"] = bool(c.get("isHit", false))
+			c["hiddenHit"] = bool(c.get("hiddenHit", false))
 			c["sonarDetected"] = bool(c.get("sonarDetected", false))
 			c["sonarScanned"] = bool(c.get("sonarScanned", false))
 			if c.get("unitId", null) != null:

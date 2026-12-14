@@ -312,7 +312,7 @@ func _on_skill_button_pressed() -> void:
 	elif cid == "EVACUATOR":
 		_skill_mode = "EVAC_PICK"
 		_evac_unit_id = ""
-		_log_lbl.text = "⚓ DI TẢN: Click vào 1 tàu CHƯA BỊ TRÚNG ĐẠN trên bảng bên trái!"
+		_log_lbl.text = "⚓ DI TẢN: Click vào 1 tàu CHƯA CHÌM trên bảng bên trái (kể cả tàu đã trúng đạn)!"
 		_sync_hud()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -354,14 +354,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				var uid = my_board["cells"][ac.y][ac.x].get("unitId", null)
 				if uid != null and String(uid) != "":
 					var unit := BoardEngine.find_unit(my_board, String(uid))
-					if not unit.is_empty() and unit["hitCells"].is_empty() and not bool(unit.get("isSunk", false)):
+					if not unit.is_empty() and not bool(unit.get("isSunk", false)):
 						_evac_unit_id = String(uid)
 						_evac_orientation = String(unit.get("orientation", "H"))
 						_skill_mode = "EVAC_PLACE"
-						_log_lbl.text = "⚓ Đang di dời %s — Click ô mới bên trái ([R] để xoay)!" % unit["shortName"]
+						_log_lbl.text = "⚓ Đang di dời %s — Click ô mới chưa bị bắn bên trái ([R] để xoay)!" % unit["shortName"]
 						_update_hovers()
 					else:
-						_log_lbl.text = "⚠ Tàu này đã bị trúng đạn, không thể di tản!"
+						_log_lbl.text = "⚠ Tàu này đã bị đánh chìm, không thể di tản!"
 			return
 
 		if _skill_mode == "EVAC_PLACE":

@@ -40,6 +40,7 @@ export function createPlayerBoard(commanderId = 'SPLITTER') {
         unitId: null,
         isShot: false,
         isHit: false,
+        hiddenHit: false,
         sonarDetected: false,
         sonarScanned: false
       });

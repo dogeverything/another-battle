@@ -214,7 +214,7 @@ export const COMMANDERS = {
     accentColor: '#00F5D4',
     hexColor: 0x00f5d4,
     quote: '"Không kẻ địch nào khóa được tọa độ của hạm đội ta!"',
-    description: 'Di dời 1 đơn vị chưa bị bắn trúng sang vị trí mới chưa bị pháo kích ngay trong trận.'
+    description: 'Di dời 1 đơn vị chưa chìm (kể cả đã trúng đạn) sang vị trí chưa bị bắn, xóa dấu vết đạn cũ và tạm ẩn vết trúng đạn cho tới khi bị bắn trúng lại.'
   },
   SONAR: {
     id: 'SONAR',

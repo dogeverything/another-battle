@@ -36,7 +36,7 @@ enabled=PackedStringArray("res://addons/godot_mcp_toolkit/plugin.cfg")
 
 [gui]
 
-theme/custom_font="res://assets/fonts/BeVietnamPro-SemiBold.ttf"
+theme/custom_font="res://assets/fonts/default_ui_font.tres"
 
 [rendering]
 
