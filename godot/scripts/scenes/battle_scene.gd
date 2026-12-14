@@ -11,6 +11,7 @@ var _hover_allied_cell: Vector2i = Vector2i(-1, -1)
 var _optimistic_pending: bool = false
 var _optimistic_sent_ms: int = 0
 var _optimistic_cell: Vector2i = Vector2i(-1, -1)
+var _online_busy_since_ms: int = 0
 
 const TURN_TIME_LIMIT := 15.0
 var _turn_time_left: float = TURN_TIME_LIMIT
@@ -79,6 +80,14 @@ func _enemy_idx() -> int:
 func _process(delta: float) -> void:
 	if _match_ended or _turn_stopwatch == null:
 		return
+	# Safety watchdog: never let an unacknowledged online packet freeze the player forever
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP and _busy and _online_busy_since_ms > 0:
+		if Time.get_ticks_msec() - _online_busy_since_ms > 6000:
+			_busy = false
+			_optimistic_pending = false
+			_online_busy_since_ms = 0
+			_show_event_banner("⚠ Máy chủ không phản hồi kịp — đã mở khóa điều khiển!", ThemeHelper.COL_CRIMSON, 3.0)
+			_sync_hud()
 	if _is_enemy_turn_visual():
 		_turn_stopwatch.visible = false
 		if _enemy_dots_lbl != null:
@@ -733,8 +742,17 @@ func _update_hovers() -> void:
 
 func _execute_skill(skill_type: String, params: Dictionary) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		_skill_mode = ""
+		_evac_unit_id = ""
+		_stage.enemy_board.clear_hover()
+		_stage.allied_board.clear_hover()
+		if not NetworkManager.send_message("USE_SKILL", {"skillType": skill_type, "params": params}):
+			_show_event_banner("⚠ Mất kết nối máy chủ — không thể dùng kỹ năng!", ThemeHelper.COL_CRIMSON, 2.8)
+			_sync_hud()
+			return
 		_busy = true
-		NetworkManager.send_message("USE_SKILL", {"skillType": skill_type, "params": params})
+		_online_busy_since_ms = Time.get_ticks_msec()
+		_sync_hud()
 		return
 
 	var v_idx := _viewer_idx()
@@ -812,6 +830,7 @@ func _fire_player_shot(x: int, y: int) -> void:
 				_show_event_banner("⚠ Đã hết Đạn Chùm 3x3!", ThemeHelper.COL_CRIMSON, 1.8)
 				return
 		_busy = true
+		_online_busy_since_ms = Time.get_ticks_msec()
 		_optimistic_pending = true
 		_optimistic_sent_ms = Time.get_ticks_msec()
 		_optimistic_cell = Vector2i(x, y)
@@ -1010,6 +1029,7 @@ func _finish_match(winner_idx: int) -> void:
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "SHOT_RESULT":
+		_online_busy_since_ms = 0
 		var my_idx := GameState.get_my_index()
 		var shooter := int(payload.get("shooterIndex", 0))
 		var shot_res: Dictionary = payload.get("shotResult", {})
@@ -1031,6 +1051,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_sync_hud()
 
 	elif msg_type == "TURN_TIMEOUT":
+		_online_busy_since_ms = 0
 		var my_idx := GameState.get_my_index()
 		var timed_out_idx := int(payload.get("timedOutPlayerIndex", -1))
 		GameState.current_turn = int(payload.get("currentTurn", 0))
@@ -1046,6 +1067,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_sync_view()
 
 	elif msg_type == "SKILL_USED":
+		_online_busy_since_ms = 0
 		var my_idx := GameState.get_my_index()
 		var by_idx := int(payload.get("byPlayerIndex", 0))
 		var sres: Dictionary = payload.get("skillResult", {})
@@ -1057,14 +1079,17 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_busy = true
 		await _play_skill_feedback(String(sres.get("skill", "")), sres, by_idx == my_idx)
 		_busy = false
+		_reset_turn_timer()
 		_sync_view()
 
 	elif msg_type == "ACTION_ERROR":
+		_online_busy_since_ms = 0
 		_busy = false
 		_optimistic_pending = false
 		_show_event_banner("⚠ " + String(payload.get("message", "Hành động không hợp lệ")), ThemeHelper.COL_CRIMSON, 2.4)
 		_sync_hud()
 
 	elif msg_type == "OPPONENT_LEFT":
+		_online_busy_since_ms = 0
 		_busy = false
 		_show_event_banner("⚠ Đối phương đã rời khỏi trận đấu!", ThemeHelper.COL_CRIMSON, 4.5)

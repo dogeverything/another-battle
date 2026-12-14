@@ -44,6 +44,8 @@ static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dicti
 				ucell["isShot"] = true
 				ucell["isHit"] = true
 				ucell["sonarDetected"] = false
+				ucell["trapArmed"] = false
+				ucell["trapTriggered"] = false
 				revealed_hidden_hits.append({"x": ux, "y": uy})
 
 	var unit_sunk = null

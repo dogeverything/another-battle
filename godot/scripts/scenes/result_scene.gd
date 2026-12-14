@@ -1,6 +1,8 @@
 extends Node
 
 var _stage: DioramaStage3D
+var _rematch_btn: Button
+var _status_lbl: Label
 
 func _ready() -> void:
 	AudioManager.play_bgm("menu")
@@ -79,17 +81,20 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	]
 	v.add_child(ThemeHelper.make_label(stats_txt, 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 
+	_status_lbl = ThemeHelper.make_label("", 13, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(_status_lbl)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(btn_row)
 
-	var rematch_btn := Button.new()
-	rematch_btn.text = "↻  TÁI ĐẤU"
-	rematch_btn.custom_minimum_size = Vector2(200, 48)
-	ThemeHelper.style_button(rematch_btn, ThemeHelper.COL_CYAN, true)
-	rematch_btn.pressed.connect(_on_rematch)
-	btn_row.add_child(rematch_btn)
+	_rematch_btn = Button.new()
+	_rematch_btn.text = "↻  TÁI ĐẤU"
+	_rematch_btn.custom_minimum_size = Vector2(200, 48)
+	ThemeHelper.style_button(_rematch_btn, ThemeHelper.COL_CYAN, true)
+	_rematch_btn.pressed.connect(_on_rematch)
+	btn_row.add_child(_rematch_btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "⌂  MENU CHÍNH"
@@ -103,6 +108,10 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 
 func _on_rematch() -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		if _rematch_btn != null:
+			_rematch_btn.disabled = true
+		if _status_lbl != null:
+			_status_lbl.text = "⏳ Đang gửi yêu cầu tái đấu..."
 		NetworkManager.send_message("REQUEST_REMATCH", {})
 	else:
 		var mode := GameState.game_mode
@@ -111,5 +120,15 @@ func _on_rematch() -> void:
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "MATCH_STARTED":
-		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
+		var saved_room := GameState.online_room_code
+		var saved_idx := int(payload.get("playerIndex", GameState.online_player_index))
+		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
+		GameState.online_room_code = saved_room
+		GameState.online_player_index = saved_idx
 		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+	elif msg_type == "OPPONENT_LEFT":
+		if _rematch_btn != null:
+			_rematch_btn.disabled = true
+		if _status_lbl != null:
+			_status_lbl.text = "⚠ Đối phương đã rời khỏi phòng."
+			_status_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)

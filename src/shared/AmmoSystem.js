@@ -44,6 +44,8 @@ export function applyCellImpact(targetBoard, x, y) {
         ucell.isShot = true;
         ucell.isHit = true;
         ucell.sonarDetected = false;
+        ucell.trapArmed = false;
+        ucell.trapTriggered = false;
         revealedHiddenHits.push({ x: pt.x, y: pt.y });
       }
     }

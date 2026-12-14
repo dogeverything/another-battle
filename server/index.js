@@ -63,6 +63,8 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({
       status: 'ok',
       service: 'another-battle-ws',
+      version: '2.1',
+      features: ['FLARE', 'TRAPPER', 'TURN_TIMEOUT'],
       activeRooms: rooms.size,
       publicRooms: getPublicRoomList().length,
       clients: wss.clients.size
@@ -565,6 +567,8 @@ wss.on('connection', (ws, req) => {
         });
       } else if (res) {
         sendTo(ws, 'ACTION_ERROR', { message: res.reason });
+      } else {
+        sendTo(ws, 'ACTION_ERROR', { message: `Kỹ năng không được hỗ trợ: ${String(skillType)}` });
       }
     } else if (type === 'FIRE_SHOT') {
       const room = rooms.get(ws.roomCode);

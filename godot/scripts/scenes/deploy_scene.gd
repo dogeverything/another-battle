@@ -240,6 +240,9 @@ func _select_first_unplaced() -> void:
 		_last_focused_unit_id = String(_board["units"][0]["id"])
 
 func _pickup_or_select_unit(unit_id: String, from_board: bool) -> void:
+	if _trap_mode:
+		_trap_mode = false
+		_commit_traps_to_board()
 	# If currently carrying another ship that was picked up from the board, restore it first
 	if _selected_unit_id != "" and _selected_unit_id != unit_id and not _picked_origin.is_empty():
 		_restore_picked_unit()
@@ -486,7 +489,10 @@ func _on_ready_pressed() -> void:
 		return
 	if String(_board.get("commanderId", "")) == "TRAPPER":
 		_trap_mode = false
-		_commit_traps_to_board()
+		if _planned_traps.is_empty():
+			_auto_pick_traps()
+		else:
+			_commit_traps_to_board()
 
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		GameState.boards[0] = _board
