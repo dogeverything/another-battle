@@ -8,6 +8,15 @@ var _evac_orientation: String = "H"
 var _busy: bool = false
 var _hover_enemy_cell: Vector2i = Vector2i(-1, -1)
 var _hover_allied_cell: Vector2i = Vector2i(-1, -1)
+var _optimistic_pending: bool = false
+var _optimistic_sent_ms: int = 0
+var _optimistic_cell: Vector2i = Vector2i(-1, -1)
+
+const TURN_TIME_LIMIT := 15.0
+var _turn_time_left: float = TURN_TIME_LIMIT
+var _turn_stopwatch: StopwatchWidget
+var _match_ended: bool = false
+var _ui_root: Control
 
 # UI refs
 var _turn_lbl: Label
@@ -21,7 +30,11 @@ var _enemy_portrait: TextureRect
 var _fog_banner: Label
 
 var _ammo_btns: Dictionary = {}
+var _flare_btn: Button
 var _skill_btn: Button
+var _event_banner: PanelContainer
+var _event_banner_lbl: Label
+var _event_banner_tween: Tween = null
 var _privacy_overlay: PanelContainer
 var _privacy_lbl: Label
 
@@ -32,7 +45,17 @@ func _ready() -> void:
 	_stage.setup_layout(DioramaStage3D.StageLayout.DUAL_BATTLE)
 
 	_build_ui()
+	_reset_turn_timer()
 	_sync_view()
+
+	var en_b: Dictionary = GameState.boards[_enemy_idx()]
+	var triggered_count := 0
+	for row in en_b.get("cells", []):
+		for c in row:
+			if bool(c.get("trapTriggered", false)) and not bool(c.get("isShot", false)):
+				triggered_count += 1
+	if triggered_count > 0:
+		_log_lbl.text = "★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy! Hãy khai hỏa!" % triggered_count
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
@@ -49,6 +72,61 @@ func _viewer_idx() -> int:
 func _enemy_idx() -> int:
 	return 1 - _viewer_idx()
 
+func _process(delta: float) -> void:
+	if _match_ended or _turn_stopwatch == null:
+		return
+	if _is_my_turn():
+		_turn_time_left = maxf(0.0, _turn_time_left - delta)
+		_update_timer_label()
+		if _turn_time_left <= 0.0:
+			_on_turn_timeout()
+	else:
+		_update_timer_label()
+
+func _reset_turn_timer() -> void:
+	_turn_time_left = TURN_TIME_LIMIT
+	_update_timer_label()
+
+func _update_timer_label() -> void:
+	if _turn_stopwatch == null:
+		return
+	_turn_stopwatch.set_timer_state(_turn_time_left, TURN_TIME_LIMIT, _is_my_turn())
+
+func _on_turn_timeout() -> void:
+	if _busy or _match_ended:
+		return
+	_skill_mode = ""
+	_evac_unit_id = ""
+	_stage.allied_board.clear_hover()
+	_stage.enemy_board.clear_hover()
+
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		_busy = true
+		_log_lbl.text = "⏳ HẾT GIỜ (15s)! Mất lượt — đang chuyển sang đối thủ..."
+		_show_event_banner("⏳ HẾT GIỜ 15 GIÂY — CHUYỂN LƯỢT!", ThemeHelper.COL_CRIMSON, 3.0)
+		NetworkManager.send_message("TURN_TIMEOUT", {})
+		return
+
+	var v_idx := _viewer_idx()
+	var e_idx := _enemy_idx()
+	var my_board: Dictionary = GameState.boards[v_idx]
+	if int(my_board.get("fogTurnsRemaining", 0)) > 0:
+		my_board["fogTurnsRemaining"] = maxi(0, int(my_board["fogTurnsRemaining"]) - 1)
+
+	_show_event_banner("⏳ HẾT GIỜ 15 GIÂY — MẤT LƯỢT BẮN!", ThemeHelper.COL_CRIMSON, 3.2)
+	_log_lbl.text = "⏳ Hết 15 giây! Mất lượt bắn — chuyển sang đối thủ."
+	GameState.current_turn = e_idx
+	_reset_turn_timer()
+
+	if GameState.game_mode == GameConstants.MODE_PVE_AI:
+		_busy = true
+		_sync_hud()
+		await _run_ai_turn()
+	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		_busy = false
+		_privacy_lbl.text = "HẾT GIỜ! CHUYỂN MÁY CHO NGƯỜI CHƠI %d" % (e_idx + 1)
+		_privacy_overlay.visible = true
+
 func _is_my_turn() -> bool:
 	if _busy or _privacy_overlay.visible:
 		return false
@@ -64,6 +142,7 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	_ui_root = root
 
 	# TOP HUD BAR
 	var top_bar := PanelContainer.new()
@@ -95,8 +174,15 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(cv)
-	_turn_lbl = ThemeHelper.make_label("LƯỢT CỦA BẠN", 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
-	cv.add_child(_turn_lbl)
+	var turn_row := HBoxContainer.new()
+	turn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	turn_row.add_theme_constant_override("separation", 14)
+	cv.add_child(turn_row)
+	_turn_lbl = ThemeHelper.make_label("LƯỢT CỦA BẠN", 19, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	turn_row.add_child(_turn_lbl)
+	_turn_stopwatch = StopwatchWidget.new()
+	_turn_stopwatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	turn_row.add_child(_turn_stopwatch)
 	_log_lbl = ThemeHelper.make_label("Chọn tọa độ trên vùng biển địch để khai hỏa!", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	cv.add_child(_log_lbl)
 
@@ -131,18 +217,35 @@ func _build_ui() -> void:
 	_fog_banner.offset_bottom = 118
 	root.add_child(_fog_banner)
 
+	# Event Toast Banner (for Command Base Skill Recovery & Flare Recon results)
+	_event_banner = PanelContainer.new()
+	_event_banner.visible = false
+	_event_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_banner.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.06, 0.12, 0.22, 0.95), ThemeHelper.COL_AMBER, 10, 2))
+	_event_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_event_banner.offset_left = -360
+	_event_banner.offset_right = 360
+	_event_banner.offset_top = 122
+	_event_banner.offset_bottom = 166
+	root.add_child(_event_banner)
+
+	_event_banner_lbl = ThemeHelper.make_label("", 16, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_event_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_event_banner.add_child(_event_banner_lbl)
+
 	# BOTTOM TACTICAL ARSENAL & SKILL BAR
 	var bot_bar := PanelContainer.new()
 	bot_bar.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.92), ThemeHelper.COL_BRASS, 12, 2))
 	bot_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bot_bar.offset_left = -490
-	bot_bar.offset_right = 490
+	bot_bar.offset_left = -595
+	bot_bar.offset_right = 595
 	bot_bar.offset_top = -82
 	bot_bar.offset_bottom = -12
 	root.add_child(bot_bar)
 
 	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 12)
+	bh.add_theme_constant_override("separation", 10)
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bot_bar.add_child(bh)
 
@@ -153,7 +256,7 @@ func _build_ui() -> void:
 	}
 	for ammo_id in [GameConstants.AMMO_STANDARD, GameConstants.AMMO_CLUSTER, GameConstants.AMMO_RICOCHET]:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(205, 50)
+		btn.custom_minimum_size = Vector2(185, 50)
 		btn.add_theme_font_size_override("font_size", 14)
 		btn.expand_icon = true
 		btn.icon = ThemeHelper.get_arsenal_icon(int(ammo_icons[ammo_id]))
@@ -167,8 +270,14 @@ func _build_ui() -> void:
 
 	bh.add_child(VSeparator.new())
 
+	_flare_btn = Button.new()
+	_flare_btn.custom_minimum_size = Vector2(215, 50)
+	_flare_btn.add_theme_font_size_override("font_size", 14)
+	_flare_btn.pressed.connect(_on_flare_button_pressed)
+	bh.add_child(_flare_btn)
+
 	_skill_btn = Button.new()
-	_skill_btn.custom_minimum_size = Vector2(265, 50)
+	_skill_btn.custom_minimum_size = Vector2(245, 50)
 	_skill_btn.add_theme_font_size_override("font_size", 14)
 	_skill_btn.expand_icon = true
 	_skill_btn.icon = ThemeHelper.get_arsenal_icon(3)
@@ -197,6 +306,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(p_btn, ThemeHelper.COL_CYAN, true)
 	p_btn.pressed.connect(func() -> void:
 		_privacy_overlay.visible = false
+		_reset_turn_timer()
 		_sync_view()
 	)
 	pv.add_child(p_btn)
@@ -248,10 +358,10 @@ func _sync_hud() -> void:
 		_turn_lbl.text = "⚔ LƯỢT NGƯỜI CHƠI %d (%s)" % [v_idx + 1, my_cmd["name"]]
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	elif my_turn:
-		_turn_lbl.text = "⚔ LƯỢT CỦA BẠN — CHỌN MỤC TIÊU"
+		_turn_lbl.text = "⚔ LƯỢT CỦA BẠN"
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	else:
-		_turn_lbl.text = "⏳ LƯỢT ĐỐI THỦ ĐANG HÀNH ĐỘNG..."
+		_turn_lbl.text = "⏳ ĐỐI THỦ ĐANG HÀNH ĐỘNG..."
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 	# Auto-fallback to STANDARD if current special ammo is 0
@@ -267,6 +377,15 @@ func _sync_hud() -> void:
 		btn.disabled = (not my_turn) or (ammo_id != GameConstants.AMMO_STANDARD and charges <= 0)
 		var active: bool = (_skill_mode == "" and _selected_ammo == String(ammo_id))
 		ThemeHelper.style_button(btn, info["color"], active)
+
+	# Universal Flare Recon 3x3 button
+	var flare_charges := int(my_board["ammo"].get("FLARE", 0))
+	_flare_btn.disabled = (not my_turn) or (flare_charges <= 0 and _skill_mode != "FLARE")
+	if _skill_mode == "FLARE":
+		_flare_btn.text = "✕ HỦY PHÁO SÁNG"
+	else:
+		_flare_btn.text = "★ Pháo Sáng 3x3 [%d]" % flare_charges
+	ThemeHelper.style_button(_flare_btn, Color("#FACC15"), _skill_mode == "FLARE")
 
 	# Commander active skill button
 	var cid := String(my_board.get("commanderId", ""))
@@ -285,6 +404,142 @@ func _sync_hud() -> void:
 		_skill_btn.disabled = true
 		_skill_btn.text = "★ %s (Dàn trận)" % my_cmd["skillName"]
 		ThemeHelper.style_button(_skill_btn, ThemeHelper.COL_TEXT_DIM, false)
+
+func _show_event_banner(text: String, accent: Color = ThemeHelper.COL_AMBER, duration: float = 4.2) -> void:
+	if _event_banner == null or _event_banner_lbl == null:
+		return
+	if _event_banner_tween != null and _event_banner_tween.is_valid():
+		_event_banner_tween.kill()
+	_event_banner.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.10, 0.18, 0.96), accent, 10, 2))
+	_event_banner_lbl.text = text
+	_event_banner_lbl.add_theme_color_override("font_color", accent)
+	_event_banner.modulate = Color(1, 1, 1, 1)
+	_event_banner.visible = true
+	_event_banner_tween = create_tween()
+	_event_banner_tween.tween_interval(duration)
+	_event_banner_tween.tween_property(_event_banner, "modulate:a", 0.0, 0.5)
+	_event_banner_tween.tween_callback(func() -> void:
+		_event_banner.visible = false
+	)
+
+func _get_skill_button_for_id(skill_id: String) -> Button:
+	if skill_id == "CLUSTER":
+		return _ammo_btns.get(GameConstants.AMMO_CLUSTER, null)
+	if skill_id == "RICOCHET":
+		return _ammo_btns.get(GameConstants.AMMO_RICOCHET, null)
+	if skill_id == "FLARE":
+		return _flare_btn
+	if skill_id == "COMMANDER_SKILL":
+		return _skill_btn
+	return null
+
+func _play_skill_restore_animation(skill_id: String, skill_label: String, is_mine: bool) -> void:
+	if not is_mine or _ui_root == null:
+		_show_event_banner("★ HẠ ĐÀI CHỈ HUY — ĐỐI PHƯƠNG HỒI PHỤC: %s!" % skill_label.to_upper(), ThemeHelper.COL_AMBER, 4.2)
+		return
+
+	var target_btn := _get_skill_button_for_id(skill_id)
+	if target_btn == null or not is_instance_valid(target_btn):
+		_show_event_banner("★ HẠ ĐÀI CHỈ HUY — BẠN HỒI PHỤC: %s!" % skill_label.to_upper(), ThemeHelper.COL_CYAN, 4.2)
+		_sync_hud()
+		return
+
+	# 1. Spawn glowing floating notification pill near upper-center of viewport
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.06, 0.14, 0.24, 0.96), Color("#FFD166"), 12, 2))
+	var lbl := ThemeHelper.make_label("★ HẠ ĐÀI CHỈ HUY — HỒI PHỤC: %s!" % skill_label.to_upper(), 18, Color("#FFE66D"), HORIZONTAL_ALIGNMENT_CENTER)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(lbl)
+	_ui_root.add_child(pill)
+
+	# Wait 1 frame so pill computes its true layout size before centering & animating
+	await get_tree().process_frame
+	if not is_instance_valid(pill) or not is_instance_valid(target_btn):
+		return
+
+	var vp_size := _ui_root.get_viewport_rect().size
+	var psize := pill.size
+	pill.pivot_offset = psize * 0.5
+	pill.global_position = Vector2((vp_size.x - psize.x) * 0.5, 132.0)
+	pill.scale = Vector2(0.75, 0.75)
+	pill.modulate = Color(1.0, 1.0, 1.0, 0.0)
+
+	# Pop in & hold briefly so player reads the restored skill clearly
+	var tw_in := create_tween()
+	tw_in.set_parallel(true)
+	tw_in.tween_property(pill, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw_in.tween_property(pill, "modulate:a", 1.0, 0.18)
+	await tw_in.finished
+	await get_tree().create_timer(0.82).timeout
+
+	if not is_instance_valid(pill) or not is_instance_valid(target_btn):
+		return
+
+	# 2. Shrink & fly the notification text directly into the target skill button!
+	var btn_rect := target_btn.get_global_rect()
+	var btn_center := btn_rect.position + btn_rect.size * 0.5
+	var target_pos := btn_center - psize * 0.5
+
+	var tw_fly := create_tween()
+	tw_fly.set_parallel(true)
+	tw_fly.tween_property(pill, "global_position", target_pos, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw_fly.tween_property(pill, "scale", Vector2(0.16, 0.16), 0.46).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw_fly.tween_property(pill, "modulate:a", 0.25, 0.46).set_ease(Tween.EASE_IN)
+	await tw_fly.finished
+	if is_instance_valid(pill):
+		pill.queue_free()
+
+	# 3. Impact on button: update HUD count & flash the skill slot brightly!
+	_sync_hud()
+	AudioManager.play_sfx("victory", 1.55, -10.0)
+	if not is_instance_valid(target_btn):
+		return
+
+	target_btn.pivot_offset = target_btn.size * 0.5
+	target_btn.modulate = Color(2.2, 2.1, 1.6, 1.0)
+	var tw_btn := create_tween()
+	tw_btn.set_parallel(true)
+	tw_btn.tween_property(target_btn, "scale", Vector2(1.16, 1.16), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw_btn.tween_property(target_btn, "modulate", Color.WHITE, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_btn.chain().tween_property(target_btn, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+	# Expanding bright golden-cyan flash halo around the skill button
+	var flash := Panel.new()
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(1.0, 0.94, 0.65, 0.78)
+	fsb.border_color = Color("#00F5D4")
+	fsb.set_border_width_all(3)
+	fsb.set_corner_radius_all(10)
+	flash.add_theme_stylebox_override("panel", fsb)
+	flash.size = btn_rect.size
+	flash.pivot_offset = btn_rect.size * 0.5
+	flash.global_position = btn_rect.position
+	_ui_root.add_child(flash)
+
+	var tw_f := create_tween()
+	tw_f.set_parallel(true)
+	tw_f.tween_property(flash, "scale", Vector2(1.32, 1.48), 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw_f.tween_property(flash, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_OUT)
+	tw_f.chain().tween_callback(flash.queue_free)
+
+func _on_flare_button_pressed() -> void:
+	if not _is_my_turn():
+		return
+	var my_board: Dictionary = GameState.boards[_viewer_idx()]
+	if _skill_mode == "FLARE":
+		_skill_mode = ""
+		_stage.enemy_board.clear_hover()
+		_log_lbl.text = "Đã hủy Pháo Sáng Trinh Sát."
+		_sync_hud()
+		return
+	if int(my_board["ammo"].get("FLARE", 0)) <= 0:
+		return
+	_skill_mode = "FLARE"
+	_evac_unit_id = ""
+	_log_lbl.text = "★ PHÁO SÁNG TRINH SÁT: Click vùng biển địch để soi 3x3 (báo có địch hay không)!"
+	_sync_hud()
 
 func _on_skill_button_pressed() -> void:
 	if not _is_my_turn():
@@ -307,7 +562,7 @@ func _on_skill_button_pressed() -> void:
 		_execute_skill("FOG", {})
 	elif cid == "SONAR":
 		_skill_mode = "SONAR"
-		_log_lbl.text = "📡 ĐẠN DÒ TÌM: Click vào vùng biển địch để quét khu vực 3x3!"
+		_log_lbl.text = "📡 QUÉT SONAR: Click vào vùng biển địch để quét khu vực 3x3!"
 		_sync_hud()
 	elif cid == "EVACUATOR":
 		_skill_mode = "EVAC_PICK"
@@ -345,6 +600,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ec := _stage.raycast_board_cell(event.position, _stage.enemy_board)
 			if ec.x >= 0 and ec.y >= 0:
 				_execute_skill("SONAR", {"x": ec.x, "y": ec.y})
+			return
+
+		if _skill_mode == "FLARE":
+			var ec := _stage.raycast_board_cell(event.position, _stage.enemy_board)
+			if ec.x >= 0 and ec.y >= 0:
+				_execute_skill("FLARE", {"x": ec.x, "y": ec.y})
 			return
 
 		if _skill_mode == "EVAC_PICK":
@@ -393,20 +654,20 @@ func _update_hovers() -> void:
 		return
 
 	if _skill_mode == "EVAC_PICK" and _hover_allied_cell.x >= 0:
-		_stage.allied_board.show_hover_cells([{"x": _hover_allied_cell.x, "y": _hover_allied_cell.y}], ThemeHelper.COL_CYAN)
+		_stage.allied_board.show_hover_cells([ {"x": _hover_allied_cell.x, "y": _hover_allied_cell.y}], ThemeHelper.COL_CYAN)
 		return
 
 	if _hover_enemy_cell.x >= 0 and _hover_enemy_cell.y >= 0:
-		if _skill_mode == "SONAR" or _selected_ammo == GameConstants.AMMO_CLUSTER:
+		if _skill_mode == "SONAR" or _skill_mode == "FLARE" or _selected_ammo == GameConstants.AMMO_CLUSTER:
 			var area: Array = []
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					area.append({"x": _hover_enemy_cell.x + dx, "y": _hover_enemy_cell.y + dy})
-			var col := Color("#FFE66D") if _skill_mode == "SONAR" else Color("#FF6B35")
+			var col := Color("#FFE66D") if _skill_mode == "SONAR" else (Color("#FACC15") if _skill_mode == "FLARE" else Color("#FF6B35"))
 			_stage.enemy_board.show_hover_cells(area, col)
 		else:
 			var col := Color("#FFE66D") if _selected_ammo == GameConstants.AMMO_RICOCHET else Color("#00F5D4")
-			_stage.enemy_board.show_hover_cells([{"x": _hover_enemy_cell.x, "y": _hover_enemy_cell.y}], col)
+			_stage.enemy_board.show_hover_cells([ {"x": _hover_enemy_cell.x, "y": _hover_enemy_cell.y}], col)
 
 func _execute_skill(skill_type: String, params: Dictionary) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
@@ -421,6 +682,8 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 		res = CommanderSkills.use_fog_skill(GameState.boards[v_idx], GameState.boards[e_idx])
 	elif skill_type == "SONAR":
 		res = CommanderSkills.use_sonar_skill(GameState.boards[v_idx], GameState.boards[e_idx], int(params["x"]), int(params["y"]))
+	elif skill_type == "FLARE":
+		res = CommanderSkills.use_flare_skill(GameState.boards[v_idx], GameState.boards[e_idx], int(params["x"]), int(params["y"]))
 	elif skill_type == "EVACUATOR":
 		res = CommanderSkills.use_evacuator_skill(GameState.boards[v_idx], String(params["unitId"]), int(params["x"]), int(params["y"]), String(params["orientation"]))
 
@@ -438,7 +701,26 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> void:
 	if skill_type == "FOG":
 		AudioManager.play_sfx("smoke")
-		_log_lbl.text = "☁ SƯƠNG MÙ KÍCH HOẠT! Che phủ tầm nhìn đối phương 2 lượt!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ! Radar của bạn bị che 2 lượt!"
+		_log_lbl.text = "☁ SƯƠNG MÙ KÍCH HOẠT! Che phủ tầm nhìn đối phương 3 lượt!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ! Radar của bạn bị che 3 lượt!"
+		await get_tree().create_timer(0.50).timeout
+	elif skill_type == "FLARE":
+		AudioManager.play_sfx("cannon", 1.75, -7.0)
+		var cx := int(res.get("centerX", 4))
+		var cy := int(res.get("centerY", 4))
+		var detected := bool(res.get("enemyDetected", false))
+		var scanned: Array = res.get("scannedCells", [])
+		var target_board := _stage.enemy_board if by_me else _stage.allied_board
+		target_board.play_flare_zone_flash(scanned, detected)
+		if by_me:
+			if detected:
+				_log_lbl.text = "★ PHÁO SÁNG 3x3 [%s]: PHÁT HIỆN CÓ ĐỊCH trong vùng!" % GameConstants.coord_label(cx, cy)
+				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
+			else:
+				_log_lbl.text = "★ PHÁO SÁNG 3x3 [%s]: Khu vực trống, không có địch!" % GameConstants.coord_label(cx, cy)
+				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
+		else:
+			_log_lbl.text = "★ Địch vừa bắn Pháo Sáng Trinh Sát vùng %s!" % GameConstants.coord_label(cx, cy)
+		await get_tree().create_timer(0.95).timeout
 	elif skill_type == "SONAR":
 		AudioManager.play_sfx("cannon", 1.55, -7.0)
 		var cx := int(res.get("centerX", 4))
@@ -448,20 +730,40 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		var scanned: Array = res.get("scannedCells", [])
 		_log_lbl.text = "✈ PHI CƠ TRINH SÁT AWACS đang bay quét khu vực %s..." % GameConstants.coord_label(cx, cy) if by_me else "✈ Phi cơ trinh sát địch đang bay quét vùng biển của bạn!"
 		_stage.play_awacs_sonar_flyby(from_board, target_board, cx, cy, scanned)
-		await get_tree().create_timer(0.95).timeout
+		await get_tree().create_timer(1.20).timeout
 		AudioManager.play_sfx("splash", 1.85, -6.0)
-		await get_tree().create_timer(0.55).timeout
+		await get_tree().create_timer(0.80).timeout
 		var detected: Array = res.get("detectedCells", [])
 		var found: int = detected.size()
-		_log_lbl.text = "📡 SONAR QUÉT %s: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found] if by_me else "📡 Địch vừa quét Sonar vùng biển của bạn!"
+		_log_lbl.text = "📡 QUÉT SONAR %s: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found] if by_me else "📡 Địch vừa Quét Sonar vùng biển của bạn!"
 	elif skill_type == "EVACUATOR":
 		AudioManager.play_sfx("splash", 1.2)
 		_log_lbl.text = "⚓ ĐÃ DI TẢN THÀNH CÔNG sang tọa độ an toàn!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản hạm đội!"
+		await get_tree().create_timer(0.50).timeout
 
 func _fire_player_shot(x: int, y: int) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		var en_board: Dictionary = GameState.boards[_enemy_idx()]
+		var my_board: Dictionary = GameState.boards[_viewer_idx()]
+		if _selected_ammo == GameConstants.AMMO_STANDARD or _selected_ammo == GameConstants.AMMO_RICOCHET:
+			if bool(en_board["cells"][y][x].get("isShot", false)):
+				_log_lbl.text = "⚠ Ô này đã bị bắn trước đó!"
+				return
+		elif _selected_ammo == GameConstants.AMMO_CLUSTER:
+			if int(my_board["ammo"].get("CLUSTER", 0)) <= 0:
+				_log_lbl.text = "⚠ Đã hết Đạn Chùm 3x3!"
+				return
 		_busy = true
+		_optimistic_pending = true
+		_optimistic_sent_ms = Time.get_ticks_msec()
+		_optimistic_cell = Vector2i(x, y)
 		NetworkManager.send_message("FIRE_SHOT", {"ammoType": _selected_ammo, "x": x, "y": y})
+		# Optimistic instant launch: fire sound + shell arc start immediately at 0ms while packet travels!
+		AudioManager.play_sfx("cannon")
+		var origin_w := _stage.allied_board.global_position + Vector3(0, 1.2, 0)
+		var target_w := _stage.enemy_board.cell_to_world(x, y, 0.1)
+		var shell_c: Color = GameConstants.AMMO_TYPES.get(_selected_ammo, GameConstants.AMMO_TYPES["STANDARD"])["color"]
+		_stage.spawn_projectile_arc(origin_w, target_w, shell_c, 0.36, false, false)
 		return
 
 	var v_idx := _viewer_idx()
@@ -482,12 +784,14 @@ func _fire_player_shot(x: int, y: int) -> void:
 
 	if bool(shot_res.get("keepTurn", false)):
 		_busy = false
-		_log_lbl.text = "🔥 BẮN TRÚNG! Bạn được thưởng thêm lượt bắn!"
+		_reset_turn_timer()
+		_log_lbl.text = "🔥 BẮN TRÚNG! Bạn được thưởng thêm lượt bắn (+15s)!"
 		_sync_hud()
 		return
 
 	# Switch turn
 	GameState.current_turn = e_idx
+	_reset_turn_timer()
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		_sync_hud()
 		await _run_ai_turn()
@@ -537,11 +841,11 @@ func _run_ai_turn() -> void:
 	else:
 		GameState.current_turn = 0
 		_busy = false
+		_reset_turn_timer()
 		_log_lbl.text = "Địch bắn trượt! Đến lượt bạn phản công."
 		_sync_view()
 
-func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool) -> void:
-	AudioManager.play_sfx("cannon")
+func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_optimistic: bool = false) -> void:
 	var from_board := _stage.allied_board if fired_by_viewer else _stage.enemy_board
 	var to_board := _stage.enemy_board if fired_by_viewer else _stage.allied_board
 	var origin_world := from_board.global_position + Vector3(0, 1.2, 0)
@@ -550,21 +854,50 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool) -> void:
 	var shell_col: Color = GameConstants.AMMO_TYPES.get(ammo_type, GameConstants.AMMO_TYPES["STANDARD"])["color"]
 	var impacts: Array = shot_res.get("impacts", [])
 
-	var prev_world := origin_world
-	for i in range(impacts.size()):
-		var imp: Dictionary = impacts[i]
-		var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
-		var is_hit := bool(imp.get("isHit", false))
-		var launch_from := prev_world if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else origin_world
-		var dur := 0.28 if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else 0.36
-		_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
-		prev_world = target_world
-		if ammo_type == GameConstants.AMMO_RICOCHET:
-			await get_tree().create_timer(0.24).timeout
-		elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
-			await get_tree().create_timer(0.05).timeout
+	if used_optimistic:
+		# Primary shell was already launched at click time — wait only the remaining flight time!
+		var elapsed := float(Time.get_ticks_msec() - _optimistic_sent_ms) / 1000.0
+		var rem := maxf(0.0, 0.34 - elapsed)
+		if rem > 0.01:
+			await get_tree().create_timer(rem).timeout
+		var prev_world := origin_world
+		for i in range(impacts.size()):
+			var imp: Dictionary = impacts[i]
+			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+			var is_hit := bool(imp.get("isHit", false))
+			if i == 0:
+				_stage.spawn_impact_burst(target_world, is_hit)
+				if is_hit:
+					_stage.add_camera_shake(0.36)
+				prev_world = target_world
+			else:
+				var launch_from := prev_world if ammo_type == GameConstants.AMMO_RICOCHET else origin_world
+				var dur := 0.26 if ammo_type == GameConstants.AMMO_RICOCHET else 0.24
+				_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
+				prev_world = target_world
+				if ammo_type == GameConstants.AMMO_RICOCHET:
+					await get_tree().create_timer(0.22).timeout
+				elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
+					await get_tree().create_timer(0.04).timeout
+		if impacts.size() > 1:
+			await get_tree().create_timer(0.26).timeout
+	else:
+		AudioManager.play_sfx("cannon")
+		var prev_world := origin_world
+		for i in range(impacts.size()):
+			var imp: Dictionary = impacts[i]
+			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+			var is_hit := bool(imp.get("isHit", false))
+			var launch_from := prev_world if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else origin_world
+			var dur := 0.28 if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else 0.36
+			_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
+			prev_world = target_world
+			if ammo_type == GameConstants.AMMO_RICOCHET:
+				await get_tree().create_timer(0.24).timeout
+			elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
+				await get_tree().create_timer(0.05).timeout
 
-	await get_tree().create_timer(0.42).timeout
+		await get_tree().create_timer(0.42).timeout
 
 	var sunk_units: Array = shot_res.get("sunkUnits", [])
 	var decoys: Array = shot_res.get("revealedDecoys", [])
@@ -593,6 +926,11 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool) -> void:
 				var wpos := to_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.15)
 				_stage.spawn_impact_burst(wpos, true)
 		await get_tree().create_timer(0.98).timeout
+		var restored = shot_res.get("restoredSkill", null)
+		if restored is Dictionary and not restored.is_empty():
+			var rid := String(restored.get("skillId", ""))
+			var slabel := String(restored.get("skillLabel", "Kỹ năng"))
+			_play_skill_restore_animation(rid, slabel, fired_by_viewer)
 	elif not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
 		_log_lbl.text = "👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!"
@@ -610,6 +948,7 @@ func _record_stats(shooter_idx: int, shot_res: Dictionary) -> void:
 			GameState.match_stats["shotsHit"][shooter_idx] += 1
 
 func _finish_match(winner_idx: int) -> void:
+	_match_ended = true
 	GameState.winner_index = winner_idx
 	await get_tree().create_timer(0.75).timeout
 	GameState.go_to_scene("res://scenes/result_scene.tscn")
@@ -624,14 +963,35 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
 
 		_record_stats(shooter, shot_res)
-		await _animate_shot_result(shot_res, shooter == my_idx)
+		var was_opt := _optimistic_pending and shooter == my_idx
+		_optimistic_pending = false
+		await _animate_shot_result(shot_res, shooter == my_idx, was_opt)
 		_sync_view()
 
 		if bool(shot_res.get("gameOver", false)):
 			_finish_match(int(payload.get("winnerIndex", shooter)))
 			return
 		_busy = false
+		_reset_turn_timer()
 		_sync_hud()
+
+	elif msg_type == "TURN_TIMEOUT":
+		var my_idx := GameState.get_my_index()
+		var timed_out_idx := int(payload.get("timedOutPlayerIndex", -1))
+		GameState.current_turn = int(payload.get("currentTurn", 0))
+		GameState.boards[my_idx] = BoardEngine.normalize_board(payload.get("myBoard", {}))
+		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
+		_skill_mode = ""
+		_evac_unit_id = ""
+		_optimistic_pending = false
+		_busy = false
+		_reset_turn_timer()
+		if timed_out_idx == my_idx:
+			_log_lbl.text = "⏳ Bạn đã hết 15 giây! Lượt chuyển sang đối phương."
+		else:
+			_log_lbl.text = "⏳ Đối phương hết 15 giây! Đến lượt bạn phản công!"
+			_show_event_banner("⏳ ĐỐI PHƯƠNG HẾT GIỜ — ĐẾN LƯỢT BẠN!", ThemeHelper.COL_CYAN, 3.2)
+		_sync_view()
 
 	elif msg_type == "SKILL_USED":
 		var my_idx := GameState.get_my_index()
@@ -649,6 +1009,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 
 	elif msg_type == "ACTION_ERROR":
 		_busy = false
+		_optimistic_pending = false
 		_log_lbl.text = "⚠ " + String(payload.get("message", "Hành động không hợp lệ"))
 		_sync_hud()
 

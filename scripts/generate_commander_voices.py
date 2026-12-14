@@ -17,31 +17,125 @@ from google import genai
 from google.genai import types
 from google.genai.errors import ClientError
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "public" / "assets" / "sound" / "voices"
+OUT_DIR = Path(__file__).resolve().parent.parent / "godot" / "assets" / "sound" / "voices"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 DONE_MANIFEST = OUT_DIR / ".gemini_done.json"
 
 COMMANDER_SCRIPTS = [
     # Kael Vance (USA - English)
-    {"file": "kael_vance_select.wav", "voice": "Fenrir", "prompt": "Vanguard ready!"},
-    {"file": "kael_vance_win.wav", "voice": "Fenrir", "prompt": "Vanguard victorious!"},
-    {"file": "kael_vance_lose.wav", "voice": "Fenrir", "prompt": "Fall back and regroup!"},
+    {
+        "file": "kael_vance_select.wav",
+        "voice": "Fenrir",
+        "tone": "confident, sharp, authoritative American naval commander tone",
+        "prompt": "Vanguard ready!",
+    },
+    {
+        "file": "kael_vance_win.wav",
+        "voice": "Fenrir",
+        "tone": "triumphant, bold, commanding American naval officer tone",
+        "prompt": "Vanguard victorious!",
+    },
+    {
+        "file": "kael_vance_lose.wav",
+        "voice": "Fenrir",
+        "tone": "tense, resolute, urgent tactical retreat tone",
+        "prompt": "Fall back and regroup!",
+    },
     # Vespera Noctis (France - French)
-    {"file": "vespera_noctis_select.wav", "voice": "Aoede", "prompt": "Les ombres attendent."},
-    {"file": "vespera_noctis_win.wav", "voice": "Aoede", "prompt": "La flotte fantôme triomphe !"},
-    {"file": "vespera_noctis_lose.wav", "voice": "Aoede", "prompt": "L'illusion se dissipe..."},
+    {
+        "file": "vespera_noctis_select.wav",
+        "voice": "Aoede",
+        "tone": "mysterious, calm, poised French female naval captain tone",
+        "prompt": "Les ombres attendent.",
+    },
+    {
+        "file": "vespera_noctis_win.wav",
+        "voice": "Aoede",
+        "tone": "cool, victorious, slyly confident French female captain tone",
+        "prompt": "La flotte fantôme triomphe !",
+    },
+    {
+        "file": "vespera_noctis_lose.wav",
+        "voice": "Aoede",
+        "tone": "soft, fading, wistful and composed defeat tone",
+        "prompt": "L'illusion se dissipe...",
+    },
     # Akira Sato (Japan - Japanese)
-    {"file": "akira_sato_select.wav", "voice": "Puck", "prompt": "いつでも出撃できる！"},
-    {"file": "akira_sato_win.wav", "voice": "Puck", "prompt": "速すぎて捉えられないな！"},
-    {"file": "akira_sato_lose.wav", "voice": "Puck", "prompt": "見事な一戦だった。"},
+    {
+        "file": "akira_sato_select.wav",
+        "voice": "Puck",
+        "tone": "energetic, swift, eager Japanese naval commander tone",
+        "prompt": "いつでも出撃できる！",
+    },
+    {
+        "file": "akira_sato_win.wav",
+        "voice": "Puck",
+        "tone": "exhilarated, cocky, fast-paced victorious Japanese tone",
+        "prompt": "速すぎて捉えられないな！",
+    },
+    {
+        "file": "akira_sato_lose.wav",
+        "voice": "Puck",
+        "tone": "respectful, calm, honorable acknowledgment of defeat",
+        "prompt": "見事な一戦だった。",
+    },
     # Lyra Chen (China - Mandarin Chinese)
-    {"file": "lyra_chen_select.wav", "voice": "Kore", "prompt": "声呐已上线。"},
-    {"file": "lyra_chen_win.wav", "voice": "Kore", "prompt": "目标已全部清除！"},
-    {"file": "lyra_chen_lose.wav", "voice": "Kore", "prompt": "信号已丢失…"},
+    {
+        "file": "lyra_chen_select.wav",
+        "voice": "Kore",
+        "tone": "crisp, focused, professional Mandarin naval recon officer tone",
+        "prompt": "声呐已上线。",
+    },
+    {
+        "file": "lyra_chen_win.wav",
+        "voice": "Kore",
+        "tone": "clear, decisive, satisfied tactical victory tone",
+        "prompt": "目标已全部清除！",
+    },
+    {
+        "file": "lyra_chen_lose.wav",
+        "voice": "Kore",
+        "tone": "quiet, serious, static-fading tactical loss tone",
+        "prompt": "信号已丢失…",
+    },
     # Viktor Krane (Russia - Russian)
-    {"file": "viktor_krane_select.wav", "voice": "Charon", "prompt": "Крепость наготове."},
-    {"file": "viktor_krane_win.wav", "voice": "Charon", "prompt": "Сокрушены сталью!"},
-    {"file": "viktor_krane_lose.wav", "voice": "Charon", "prompt": "Крепость падает…"},
+    {
+        "file": "viktor_krane_select.wav",
+        "voice": "Charon",
+        "tone": "deep, stern, gravelly Russian arctic admiral tone",
+        "prompt": "Крепость наготове.",
+    },
+    {
+        "file": "viktor_krane_win.wav",
+        "voice": "Charon",
+        "tone": "booming, cold, ruthless victorious Russian admiral tone",
+        "prompt": "Сокрушены сталью!",
+    },
+    {
+        "file": "viktor_krane_lose.wav",
+        "voice": "Charon",
+        "tone": "heavy, grim, stoic Russian admiral defeat tone",
+        "prompt": "Крепость падает…",
+    },
+    # Trần Đại Nghĩa (Vietnam - Vietnamese)
+    {
+        "file": "tran_dai_nghia_select.wav",
+        "voice": "Orus",
+        "tone": "calm, dignified, confident Vietnamese male naval chief engineer and strategist tone, Northern Vietnamese accent, clear and steady",
+        "prompt": "Bẫy cảm biến đã sẵn sàng!",
+    },
+    {
+        "file": "tran_dai_nghia_win.wav",
+        "voice": "Orus",
+        "tone": "firm, proud, triumphant Vietnamese naval commander tone, Northern Vietnamese accent, decisive and resonant",
+        "prompt": "Thiên la địa võng, không kẻ nào thoát!",
+    },
+    {
+        "file": "tran_dai_nghia_lose.wav",
+        "voice": "Orus",
+        "tone": "composed, serious, resolute Vietnamese naval commander ordering a tactical withdrawal, Northern Vietnamese accent, low and steady",
+        "prompt": "Tạm rút lui, bảo toàn lực lượng...",
+    },
 ]
 
 
@@ -72,7 +166,7 @@ def load_dotenv():
 
 
 def item_signature(item: dict) -> str:
-    payload = f"{item['voice']}|{item['prompt']}"
+    payload = f"{item['voice']}|{item.get('tone', '')}|{item['prompt']}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -124,9 +218,14 @@ def main():
         print(f"Generating {item['file']} ({item['voice']})...", flush=True)
         for attempt in range(3):
             try:
+                tts_contents = (
+                    f"Say in a {item['tone']}: {item['prompt']}"
+                    if item.get("tone")
+                    else item["prompt"]
+                )
                 response = client.models.generate_content(
                     model="gemini-3.8-flash-tts",
-                    contents=item["prompt"],
+                    contents=tts_contents,
                     config=types.GenerateContentConfig(
                         response_modalities=["AUDIO"],
                         speech_config=types.SpeechConfig(

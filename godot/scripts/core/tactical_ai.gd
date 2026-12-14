@@ -24,6 +24,19 @@ static func setup_ai_board(commander_id: String = "", rng: RandomNumberGenerator
 		CommanderSkills.use_splitter_skill(board, target_id)
 	elif chosen == "PHANTOM":
 		CommanderSkills.use_phantom_skill(board, false)
+	elif chosen == "TRAPPER":
+		var all_cells: Array = []
+		for ty in range(GameConstants.GRID_SIZE):
+			for tx in range(GameConstants.GRID_SIZE):
+				all_cells.append({"x": tx, "y": ty})
+		var picked_traps: Array = []
+		for _i in range(GameConstants.TRAP_MAX_COUNT):
+			if all_cells.is_empty():
+				break
+			var idx := r.randi_range(0, all_cells.size() - 1)
+			picked_traps.append(all_cells[idx])
+			all_cells.remove_at(idx)
+		CommanderSkills.use_trapper_skill(board, picked_traps)
 
 	BoardEngine.auto_place_fleet(board, true, r)
 	return board
@@ -141,7 +154,7 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 		for y in range(GameConstants.GRID_SIZE):
 			for x in range(GameConstants.GRID_SIZE):
 				var c: Dictionary = player_board["cells"][y][x]
-				if not bool(c["isShot"]) and bool(c["sonarDetected"]):
+				if not bool(c["isShot"]) and (bool(c["sonarDetected"]) or bool(c.get("trapTriggered", false))):
 					sonar_targets.append({"x": x, "y": y})
 		if not sonar_targets.is_empty():
 			var target: Dictionary = sonar_targets[r.randi_range(0, sonar_targets.size() - 1)]

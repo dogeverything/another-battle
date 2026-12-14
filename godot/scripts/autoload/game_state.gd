@@ -42,8 +42,18 @@ func reset_match(mode: String) -> void:
 		"loserName": ""
 	}
 
+var _scene_cache: Dictionary = {}
+
 func go_to_scene(path: String) -> void:
-	get_tree().change_scene_to_file(path)
+	if not _scene_cache.has(path):
+		var packed := load(path)
+		if packed is PackedScene:
+			_scene_cache[path] = packed
+	var cached = _scene_cache.get(path, null)
+	if cached is PackedScene:
+		get_tree().change_scene_to_packed(cached)
+	else:
+		get_tree().change_scene_to_file(path)
 
 func get_my_index() -> int:
 	if game_mode == GameConstants.MODE_ONLINE_PVP:

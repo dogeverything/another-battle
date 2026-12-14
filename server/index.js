@@ -5,11 +5,54 @@ import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
   useEvacuatorSkill,
   useSonarSkill,
-  useFogSkill
+  useFogSkill,
+  useFlareSkill,
+  applyPlannedTrapsToEnemy
 } from '../src/shared/CommanderSkills.js';
 
 const PORT = Number(process.env.PORT) || 3006;
+const SERVER_TURN_SAFETY_MS = 18500;
 const rooms = new Map();
+
+function clearRoomTurnTimer(room) {
+  if (room && room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
+}
+
+function handleRoomTurnTimeout(room, timedOutIdx) {
+  if (!room || room.phase !== 'BATTLE') return;
+  if (room.currentTurn !== timedOutIdx) return;
+  clearRoomTurnTimer(room);
+
+  const timedOutPlayer = room.players[timedOutIdx];
+  if (timedOutPlayer && timedOutPlayer.board && timedOutPlayer.board.fogTurnsRemaining > 0) {
+    timedOutPlayer.board.fogTurnsRemaining = Math.max(0, timedOutPlayer.board.fogTurnsRemaining - 1);
+  }
+
+  room.currentTurn = timedOutIdx === 0 ? 1 : 0;
+  broadcastRoom(room, 'TURN_TIMEOUT', (idx) => {
+    const myBoard = room.players[idx].board;
+    const enemyBoard = room.players[idx === 0 ? 1 : 0].board;
+    return {
+      timedOutPlayerIndex: timedOutIdx,
+      currentTurn: room.currentTurn,
+      myBoard: compactOwnBoardForOwner(myBoard),
+      enemyBoard: sanitizeEnemyBoardForViewer(enemyBoard)
+    };
+  });
+  scheduleRoomTurnTimer(room);
+}
+
+function scheduleRoomTurnTimer(room) {
+  clearRoomTurnTimer(room);
+  if (!room || room.phase !== 'BATTLE') return;
+  const expectedTurn = room.currentTurn;
+  room.turnTimer = setTimeout(() => {
+    handleRoomTurnTimeout(room, expectedTurn);
+  }, SERVER_TURN_SAFETY_MS);
+}
 
 const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url === '/health') {
@@ -17,7 +60,13 @@ const server = http.createServer((req, res) => {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*'
     });
-    res.end(JSON.stringify({ status: 'ok', service: 'another-battle-ws', activeRooms: rooms.size }));
+    res.end(JSON.stringify({
+      status: 'ok',
+      service: 'another-battle-ws',
+      activeRooms: rooms.size,
+      publicRooms: getPublicRoomList().length,
+      clients: wss.clients.size
+    }));
     return;
   }
   res.writeHead(404);
@@ -27,16 +76,21 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 
 // Keep WebSocket connections alive behind cloud proxies (Render/Cloudflare/Railway)
+// Allow 2 missed intervals (~60s) so background browser tabs don't have their room killed prematurely
 const heartbeat = setInterval(() => {
   for (const client of wss.clients) {
-    if (client.isAlive === false) {
+    if (client.missedPongs >= 2) {
       client.terminate();
       continue;
     }
-    client.isAlive = false;
-    client.ping();
+    client.missedPongs = (client.missedPongs || 0) + 1;
+    try {
+      client.ping();
+    } catch {
+      // ignore
+    }
   }
-}, 25000);
+}, 30000);
 
 wss.on('close', () => clearInterval(heartbeat));
 
@@ -96,22 +150,45 @@ function broadcastRoomList() {
   }
 }
 
+function compactCell(cell, includeOwnerFields) {
+  const out = {};
+  if (cell.isShot) out.isShot = true;
+  if (cell.isHit) out.isHit = true;
+  if (cell.sonarDetected) out.sonarDetected = true;
+  if (cell.sonarScanned) out.sonarScanned = true;
+  if (includeOwnerFields) {
+    if (cell.unitId) out.unitId = cell.unitId;
+    if (cell.hiddenHit) out.hiddenHit = true;
+  } else {
+    if (cell.trapArmed) out.trapArmed = true;
+    if (cell.trapTriggered) out.trapTriggered = true;
+  }
+  return out;
+}
+
 /**
- * Sanitizes enemy board for Fog of War before sending to client:
+ * Compacts owner's own board for network transmission (omits default false/null fields and enemy traps)
+ */
+function compactOwnBoardForOwner(myBoard) {
+  return {
+    commanderId: myBoard.commanderId,
+    cells: myBoard.cells.map((row) => row.map((cell) => compactCell(cell, true))),
+    units: myBoard.units,
+    ammo: myBoard.ammo,
+    skillUsed: myBoard.skillUsed,
+    fogTurnsRemaining: myBoard.fogTurnsRemaining
+  };
+}
+
+/**
+ * Sanitizes & compacts enemy board for Fog of War before sending to client:
  * - Only reveals unit positions if unit isSunk === true
  * - If Phantom decoy has < 3 hits, hides that it is a decoy so hits look like real ship hits
+ * - Omits default false/null cell fields (~85% smaller JSON payload)
  */
 function sanitizeEnemyBoardForViewer(enemyBoard) {
   const safeCells = enemyBoard.cells.map((row) =>
-    row.map((cell) => ({
-      x: cell.x,
-      y: cell.y,
-      isShot: cell.isShot,
-      isHit: cell.isHit,
-      sonarDetected: cell.sonarDetected,
-      sonarScanned: cell.sonarScanned,
-      unitId: null
-    }))
+    row.map((cell) => compactCell(cell, false))
   );
 
   const safeUnits = enemyBoard.units.map((u) => {
@@ -142,10 +219,14 @@ function sanitizeEnemyBoardForViewer(enemyBoard) {
   };
 }
 
-wss.on('connection', (ws) => {
-  ws.isAlive = true;
+wss.on('connection', (ws, req) => {
+  // Disable Nagle's algorithm so small tactical JSON frames flush immediately
+  if (req && req.socket && typeof req.socket.setNoDelay === 'function') {
+    req.socket.setNoDelay(true);
+  }
+  ws.missedPongs = 0;
   ws.on('pong', () => {
-    ws.isAlive = true;
+    ws.missedPongs = 0;
   });
   ws.roomCode = null;
   ws.playerIndex = -1;
@@ -161,11 +242,26 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    ws.missedPongs = 0;
     const { type, payload = {} } = msg;
+
+    if (type === 'PING') {
+      sendTo(ws, 'PONG', {});
+      return;
+    }
 
     if (type === 'LIST_ROOMS') {
       sendTo(ws, 'ROOM_LIST', { rooms: getPublicRoomList() });
     } else if (type === 'CREATE_ROOM') {
+      // Clean up any stale previous room owned by this socket before creating a new one
+      if (ws.roomCode && rooms.has(ws.roomCode)) {
+        const prev = rooms.get(ws.roomCode);
+        if (prev.phase === 'LOBBY' && !prev.players[1]) {
+          rooms.delete(ws.roomCode);
+        }
+        ws.roomCode = null;
+        ws.playerIndex = -1;
+      }
       const code = generateRoomCode();
       const hostName = String(payload.playerName || 'Chỉ Huy 1').trim() || 'Chỉ Huy 1';
       const roomName = String(payload.roomName || '').trim() || `Phòng của ${hostName}`;
@@ -419,16 +515,19 @@ wss.on('connection', (ws) => {
       if (room.players[0]?.ready && room.players[1]?.ready) {
         room.phase = 'BATTLE';
         room.currentTurn = 0;
+        applyPlannedTrapsToEnemy(room.players[0].board, room.players[1].board);
+        applyPlannedTrapsToEnemy(room.players[1].board, room.players[0].board);
         broadcastRoom(room, 'BATTLE_START', (idx) => {
           const myBoard = room.players[idx].board;
           const enemyBoard = room.players[idx === 0 ? 1 : 0].board;
           return {
             playerIndex: idx,
             currentTurn: room.currentTurn,
-            myBoard,
+            myBoard: compactOwnBoardForOwner(myBoard),
             enemyBoard: sanitizeEnemyBoardForViewer(enemyBoard)
           };
         });
+        scheduleRoomTurnTimer(room);
       }
     } else if (type === 'USE_SKILL') {
       const room = rooms.get(ws.roomCode);
@@ -445,11 +544,14 @@ wss.on('connection', (ws) => {
         res = useEvacuatorSkill(attacker.board, params.unitId, params.x, params.y, params.orientation);
       } else if (skillType === 'SONAR') {
         res = useSonarSkill(attacker.board, defender.board, params.x, params.y);
+      } else if (skillType === 'FLARE') {
+        res = useFlareSkill(attacker.board, defender.board, params.x, params.y);
       } else if (skillType === 'FOG') {
         res = useFogSkill(attacker.board, defender.board);
       }
 
       if (res && res.valid) {
+        scheduleRoomTurnTimer(room);
         broadcastRoom(room, 'SKILL_USED', (idx) => {
           const myBoard = room.players[idx].board;
           const enemyBoard = room.players[idx === 0 ? 1 : 0].board;
@@ -457,7 +559,7 @@ wss.on('connection', (ws) => {
             byPlayerIndex: ws.playerIndex,
             skillResult: res,
             currentTurn: room.currentTurn,
-            myBoard,
+            myBoard: compactOwnBoardForOwner(myBoard),
             enemyBoard: sanitizeEnemyBoardForViewer(enemyBoard)
           };
         });
@@ -491,6 +593,9 @@ wss.on('connection', (ws) => {
       }
       if (shotRes.gameOver) {
         room.phase = 'FINISHED';
+        clearRoomTurnTimer(room);
+      } else {
+        scheduleRoomTurnTimer(room);
       }
 
       broadcastRoom(room, 'SHOT_RESULT', (idx) => {
@@ -501,13 +606,19 @@ wss.on('connection', (ws) => {
           shotResult: shotRes,
           currentTurn: room.currentTurn,
           winnerIndex: shotRes.gameOver ? ws.playerIndex : null,
-          myBoard,
-          enemyBoard: shotRes.gameOver ? enemyBoard : sanitizeEnemyBoardForViewer(enemyBoard)
+          myBoard: compactOwnBoardForOwner(myBoard),
+          enemyBoard: shotRes.gameOver ? compactOwnBoardForOwner(enemyBoard) : sanitizeEnemyBoardForViewer(enemyBoard)
         };
       });
+    } else if (type === 'TURN_TIMEOUT') {
+      const room = rooms.get(ws.roomCode);
+      if (!room || room.phase !== 'BATTLE') return;
+      if (room.currentTurn !== ws.playerIndex) return;
+      handleRoomTurnTimeout(room, ws.playerIndex);
     } else if (type === 'REQUEST_REMATCH') {
       const room = rooms.get(ws.roomCode);
       if (!room || !room.players[0] || !room.players[1]) return;
+      clearRoomTurnTimer(room);
       room.phase = 'COMMANDER_SELECT';
       room.players.forEach((p) => {
         if (p) {
@@ -533,6 +644,7 @@ wss.on('connection', (ws) => {
           message: 'Đối phương đã rời khỏi phòng.'
         });
       }
+      clearRoomTurnTimer(room);
       rooms.delete(ws.roomCode);
       broadcastRoomList();
     }

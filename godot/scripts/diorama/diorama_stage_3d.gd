@@ -18,6 +18,36 @@ var _parallax_offset: Vector3 = Vector3.ZERO
 var _base_cam_pos: Vector3 = Vector3(0, 17.5, 16.5)
 var _base_cam_look: Vector3 = Vector3(0, 0.0, 0.5)
 
+static var _vfx_meshes_ready: bool = false
+static var _vfx_torus_ripple: TorusMesh
+static var _vfx_sphere_blast: SphereMesh
+static var _vfx_torus_shock: TorusMesh
+static var _vfx_box_spark: BoxMesh
+static var _vfx_sphere_smoke: SphereMesh
+static var _vfx_torus_sonar: TorusMesh
+
+static func _ensure_vfx_meshes() -> void:
+	if _vfx_meshes_ready:
+		return
+	_vfx_meshes_ready = true
+	_vfx_torus_ripple = TorusMesh.new()
+	_vfx_torus_ripple.inner_radius = 0.16
+	_vfx_torus_ripple.outer_radius = 0.24
+	_vfx_sphere_blast = SphereMesh.new()
+	_vfx_sphere_blast.radius = 0.36
+	_vfx_sphere_blast.height = 0.72
+	_vfx_torus_shock = TorusMesh.new()
+	_vfx_torus_shock.inner_radius = 0.18
+	_vfx_torus_shock.outer_radius = 0.30
+	_vfx_box_spark = BoxMesh.new()
+	_vfx_box_spark.size = Vector3(0.08, 0.08, 0.16)
+	_vfx_sphere_smoke = SphereMesh.new()
+	_vfx_sphere_smoke.radius = 0.24
+	_vfx_sphere_smoke.height = 0.44
+	_vfx_torus_sonar = TorusMesh.new()
+	_vfx_torus_sonar.inner_radius = 0.28
+	_vfx_torus_sonar.outer_radius = 0.38
+
 func _ready() -> void:
 	_setup_environment()
 	_setup_lighting()
@@ -616,7 +646,8 @@ func spawn_projectile_arc(
 	to_world: Vector3,
 	color: Color,
 	duration: float = 0.38,
-	is_hit: bool = false
+	is_hit: bool = false,
+	auto_impact: bool = true
 ) -> void:
 	# Muzzle flash burst at firing origin
 	_spawn_muzzle_flash(from_world, color)
@@ -652,9 +683,10 @@ func spawn_projectile_arc(
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(shell):
 			shell.queue_free()
-		spawn_impact_burst(to_world, is_hit)
-		if is_hit:
-			add_camera_shake(0.36)
+		if auto_impact:
+			spawn_impact_burst(to_world, is_hit)
+			if is_hit:
+				add_camera_shake(0.36)
 	)
 
 func _spawn_muzzle_flash(pos: Vector3, color: Color) -> void:
@@ -735,12 +767,10 @@ func _spawn_water_plume(world_pos: Vector3) -> void:
 	ptw.tween_callback(plume.queue_free)
 
 	# Double concentric water ripple rings
+	_ensure_vfx_meshes()
 	for delay in [0.0, 0.14]:
 		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.16
-		torus.outer_radius = 0.24
-		ring.mesh = torus
+		ring.mesh = _vfx_torus_ripple
 		var rmat := StandardMaterial3D.new()
 		rmat.albedo_color = Color(0.75, 0.95, 1.0, 0.85)
 		rmat.emission_enabled = true
@@ -760,12 +790,10 @@ func _spawn_water_plume(world_pos: Vector3) -> void:
 		tw.chain().tween_callback(ring.queue_free)
 
 func _spawn_hit_explosion(world_pos: Vector3) -> void:
+	_ensure_vfx_meshes()
 	# 1. Bright fiery blast core
 	var core := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.36
-	sph.height = 0.72
-	core.mesh = sph
+	core.mesh = _vfx_sphere_blast
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = Color(1.0, 0.85, 0.42, 0.95)
 	cmat.emission_enabled = true
@@ -785,10 +813,7 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 
 	# 2. Shockwave ring
 	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.18
-	torus.outer_radius = 0.30
-	ring.mesh = torus
+	ring.mesh = _vfx_torus_shock
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color(1.0, 0.55, 0.25, 0.9)
 	rmat.emission_enabled = true
@@ -808,9 +833,7 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 	# 3. 7 flying golden-orange embers/sparks arcing outward
 	for i in range(7):
 		var spark := MeshInstance3D.new()
-		var sb := BoxMesh.new()
-		sb.size = Vector3(0.08, 0.08, 0.16)
-		spark.mesh = sb
+		spark.mesh = _vfx_box_spark
 		var smat := StandardMaterial3D.new()
 		smat.albedo_color = Color("#FFE082")
 		smat.emission_enabled = true
@@ -843,10 +866,7 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 	# 4. 3 rising dark smoke puffs that dissolve cleanly
 	for s_idx in range(3):
 		var smoke := MeshInstance3D.new()
-		var ss := SphereMesh.new()
-		ss.radius = 0.24
-		ss.height = 0.44
-		smoke.mesh = ss
+		smoke.mesh = _vfx_sphere_smoke
 		var sm := StandardMaterial3D.new()
 		sm.albedo_color = Color(0.14, 0.16, 0.20, 0.72)
 		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -863,12 +883,10 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 		mtw.chain().tween_callback(smoke.queue_free)
 
 func spawn_sonar_wave(world_pos: Vector3) -> void:
+	_ensure_vfx_meshes()
 	for delay in [0.0, 0.22]:
 		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.28
-		torus.outer_radius = 0.38
-		ring.mesh = torus
+		ring.mesh = _vfx_torus_sonar
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(1.0, 0.9, 0.4, 0.88)
 		mat.emission_enabled = true
@@ -889,86 +907,139 @@ func spawn_sonar_wave(world_pos: Vector3) -> void:
 
 func _create_awacs_aircraft() -> Dictionary:
 	var plane := Node3D.new()
+	plane.scale = Vector3(1.18, 1.18, 1.18)
 
 	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color("#EAE0C8")
-	body_mat.metallic = 0.28
-	body_mat.roughness = 0.42
+	body_mat.albedo_color = Color("#DCE4EC")
+	body_mat.metallic = 0.32
+	body_mat.roughness = 0.36
+
+	var belly_mat := StandardMaterial3D.new()
+	belly_mat.albedo_color = Color("#637587")
+	belly_mat.metallic = 0.38
+	belly_mat.roughness = 0.45
 
 	var brass_mat := StandardMaterial3D.new()
-	brass_mat.albedo_color = Color("#D4A44A")
-	brass_mat.metallic = 0.72
-	brass_mat.roughness = 0.30
+	brass_mat.albedo_color = Color("#E0B24C")
+	brass_mat.metallic = 0.78
+	brass_mat.roughness = 0.26
 
 	var dark_mat := StandardMaterial3D.new()
-	dark_mat.albedo_color = Color("#242C36")
-	dark_mat.metallic = 0.55
-	dark_mat.roughness = 0.40
+	dark_mat.albedo_color = Color("#1E2630")
+	dark_mat.metallic = 0.60
+	dark_mat.roughness = 0.38
 
 	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color("#183E54")
+	glass_mat.albedo_color = Color("#103247")
 	glass_mat.emission_enabled = true
 	glass_mat.emission = Color("#5CE1E6")
-	glass_mat.emission_energy_multiplier = 0.75
-	glass_mat.roughness = 0.12
+	glass_mat.emission_energy_multiplier = 0.85
+	glass_mat.roughness = 0.08
+	glass_mat.metallic = 0.35
+
+	var prop_blur_mat := StandardMaterial3D.new()
+	prop_blur_mat.albedo_color = Color(0.82, 0.90, 0.96, 0.32)
+	prop_blur_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	prop_blur_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	prop_blur_mat.roughness = 0.2
 
 	var glow_cyan := StandardMaterial3D.new()
 	glow_cyan.albedo_color = Color("#80F5FF")
 	glow_cyan.emission_enabled = true
 	glow_cyan.emission = Color("#00F5D4")
-	glow_cyan.emission_energy_multiplier = 2.6
+	glow_cyan.emission_energy_multiplier = 2.8
 
 	var glow_gold := StandardMaterial3D.new()
 	glow_gold.albedo_color = Color("#FFF0A6")
 	glow_gold.emission_enabled = true
 	glow_gold.emission = Color("#FFE66D")
-	glow_gold.emission_energy_multiplier = 2.4
+	glow_gold.emission_energy_multiplier = 2.6
 
 	var red_nav := StandardMaterial3D.new()
 	red_nav.albedo_color = Color("#FF3B5C")
 	red_nav.emission_enabled = true
 	red_nav.emission = Color("#FF3B5C")
-	red_nav.emission_energy_multiplier = 2.2
+	red_nav.emission_energy_multiplier = 2.4
 
 	var green_nav := StandardMaterial3D.new()
 	green_nav.albedo_color = Color("#2CEAA3")
 	green_nav.emission_enabled = true
 	green_nav.emission = Color("#2CEAA3")
-	green_nav.emission_energy_multiplier = 2.2
+	green_nav.emission_energy_multiplier = 2.4
 
 	# Aircraft points toward -Z in local space (standard Godot look_at forward)
-	# Tapered fuselage + nose radome + cockpit
-	_vfx_cyl(0.11, 0.14, 1.35, Vector3(0, 0, 0.05), body_mat, Vector3(90, 0, 0), plane)
-	_vfx_cyl(0.03, 0.11, 0.42, Vector3(0, 0, -0.82), brass_mat, Vector3(90, 0, 0), plane)
-	_vfx_box(Vector3(0.16, 0.08, 0.28), Vector3(0, 0.09, -0.46), glass_mat, Vector3(14, 0, 0), plane)
+	# Sculpted multi-section fuselage: central cabin + tapered tailcone + sleek nose radome
+	_vfx_cyl(0.145, 0.145, 1.05, Vector3(0, 0.01, -0.02), body_mat, Vector3(90, 0, 0), plane)
+	_vfx_cyl(0.06, 0.145, 0.62, Vector3(0, 0.02, 0.78), body_mat, Vector3(90, 0, 0), plane)
+	_vfx_cyl(0.025, 0.138, 0.44, Vector3(0, -0.005, -0.74), body_mat, Vector3(90, 0, 0), plane)
+	_vfx_cyl(0.006, 0.055, 0.14, Vector3(0, -0.01, -0.98), dark_mat, Vector3(90, 0, 0), plane)
 
-	# Swept high wings + twin engines + nav lights
-	_vfx_box(Vector3(2.15, 0.045, 0.34), Vector3(0, 0.06, -0.04), body_mat, Vector3.ZERO, plane)
-	_vfx_box(Vector3(1.95, 0.05, 0.08), Vector3(0, 0.065, -0.18), brass_mat, Vector3.ZERO, plane)
+	# Ventral belly fairing + dorsal avionics spine + gold cheatline stripe
+	_vfx_box(Vector3(0.14, 0.06, 0.86), Vector3(0, -0.10, -0.04), belly_mat, Vector3.ZERO, plane)
+	_vfx_box(Vector3(0.08, 0.055, 0.82), Vector3(0, 0.145, 0.08), belly_mat, Vector3.ZERO, plane)
 	for side in [-1.0, 1.0]:
-		_vfx_cyl(0.065, 0.075, 0.46, Vector3(side * 0.48, 0.01, -0.06), dark_mat, Vector3(90, 0, 0), plane)
-		_vfx_cyl(0.05, 0.05, 0.05, Vector3(side * 0.48, 0.01, 0.19), glow_cyan, Vector3(90, 0, 0), plane)
-		_vfx_box(Vector3(0.06, 0.06, 0.06), Vector3(side * 1.08, 0.06, -0.04), green_nav if side > 0 else red_nav, Vector3.ZERO, plane)
+		_vfx_box(Vector3(0.018, 0.032, 1.12), Vector3(side * 0.142, 0.01, 0.02), brass_mat, Vector3.ZERO, plane)
 
-	# Horizontal tail + twin vertical stabilizers
-	_vfx_box(Vector3(0.76, 0.035, 0.22), Vector3(0, 0.08, 0.64), body_mat, Vector3.ZERO, plane)
+	# Panoramic wrap-around cockpit canopy + brow frame
+	_vfx_box(Vector3(0.19, 0.085, 0.24), Vector3(0, 0.105, -0.49), glass_mat, Vector3(22, 0, 0), plane)
+	_vfx_box(Vector3(0.21, 0.065, 0.14), Vector3(0, 0.105, -0.36), glass_mat, Vector3(6, 0, 0), plane)
+	_vfx_box(Vector3(0.15, 0.03, 0.16), Vector3(0, 0.145, -0.37), dark_mat, Vector3.ZERO, plane)
+
+	# Swept high wings with dihedral, squadron gold stripes, upturned winglets & nav beacons
 	for side in [-1.0, 1.0]:
-		_vfx_box(Vector3(0.04, 0.26, 0.24), Vector3(side * 0.32, 0.20, 0.64), brass_mat, Vector3.ZERO, plane)
+		# Main swept wing panel
+		_vfx_box(Vector3(1.18, 0.042, 0.34), Vector3(side * 0.62, 0.095, 0.02), body_mat, Vector3(0, -side * 9.0, side * 3.5), plane)
+		# Tapered outer wing section
+		_vfx_box(Vector3(0.46, 0.032, 0.22), Vector3(side * 1.24, 0.125, 0.11), body_mat, Vector3(0, -side * 12.0, side * 4.5), plane)
+		# Leading-edge gold/dark de-icer boot + flap accent
+		_vfx_box(Vector3(1.14, 0.045, 0.065), Vector3(side * 0.62, 0.098, -0.12), brass_mat, Vector3(0, -side * 9.0, side * 3.5), plane)
+		# Upturned winglet + wingtip nav light
+		_vfx_box(Vector3(0.028, 0.18, 0.16), Vector3(side * 1.46, 0.20, 0.14), brass_mat, Vector3(12, 0, -side * 18.0), plane)
+		_vfx_cyl(0.028, 0.028, 0.04, Vector3(side * 1.46, 0.13, 0.10), green_nav if side > 0 else red_nav, Vector3(90, 0, 0), plane)
 
-	# Iconic spinning AWACS radar rotodome mounted atop fuselage!
-	_vfx_box(Vector3(0.05, 0.22, 0.12), Vector3(0, 0.18, 0.14), dark_mat, Vector3.ZERO, plane)
+	# Twin under-wing turboprop engine nacelles + spinning propeller discs + glowing exhaust nozzles
+	var props: Array = []
+	for side in [-1.0, 1.0]:
+		var ex: float = float(side) * 0.50
+		_vfx_cyl(0.072, 0.088, 0.56, Vector3(ex, 0.02, -0.06), dark_mat, Vector3(90, 0, 0), plane)
+		_vfx_cyl(0.052, 0.074, 0.16, Vector3(ex, 0.02, -0.39), brass_mat, Vector3(90, 0, 0), plane)
+		_vfx_cyl(0.056, 0.056, 0.06, Vector3(ex, 0.02, 0.23), glow_cyan, Vector3(90, 0, 0), plane)
+		# Spinning propeller hub + blurred disc + 2 visible cross blades
+		var prop := Node3D.new()
+		prop.position = Vector3(ex, 0.02, -0.45)
+		plane.add_child(prop)
+		_vfx_cyl(0.24, 0.24, 0.012, Vector3.ZERO, prop_blur_mat, Vector3(90, 0, 0), prop)
+		_vfx_box(Vector3(0.46, 0.032, 0.016), Vector3.ZERO, dark_mat, Vector3.ZERO, prop)
+		_vfx_box(Vector3(0.032, 0.46, 0.016), Vector3.ZERO, dark_mat, Vector3.ZERO, prop)
+		props.append(prop)
+
+	# Iconic E-2D Hawkeye / KJ-600 dihedral tailplane with 4 canted vertical stabilizers!
+	for side in [-1.0, 1.0]:
+		_vfx_box(Vector3(0.56, 0.032, 0.22), Vector3(side * 0.28, 0.13, 0.86), body_mat, Vector3(0, -side * 8.0, side * 10.0), plane)
+		# Outer vertical tail fin
+		_vfx_box(Vector3(0.032, 0.30, 0.26), Vector3(side * 0.52, 0.26, 0.88), brass_mat, Vector3(14, 0, side * 6.0), plane)
+		# Inner vertical tail fin
+		_vfx_box(Vector3(0.028, 0.24, 0.22), Vector3(side * 0.22, 0.22, 0.85), body_mat, Vector3(14, 0, 0), plane)
+	# Tail strobe beacon
+	_vfx_cyl(0.022, 0.022, 0.04, Vector3(0, 0.04, 1.09), glow_gold, Vector3(90, 0, 0), plane)
+
+	# Iconic spinning AWACS radar rotodome on twin V-struts atop fuselage!
+	for side in [-1.0, 1.0]:
+		_vfx_box(Vector3(0.035, 0.28, 0.12), Vector3(side * 0.09, 0.24, 0.16), dark_mat, Vector3(0, 0, -side * 16.0), plane)
 	var rotodome := Node3D.new()
-	rotodome.position = Vector3(0, 0.32, 0.14)
+	rotodome.position = Vector3(0, 0.39, 0.16)
 	plane.add_child(rotodome)
-	_vfx_cyl(0.42, 0.46, 0.075, Vector3.ZERO, body_mat, Vector3.ZERO, rotodome)
-	_vfx_cyl(0.24, 0.42, 0.04, Vector3(0, 0.055, 0), brass_mat, Vector3.ZERO, rotodome)
-	_vfx_box(Vector3(0.84, 0.04, 0.09), Vector3(0, 0.045, 0), glow_gold, Vector3.ZERO, rotodome)
+	_vfx_cyl(0.46, 0.52, 0.065, Vector3(0, -0.01, 0), body_mat, Vector3.ZERO, rotodome)
+	_vfx_cyl(0.28, 0.46, 0.045, Vector3(0, 0.045, 0), body_mat, Vector3.ZERO, rotodome)
+	_vfx_cyl(0.14, 0.22, 0.03, Vector3(0, 0.075, 0), brass_mat, Vector3.ZERO, rotodome)
+	_vfx_box(Vector3(0.96, 0.038, 0.095), Vector3(0, 0.035, 0), glow_gold, Vector3.ZERO, rotodome)
+	_vfx_cyl(0.035, 0.035, 0.04, Vector3(0, 0.10, 0), red_nav, Vector3.ZERO, rotodome)
 
 	# Downward volumetric golden-cyan radar scanner cone (hidden until sweeping the 3x3 target!)
 	var cone := MeshInstance3D.new()
 	var cmesh := CylinderMesh.new()
 	cmesh.top_radius = 0.14
-	cmesh.bottom_radius = 1.65
+	cmesh.bottom_radius = 1.68
 	cmesh.height = 2.65
 	cmesh.radial_segments = 24
 	cone.mesh = cmesh
@@ -976,7 +1047,7 @@ func _create_awacs_aircraft() -> Dictionary:
 	cone_mat.albedo_color = Color(1.0, 0.90, 0.42, 0.0)
 	cone_mat.emission_enabled = true
 	cone_mat.emission = Color("#5CE1E6")
-	cone_mat.emission_energy_multiplier = 1.25
+	cone_mat.emission_energy_multiplier = 1.35
 	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -984,7 +1055,7 @@ func _create_awacs_aircraft() -> Dictionary:
 	cone.position = Vector3(0, -1.40, -0.05)
 	plane.add_child(cone)
 
-	return {"node": plane, "rotodome": rotodome, "cone_mat": cone_mat}
+	return {"node": plane, "rotodome": rotodome, "props": props, "cone_mat": cone_mat}
 
 func _vfx_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3, parent: Node3D) -> void:
 	var mi := MeshInstance3D.new()
@@ -1077,6 +1148,7 @@ func play_awacs_sonar_flyby(
 	var awacs := _create_awacs_aircraft()
 	var plane: Node3D = awacs["node"]
 	var rotodome: Node3D = awacs["rotodome"]
+	var props: Array = awacs.get("props", [])
 	var cone_mat: StandardMaterial3D = awacs["cone_mat"]
 	plane.position = p0
 	_vfx_container.add_child(plane)
@@ -1087,7 +1159,7 @@ func play_awacs_sonar_flyby(
 		"cells_revealed": false
 	}
 
-	var total_dur := 1.75
+	var total_dur := 2.25
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
 		if not is_instance_valid(plane):
@@ -1107,20 +1179,23 @@ func play_awacs_sonar_flyby(
 			var bank := sin(t * PI * 2.0) * 0.34 * dir_x
 			plane.rotate_object_local(Vector3.FORWARD, bank)
 
-		# Spin AWACS radar rotodome rapidly throughout the flyby!
+		# Spin AWACS radar rotodome & twin propellers rapidly throughout the flyby!
 		rotodome.rotate_y(0.24)
+		for prop in props:
+			if is_instance_valid(prop):
+				prop.rotate_z(0.95)
 
-		# Power on downward golden-cyan scanner cone smoothly during the low-pass sweep (t = 0.28..0.72)
+		# Power on downward golden-cyan scanner cone smoothly during the low-pass sweep (t = 0.25..0.75)
 		var scan_alpha := 0.0
 		if t >= 0.25 and t <= 0.75:
-			scan_alpha = sin(((t - 0.25) / 0.50) * PI) * 0.30
+			scan_alpha = sin(((t - 0.25) / 0.50) * PI) * 0.32
 		cone_mat.albedo_color.a = scan_alpha
 
 		# Wingtip contrails
-		if t - float(state["last_trail"]) >= 0.055:
+		if t - float(state["last_trail"]) >= 0.048:
 			state["last_trail"] = t
-			for wing_x in [-1.05, 1.05]:
-				var wtip := plane.to_global(Vector3(wing_x, 0.05, 0.1))
+			for wing_x in [-1.42, 1.42]:
+				var wtip := plane.to_global(Vector3(wing_x, 0.14, 0.14))
 				_spawn_trail_puff(wtip, Color("#FFE66D") if scan_alpha > 0.05 else Color("#B8E6FF"))
 
 		# Fire expanding sonar rings & staggered 3x3 cell scan flashes right as aircraft crosses target center!

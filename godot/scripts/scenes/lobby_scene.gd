@@ -23,6 +23,16 @@ var _pass_modal_room_code: String = ""
 
 var _pending_msg_type: String = ""
 var _pending_payload: Dictionary = {}
+var _list_refresh_timer: float = 0.0
+
+func _process(delta: float) -> void:
+	if _main_columns != null and _main_columns.visible and NetworkManager.is_connected_to_server():
+		_list_refresh_timer += delta
+		if _list_refresh_timer >= 3.5:
+			_list_refresh_timer = 0.0
+			NetworkManager.send_message("LIST_ROOMS", {})
+	else:
+		_list_refresh_timer = 0.0
 
 func _ready() -> void:
 	_stage = DioramaStage3D.new()
@@ -430,6 +440,8 @@ func _connect_now() -> void:
 func _on_connected() -> void:
 	_status_label.text = "✓ Đã kết nối máy chủ Online PvP! Chọn phòng đang chờ, tạo phòng hoặc Ghép Nhanh."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+	_list_refresh_timer = 0.0
+	NetworkManager.send_message("LIST_ROOMS", {})
 	if _pending_msg_type != "":
 		var t := _pending_msg_type
 		var p := _pending_payload
@@ -488,6 +500,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_main_columns.visible = true
 		_status_label.text = "Đã rời phòng. Chọn phòng khác hoặc tạo phòng mới!"
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+		NetworkManager.send_message("LIST_ROOMS", {})
 
 	elif msg_type == "ROOM_ERROR":
 		_status_label.text = "⚠ " + String(payload.get("message", "Lỗi phòng"))

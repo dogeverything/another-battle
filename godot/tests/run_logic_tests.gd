@@ -39,7 +39,51 @@ func _initialize() -> void:
 	_assert(bool(sr.get("valid", false)) and sr["scannedCells"].size() == 9, "Lyra Chen Sonar scans 3x3 (9 cells)")
 
 	var fr := CommanderSkills.use_fog_skill(b_fog, b_sonar)
-	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 2, "Viktor Krane Fog sets 2 turns")
+	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 3, "Viktor Krane Fog sets 3 turns")
+
+	# 4a. Universal Flare Recon 3x3 (detects presence only, does not reveal exact cell)
+	var b_fl_atk := BoardEngine.create_player_board("SPLITTER")
+	var b_fl_def := BoardEngine.create_player_board("SONAR")
+	BoardEngine.place_unit_on_grid(b_fl_def, "scout", 4, 4, "H")
+	var fl_res := CommanderSkills.use_flare_skill(b_fl_atk, b_fl_def, 4, 4)
+	_assert(bool(fl_res.get("valid", false)) and bool(fl_res.get("enemyDetected", false)), "Flare 3x3 detects enemy presence in area")
+	_assert(not bool(b_fl_def["cells"][4][4]["sonarDetected"]), "Flare does not reveal exact cell position")
+	_assert(int(b_fl_atk["ammo"]["FLARE"]) == 0, "Flare charge consumed")
+
+	# 4a2. Command Base sunk restores 1 random skill for attacker
+	var b_cb_atk := BoardEngine.create_player_board("FOG")
+	var b_cb_def := BoardEngine.create_player_board("SPLITTER")
+	BoardEngine.place_unit_on_grid(b_cb_def, "command_base", 2, 2, "H")
+	BoardEngine.place_unit_on_grid(b_cb_def, "scout", 8, 8, "H") # keep fleet alive after base sinks
+	b_cb_atk["ammo"]["CLUSTER"] = 0
+	b_cb_atk["ammo"]["RICOCHET"] = 0
+	b_cb_atk["ammo"]["FLARE"] = 0
+	b_cb_atk["skillUsed"] = true
+	var cb_last := {}
+	for pt in [{"x": 2, "y": 2}, {"x": 1, "y": 2}, {"x": 3, "y": 2}, {"x": 2, "y": 1}, {"x": 2, "y": 3}]:
+		cb_last = AmmoSystem.resolve_fire_shot(b_cb_atk, b_cb_def, GameConstants.AMMO_STANDARD, int(pt["x"]), int(pt["y"]))
+	var restored = cb_last.get("restoredSkill", null)
+	var atk_restored_ok := false
+	if restored is Dictionary and not restored.is_empty():
+		var rid := String(restored.get("skillId", ""))
+		atk_restored_ok = (not bool(b_cb_atk["skillUsed"])) if rid == "COMMANDER_SKILL" else (int(b_cb_atk["ammo"].get(rid, 0)) == 1)
+	_assert(atk_restored_ok, "Sinking Command Base restores 1 random skill on attacker board")
+
+	# 4a3. Split Command Base: reward triggers ONLY after BOTH split parts are sunk
+	var b_scb_atk := BoardEngine.create_player_board("SONAR")
+	var b_scb_def := BoardEngine.create_player_board("SPLITTER")
+	CommanderSkills.use_splitter_skill(b_scb_def, "command_base")
+	BoardEngine.place_unit_on_grid(b_scb_def, "command_base_split_a", 0, 0, "H") # 3 cells: (0,0),(1,0),(2,0)
+	BoardEngine.place_unit_on_grid(b_scb_def, "command_base_split_b", 0, 2, "H") # 2 cells: (0,2),(1,2)
+	BoardEngine.place_unit_on_grid(b_scb_def, "scout", 8, 8, "H")
+	var scb_r1 := {}
+	for pt in [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 2, "y": 0}]:
+		scb_r1 = AmmoSystem.resolve_fire_shot(b_scb_atk, b_scb_def, GameConstants.AMMO_STANDARD, int(pt["x"]), int(pt["y"]))
+	_assert(scb_r1.get("restoredSkill", null) == null, "Sinking only 1st half of split Command Base does NOT trigger reward")
+	var scb_r2 := {}
+	for pt in [{"x": 0, "y": 2}, {"x": 1, "y": 2}]:
+		scb_r2 = AmmoSystem.resolve_fire_shot(b_scb_atk, b_scb_def, GameConstants.AMMO_STANDARD, int(pt["x"]), int(pt["y"]))
+	_assert(scb_r2.get("restoredSkill", null) is Dictionary, "Sinking 2nd half of split Command Base triggers reward once")
 
 	# 4b. Upgraded Akira Sato Evacuator: relocate damaged unit, clear old traces, hide hits, reveal all on next hit
 	var b_evac := BoardEngine.create_player_board("EVACUATOR")
@@ -67,6 +111,22 @@ func _initialize() -> void:
 
 	var sink_shot := AmmoSystem.resolve_fire_shot(b_enemy, b_evac, GameConstants.AMMO_STANDARD, 6, 5)
 	_assert(bool(bship["isSunk"]) and sink_shot["sunkUnits"].size() == 1, "4th hit sinks relocated battleship")
+
+	# 4c. Trần Đại Nghĩa (TRAPPER - Việt Nam): 6x 1x1 traps, detect at start & on Evacuator move
+	var b_trap := BoardEngine.create_player_board("TRAPPER")
+	var b_opp := BoardEngine.create_player_board("EVACUATOR")
+	BoardEngine.place_unit_on_grid(b_opp, "scout", 2, 2, "H") # (2,2), (3,2)
+	var trap_res := CommanderSkills.use_trapper_skill(b_trap, [
+		{"x": 2, "y": 2}, {"x": 8, "y": 8}, {"x": 0, "y": 9},
+		{"x": 5, "y": 5}, {"x": 9, "y": 0}, {"x": 4, "y": 7}, {"x": 1, "y": 1}
+	])
+	_assert(bool(trap_res.get("valid", false)) and trap_res["traps"].size() == 6, "Trần Đại Nghĩa caps traps at 6")
+	var apply_res := CommanderSkills.apply_planned_traps_to_enemy(b_trap, b_opp)
+	_assert(apply_res["triggeredCells"].size() == 1 and bool(b_opp["cells"][2][2]["trapTriggered"]), "Trap at (2,2) triggers on enemy scout")
+	_assert(bool(b_opp["cells"][8][8]["trapArmed"]) and not bool(b_opp["cells"][8][8]["trapTriggered"]), "Empty trap at (8,8) stays armed")
+	# Opponent evacuates scout onto armed trap (8,8) -> triggers!
+	CommanderSkills.use_evacuator_skill(b_opp, "scout", 8, 8, "H")
+	_assert(bool(b_opp["cells"][8][8]["trapTriggered"]) and not bool(b_opp["cells"][2][2]["trapTriggered"]), "Evacuating onto armed trap (8,8) triggers it")
 
 	# 5. Ammo: Cluster 3x3 & Ricochet +2
 	var b_atk := TacticalAI.setup_ai_board("EVACUATOR")
@@ -101,8 +161,9 @@ func _initialize() -> void:
 			turn = 1 - turn
 	_assert(winner != -1, "Full AI vs AI match finished cleanly in %d shots (winner: P%d)" % [steps, winner + 1])
 
-	# 7. Verify all 6 scene resources load cleanly
+	# 7. Verify all 7 scene resources load cleanly
 	for path in [
+		"res://scenes/splash_scene.tscn",
 		"res://scenes/menu_scene.tscn",
 		"res://scenes/lobby_scene.tscn",
 		"res://scenes/commander_scene.tscn",

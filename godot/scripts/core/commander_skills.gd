@@ -130,6 +130,57 @@ static func use_phantom_skill(board: Dictionary, auto_place: bool = true) -> Dic
 		"phantomUnit": phantom_unit
 	}
 
+static func use_trapper_skill(board: Dictionary, trap_coords: Array) -> Dictionary:
+	if String(board.get("commanderId", "")) != "TRAPPER":
+		return {"valid": false, "reason": "Chỉ huy hiện tại không có kỹ năng Bẫy Cảm Biến."}
+	if trap_coords.is_empty():
+		return {"valid": false, "reason": "Hãy chọn ít nhất 1 ô để đặt bẫy cảm biến!"}
+
+	var unique_traps: Array = []
+	var seen: Dictionary = {}
+	for pt in trap_coords:
+		var tx := int(pt["x"])
+		var ty := int(pt["y"])
+		if not BoardEngine.is_in_bounds(tx, ty):
+			return {"valid": false, "reason": "Tọa độ đặt bẫy nằm ngoài bản đồ."}
+		var key := "%d,%d" % [tx, ty]
+		if not seen.has(key):
+			seen[key] = true
+			unique_traps.append({"x": tx, "y": ty})
+			if unique_traps.size() >= GameConstants.TRAP_MAX_COUNT:
+				break
+
+	board["plannedTraps"] = unique_traps
+	board["skillUsed"] = true
+	return {
+		"valid": true,
+		"skill": "TRAPPER",
+		"traps": unique_traps
+	}
+
+static func apply_planned_traps_to_enemy(trapper_board: Dictionary, enemy_board: Dictionary) -> Dictionary:
+	var traps: Array = trapper_board.get("plannedTraps", [])
+	var triggered: Array = []
+	for pt in traps:
+		var tx := int(pt["x"])
+		var ty := int(pt["y"])
+		if not BoardEngine.is_in_bounds(tx, ty):
+			continue
+		var cell: Dictionary = enemy_board["cells"][ty][tx]
+		if bool(cell.get("isShot", false)):
+			continue
+		cell["trapArmed"] = true
+		var uid = cell.get("unitId", null)
+		if uid != null and String(uid) != "":
+			cell["trapTriggered"] = true
+			triggered.append({"x": tx, "y": ty})
+		else:
+			cell["trapTriggered"] = false
+	return {
+		"armedCount": traps.size(),
+		"triggeredCells": triggered
+	}
+
 static func use_evacuator_skill(
 	board: Dictionary,
 	unit_id: String,
@@ -167,7 +218,7 @@ static func use_evacuator_skill(
 		if old_hit_cells.has(old_key):
 			hit_indices.append(i)
 
-	# Clear old shot/hit/sonar traces on the vacated cells
+	# Clear old shot/hit/sonar traces on the vacated cells (keep trapArmed, clear trapTriggered since unit left)
 	for pt in old_cells:
 		var old_cell: Dictionary = board["cells"][int(pt["y"])][int(pt["x"])]
 		old_cell["isShot"] = false
@@ -175,8 +226,15 @@ static func use_evacuator_skill(
 		old_cell["hiddenHit"] = false
 		old_cell["sonarDetected"] = false
 		old_cell["sonarScanned"] = false
+		old_cell["trapTriggered"] = false
 
 	BoardEngine.place_unit_on_grid(board, String(unit["id"]), new_anchor_x, new_anchor_y, new_orientation, true)
+
+	# Trigger any armed enemy traps on the newly occupied cells
+	for pt in unit["cells"]:
+		var ncell: Dictionary = board["cells"][int(pt["y"])][int(pt["x"])]
+		if bool(ncell.get("trapArmed", false)) and not bool(ncell.get("isShot", false)):
+			ncell["trapTriggered"] = true
 
 	# Preserve hit damage on the unit at its new cells, but keep those hit marks hidden until hit again
 	var new_hit_cells: Array = []
@@ -205,11 +263,11 @@ static func use_evacuator_skill(
 
 static func use_sonar_skill(attacker_board: Dictionary, defender_board: Dictionary, center_x: int, center_y: int) -> Dictionary:
 	if String(attacker_board.get("commanderId", "")) != "SONAR":
-		return {"valid": false, "reason": "Chỉ huy hiện tại không có kỹ năng Đạn Dò Tìm."}
+		return {"valid": false, "reason": "Chỉ huy hiện tại không có kỹ năng Quét Sonar."}
 	if bool(attacker_board.get("skillUsed", false)):
-		return {"valid": false, "reason": "Kỹ năng Đạn Dò Tìm đã được sử dụng!"}
+		return {"valid": false, "reason": "Kỹ năng Quét Sonar đã được sử dụng!"}
 	if not BoardEngine.is_in_bounds(center_x, center_y):
-		return {"valid": false, "reason": "Tọa độ dò tìm nằm ngoài bản đồ."}
+		return {"valid": false, "reason": "Tọa độ quét Sonar nằm ngoài bản đồ."}
 
 	var scanned_cells: Array = []
 	var detected_cells: Array = []
@@ -245,10 +303,79 @@ static func use_fog_skill(attacker_board: Dictionary, defender_board: Dictionary
 		return {"valid": false, "reason": "Kỹ năng Sương Mù đã được sử dụng!"}
 
 	attacker_board["skillUsed"] = true
-	defender_board["fogTurnsRemaining"] = 2
+	defender_board["fogTurnsRemaining"] = 3
 
 	return {
 		"valid": true,
 		"skill": "FOG",
-		"fogTurnsRemaining": 2
+		"fogTurnsRemaining": 3
+	}
+
+static func use_flare_skill(attacker_board: Dictionary, defender_board: Dictionary, center_x: int, center_y: int) -> Dictionary:
+	if int(attacker_board["ammo"].get("FLARE", 0)) <= 0:
+		return {"valid": false, "reason": "Đã hết Pháo Sáng Trinh Sát!"}
+	if not BoardEngine.is_in_bounds(center_x, center_y):
+		return {"valid": false, "reason": "Tọa độ pháo sáng nằm ngoài bản đồ."}
+
+	var scanned_cells: Array = []
+	var enemy_present := false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var cx := center_x + dx
+			var cy := center_y + dy
+			if BoardEngine.is_in_bounds(cx, cy):
+				scanned_cells.append({"x": cx, "y": cy})
+				var cell: Dictionary = defender_board["cells"][cy][cx]
+				var uid = cell.get("unitId", null)
+				if uid != null and String(uid) != "" and not bool(cell.get("isShot", false)):
+					enemy_present = true
+
+	attacker_board["ammo"]["FLARE"] = maxi(0, int(attacker_board["ammo"].get("FLARE", 1)) - 1)
+	return {
+		"valid": true,
+		"skill": "FLARE",
+		"centerX": center_x,
+		"centerY": center_y,
+		"scannedCells": scanned_cells,
+		"enemyDetected": enemy_present
+	}
+
+static func restore_random_skill_on_base_sunk(board: Dictionary, rng: RandomNumberGenerator = null) -> Dictionary:
+	var r := rng
+	if r == null:
+		r = RandomNumberGenerator.new()
+		r.randomize()
+
+	var used_pool: Array = []
+	if int(board["ammo"].get("CLUSTER", 0)) <= 0:
+		used_pool.append({"id": "CLUSTER", "label": "Đạn Chùm 3x3"})
+	if int(board["ammo"].get("RICOCHET", 0)) <= 0:
+		used_pool.append({"id": "RICOCHET", "label": "Đạn Nảy +2"})
+	if int(board["ammo"].get("FLARE", 0)) <= 0:
+		used_pool.append({"id": "FLARE", "label": "Pháo Sáng Trinh Sát"})
+
+	var cid := String(board.get("commanderId", ""))
+	var is_battle_cmd := cid == "EVACUATOR" or cid == "SONAR" or cid == "FOG"
+	if is_battle_cmd and bool(board.get("skillUsed", false)):
+		var cmd := GameConstants.get_commander(cid)
+		used_pool.append({"id": "COMMANDER_SKILL", "label": "Kỹ năng " + String(cmd["skillName"])})
+
+	var pool := used_pool
+	if pool.is_empty():
+		pool = [
+			{"id": "CLUSTER", "label": "Đạn Chùm 3x3"},
+			{"id": "RICOCHET", "label": "Đạn Nảy +2"},
+			{"id": "FLARE", "label": "Pháo Sáng Trinh Sát"}
+		]
+
+	var picked: Dictionary = pool[r.randi_range(0, pool.size() - 1)]
+	var pid := String(picked["id"])
+	if pid == "COMMANDER_SKILL":
+		board["skillUsed"] = false
+	else:
+		board["ammo"][pid] = int(board["ammo"].get(pid, 0)) + 1
+
+	return {
+		"skillId": pid,
+		"skillLabel": String(picked["label"])
 	}

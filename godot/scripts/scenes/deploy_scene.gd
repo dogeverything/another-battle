@@ -9,6 +9,8 @@ var _picked_origin: Dictionary = {} # {id, x, y, ori} when lifted off the 3D boa
 var _orientation: String = "H"
 var _hover_cell: Vector2i = Vector2i(-1, -1)
 var _waiting_online: bool = false
+var _trap_mode: bool = false
+var _planned_traps: Array = []
 
 var _header_lbl: Label
 var _status_lbl: Label
@@ -121,12 +123,17 @@ func _build_ui() -> void:
 	_unit_list_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_unit_list_box)
 
-	# Deploy Skill Button (for Kael Vance SPLITTER or Vespera Noctis PHANTOM)
+	# Deploy Skill Button (for Kael Vance SPLITTER, Vespera Noctis PHANTOM, or Trần Đại Nghĩa TRAPPER)
 	var cid := String(_board["commanderId"])
-	if cid == "SPLITTER" or cid == "PHANTOM":
+	if cid == "SPLITTER" or cid == "PHANTOM" or cid == "TRAPPER":
 		_skill_btn = Button.new()
 		_skill_btn.custom_minimum_size = Vector2(0, 42)
-		_skill_btn.text = "⚡ PHÂN TÁCH ĐƠN VỊ ĐANG CHỌN" if cid == "SPLITTER" else "👻 TRIỆU HỒI THUYỀN MA (3 Ô)"
+		if cid == "SPLITTER":
+			_skill_btn.text = "⚡ PHÂN TÁCH ĐƠN VỊ ĐANG CHỌN"
+		elif cid == "PHANTOM":
+			_skill_btn.text = "👻 TRIỆU HỒI THUYỀN MA (3 Ô)"
+		else:
+			_skill_btn.text = "★ ĐẶT BẪY CẢM BIẾN (0/%d)" % GameConstants.TRAP_MAX_COUNT
 		ThemeHelper.style_button(_skill_btn, cmd["accentColor"], false)
 		_skill_btn.pressed.connect(_on_use_deploy_skill)
 		sv.add_child(_skill_btn)
@@ -147,6 +154,9 @@ func _build_ui() -> void:
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(auto_btn, ThemeHelper.COL_CYAN, false)
 	auto_btn.pressed.connect(func() -> void:
+		if _trap_mode:
+			_auto_pick_traps()
+			return
 		_picked_origin.clear()
 		BoardEngine.auto_place_fleet(_board, true)
 		_selected_unit_id = ""
@@ -160,6 +170,13 @@ func _build_ui() -> void:
 	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(clear_btn, ThemeHelper.COL_CRIMSON, false)
 	clear_btn.pressed.connect(func() -> void:
+		if _trap_mode:
+			_planned_traps.clear()
+			_board["plannedTraps"] = []
+			_board["skillUsed"] = false
+			_status_lbl.text = "Đã xóa toàn bộ bẫy cảm biến. Click chọn lại tối đa %d ô!" % GameConstants.TRAP_MAX_COUNT
+			_refresh_all()
+			return
 		_picked_origin.clear()
 		BoardEngine.clear_all_placements(_board)
 		_select_first_unplaced()
@@ -267,13 +284,28 @@ func _toggle_orientation() -> void:
 	_update_hover_preview(false)
 
 func _refresh_all(animate_lift: bool = false) -> void:
-	_stage.allied_board.sync_from_board(_board, true, false)
+	var cid := String(_board["commanderId"])
+	if _trap_mode:
+		_stage.allied_board.configure(true, "ĐẶT BẪY LÊN BÀN ĐỊCH (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT], false)
+		_stage.allied_board.show_trap_planning(_planned_traps)
+	else:
+		_stage.allied_board.configure(false, "TRIỂN KHAI HẠM ĐỘI 10x10", true)
+		_stage.allied_board.sync_from_board(_board, true, false)
 	_rebuild_unit_list()
 	_ready_btn.disabled = not BoardEngine.are_all_units_placed(_board) or _waiting_online
 	if _skill_btn != null:
-		_skill_btn.disabled = bool(_board.get("skillUsed", false)) or _waiting_online
-		if bool(_board.get("skillUsed", false)):
-			_skill_btn.text = "✓ KỸ NĂNG ĐÃ KÍCH HOẠT"
+		if cid == "TRAPPER":
+			var cmd := GameConstants.get_commander("TRAPPER")
+			_skill_btn.disabled = _waiting_online
+			if _trap_mode:
+				_skill_btn.text = "✓ XONG ĐẶT BẪY (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+			else:
+				_skill_btn.text = "★ ĐẶT BẪY CẢM BIẾN (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+			ThemeHelper.style_button(_skill_btn, cmd["accentColor"], _trap_mode)
+		else:
+			_skill_btn.disabled = bool(_board.get("skillUsed", false)) or _waiting_online
+			if bool(_board.get("skillUsed", false)):
+				_skill_btn.text = "✓ KỸ NĂNG ĐÃ KÍCH HOẠT"
 	_update_hover_preview(animate_lift)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -281,10 +313,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R:
+		if event.keycode == KEY_R and not _trap_mode:
 			_toggle_orientation()
-		elif event.keycode == KEY_ESCAPE and _selected_unit_id != "":
-			_restore_picked_unit()
+		elif event.keycode == KEY_ESCAPE:
+			if _trap_mode:
+				_trap_mode = false
+				_commit_traps_to_board()
+				_status_lbl.text = "Đã quay lại dàn trận hạm đội."
+				_refresh_all()
+			elif _selected_unit_id != "":
+				_restore_picked_unit()
 
 	elif event is InputEventMouseMotion:
 		var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
@@ -299,6 +337,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var cell := _stage.raycast_board_cell(event.position, _stage.allied_board)
 			if cell.x < 0 or cell.y < 0:
+				return
+
+			if _trap_mode:
+				_toggle_trap_cell(cell.x, cell.y)
 				return
 
 			var clicked_uid = _board["cells"][cell.y][cell.x].get("unitId", null)
@@ -330,6 +372,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _update_hover_preview(animate_lift: bool = false) -> void:
 	if _hover_cell.x < 0 or _hover_cell.y < 0:
 		_stage.allied_board.clear_hover()
+		return
+
+	if _trap_mode:
+		_stage.allied_board.show_hover_cells([{"x": _hover_cell.x, "y": _hover_cell.y}], Color("#FACC15"))
 		return
 
 	# Empty hand: highlight hovered placed ship on the 3D board so user knows they can click to lift it
@@ -383,14 +429,70 @@ func _on_use_deploy_skill() -> void:
 			_refresh_all()
 		else:
 			_status_lbl.text = "⚠ " + String(res.get("reason", ""))
+	elif cid == "TRAPPER":
+		if _trap_mode:
+			_trap_mode = false
+			_commit_traps_to_board()
+			_status_lbl.text = "✓ Đã lưu %d/%d bẫy cảm biến! Tiếp tục xếp hạm đội." % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+		else:
+			if not _picked_origin.is_empty():
+				_restore_picked_unit()
+			_trap_mode = true
+			_status_lbl.text = "★ Click chọn tối đa %d ô trên bản đồ địch để đặt Bẫy Cảm Biến 1x1!" % GameConstants.TRAP_MAX_COUNT
+		_refresh_all()
+
+func _toggle_trap_cell(x: int, y: int) -> void:
+	for i in range(_planned_traps.size()):
+		if int(_planned_traps[i]["x"]) == x and int(_planned_traps[i]["y"]) == y:
+			_planned_traps.remove_at(i)
+			AudioManager.play_sfx("splash", 1.5, -12.0)
+			_commit_traps_to_board()
+			_status_lbl.text = "Đã gỡ bẫy tại %s (%d/%d)." % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+			_refresh_all()
+			return
+	if _planned_traps.size() >= GameConstants.TRAP_MAX_COUNT:
+		_status_lbl.text = "⚠ Đã đặt đủ %d bẫy! Click vào ô đã đặt để gỡ bớt." % GameConstants.TRAP_MAX_COUNT
+		return
+	_planned_traps.append({"x": x, "y": y})
+	AudioManager.play_sfx("cannon", 1.8, -10.0)
+	_commit_traps_to_board()
+	_status_lbl.text = "★ Đã đặt bẫy tại %s (%d/%d)." % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+	_refresh_all()
+
+func _auto_pick_traps() -> void:
+	_planned_traps.clear()
+	var pool: Array = []
+	for y in range(GameConstants.GRID_SIZE):
+		for x in range(GameConstants.GRID_SIZE):
+			pool.append({"x": x, "y": y})
+	for _i in range(GameConstants.TRAP_MAX_COUNT):
+		var idx := randi_range(0, pool.size() - 1)
+		_planned_traps.append(pool[idx])
+		pool.remove_at(idx)
+	_commit_traps_to_board()
+	AudioManager.play_sfx("cannon", 1.7, -9.0)
+	_status_lbl.text = "✓ Đã rải ngẫu nhiên %d bẫy cảm biến!" % _planned_traps.size()
+	_refresh_all()
+
+func _commit_traps_to_board() -> void:
+	if _planned_traps.is_empty():
+		_board["plannedTraps"] = []
+		_board["skillUsed"] = false
+	else:
+		CommanderSkills.use_trapper_skill(_board, _planned_traps)
 
 func _on_ready_pressed() -> void:
 	if not BoardEngine.are_all_units_placed(_board):
 		return
+	if String(_board.get("commanderId", "")) == "TRAPPER":
+		_trap_mode = false
+		_commit_traps_to_board()
 
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		GameState.boards[0] = _board
 		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1])
+		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
+		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
 		GameState.current_turn = 0
 		GameState.go_to_scene("res://scenes/battle_scene.tscn")
 
@@ -400,6 +502,8 @@ func _on_ready_pressed() -> void:
 			GameState.active_setup_player = 1
 			GameState.go_to_scene("res://scenes/deploy_scene.tscn")
 		else:
+			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
+			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
 			GameState.current_turn = 0
 			GameState.go_to_scene("res://scenes/battle_scene.tscn")
 

@@ -13,6 +13,7 @@ var _socket: WebSocketPeer = null
 var _was_connected: bool = false
 var _connecting: bool = false
 var _connect_timer: float = 0.0
+var _ping_timer: float = 0.0
 
 func _ready() -> void:
 	if OS.has_feature("web"):
@@ -75,12 +76,19 @@ func _process(delta: float) -> void:
 		if _connecting:
 			_connecting = false
 			_was_connected = true
+			_ping_timer = 0.0
 			connected.emit()
+		_ping_timer += delta
+		if _ping_timer >= 15.0:
+			_ping_timer = 0.0
+			send_message("PING", {})
 		while _socket.get_available_packet_count() > 0:
 			var raw := _socket.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(raw)
 			if parsed is Dictionary:
 				var msg_type := String(parsed.get("type", ""))
+				if msg_type == "PONG":
+					continue
 				var payload: Dictionary = parsed.get("payload", {}) if parsed.get("payload", {}) is Dictionary else {}
 				if msg_type != "":
 					message_received.emit(msg_type, payload)

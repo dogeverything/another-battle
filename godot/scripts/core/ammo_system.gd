@@ -10,6 +10,8 @@ static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dicti
 
 	cell["isShot"] = true
 	cell["sonarDetected"] = false
+	cell["trapArmed"] = false
+	cell["trapTriggered"] = false
 
 	var uid = cell.get("unitId", null)
 	if uid == null or String(uid) == "":
@@ -116,7 +118,7 @@ static func resolve_fire_shot(
 		if cluster_coords.is_empty():
 			return {"valid": false, "reason": "Toàn bộ vùng 3x3 này đều đã bị bắn!"}
 
-		attacker_board["ammo"]["CLUSTER"] = 0
+		attacker_board["ammo"]["CLUSTER"] = maxi(0, int(attacker_board["ammo"].get("CLUSTER", 1)) - 1)
 		for pt in cluster_coords:
 			var res := apply_cell_impact(defender_board, int(pt["x"]), int(pt["y"]))
 			if not res.is_empty():
@@ -128,7 +130,7 @@ static func resolve_fire_shot(
 		if bool(defender_board["cells"][target_y][target_x]["isShot"]):
 			return {"valid": false, "reason": "Ô mục tiêu đầu tiên đã bị bắn trước đó!"}
 
-		attacker_board["ammo"]["RICOCHET"] = 0
+		attacker_board["ammo"]["RICOCHET"] = maxi(0, int(attacker_board["ammo"].get("RICOCHET", 1)) - 1)
 
 		var primary_res := apply_cell_impact(defender_board, target_x, target_y)
 		if not primary_res.is_empty():
@@ -167,6 +169,25 @@ static func resolve_fire_shot(
 
 	var game_over := BoardEngine.is_fleet_defeated(defender_board)
 
+	# If defender's Command Base (whole or BOTH split parts) was fully sunk on this shot, restore 1 random skill for attacker
+	var restored_skill = null
+	if not game_over and not sunk_units.is_empty():
+		var sunk_a_base_part := false
+		for su in sunk_units:
+			var su_id := String(su.get("id", ""))
+			if su_id == "command_base" or su_id.begins_with("command_base_split_"):
+				sunk_a_base_part = true
+				break
+		if sunk_a_base_part:
+			var all_base_parts_sunk := true
+			for u in defender_board.get("units", []):
+				var uid := String(u.get("id", ""))
+				if (uid == "command_base" or uid.begins_with("command_base_split_")) and not bool(u.get("isSunk", false)):
+					all_base_parts_sunk = false
+					break
+			if all_base_parts_sunk:
+				restored_skill = CommanderSkills.restore_random_skill_on_base_sunk(attacker_board, r)
+
 	if not any_hit and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
 		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)
 
@@ -180,5 +201,6 @@ static func resolve_fire_shot(
 		"keepTurn": any_hit and not game_over,
 		"sunkUnits": sunk_units,
 		"revealedDecoys": revealed_decoys,
+		"restoredSkill": restored_skill,
 		"gameOver": game_over
 	}

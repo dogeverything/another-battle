@@ -1,4 +1,4 @@
-import { GRID_SIZE, COMMANDER_LIST } from './constants.js';
+import { GRID_SIZE, COMMANDER_LIST, TRAP_MAX_COUNT } from './constants.js';
 import {
   createPlayerBoard,
   isInBounds,
@@ -8,6 +8,7 @@ import {
 import {
   useSplitterSkill,
   usePhantomSkill,
+  useTrapperSkill,
   useEvacuatorSkill,
   useSonarSkill,
   useFogSkill
@@ -35,6 +36,19 @@ export function setupAIBoard(commanderId, rng = Math.random) {
     useSplitterSkill(board, targetId);
   } else if (chosenCmd === 'PHANTOM') {
     usePhantomSkill(board, false);
+  } else if (chosenCmd === 'TRAPPER') {
+    const allCells = [];
+    for (let ty = 0; ty < GRID_SIZE; ty++) {
+      for (let tx = 0; tx < GRID_SIZE; tx++) {
+        allCells.push({ x: tx, y: ty });
+      }
+    }
+    const picked = [];
+    for (let i = 0; i < TRAP_MAX_COUNT && allCells.length > 0; i++) {
+      const idx = Math.floor(rng() * allCells.length);
+      picked.push(allCells.splice(idx, 1)[0]);
+    }
+    useTrapperSkill(board, picked);
   }
 
   autoPlaceFleet(board, true, rng);
@@ -167,7 +181,7 @@ export function chooseAIShot(aiBoard, playerBoard, rng = Math.random) {
     for (let y = 0; y < GRID_SIZE; y++) {
       for (let x = 0; x < GRID_SIZE; x++) {
         const c = playerBoard.cells[y][x];
-        if (!c.isShot && c.sonarDetected) {
+        if (!c.isShot && (c.sonarDetected || c.trapTriggered)) {
           sonarTargets.push({ x, y });
         }
       }

@@ -1,0 +1,120 @@
+extends Node
+
+const MIN_SPLASH_TIME := 2.0
+const FADE_OUT_TIME := 0.35
+const BG_COLOR := Color(0.0235, 0.0588, 0.0941, 1.0)
+
+var _progress_bar: ProgressBar
+var _status_lbl: Label
+var _pct_lbl: Label
+
+func _ready() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+
+	var bg := ColorRect.new()
+	bg.color = BG_COLOR
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+
+	var splash_tex := TextureRect.new()
+	splash_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	splash_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	splash_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	splash_tex.texture = ThemeHelper.load_texture_safe("res://assets/splash/boot_splash.png")
+	root.add_child(splash_tex)
+
+	# Bottom Naval CIC Loading Bar
+	var bar_box := VBoxContainer.new()
+	bar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bar_box.offset_left = -260
+	bar_box.offset_right = 260
+	bar_box.offset_top = -82
+	bar_box.offset_bottom = -26
+	bar_box.add_theme_constant_override("separation", 6)
+	root.add_child(bar_box)
+
+	var label_row := HBoxContainer.new()
+	bar_box.add_child(label_row)
+
+	_status_lbl = ThemeHelper.make_label("ĐANG KHỞI TẠO HỆ THỐNG RADAR...", 13, ThemeHelper.COL_TEXT_DIM)
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_row.add_child(_status_lbl)
+
+	_pct_lbl = ThemeHelper.make_label("0%", 13, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	label_row.add_child(_pct_lbl)
+
+	_progress_bar = ProgressBar.new()
+	_progress_bar.min_value = 0.0
+	_progress_bar.max_value = 100.0
+	_progress_bar.value = 0.0
+	_progress_bar.show_percentage = false
+	_progress_bar.custom_minimum_size = Vector2(0, 12)
+
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.06, 0.11, 0.18, 0.92)
+	bar_bg.border_color = Color(0.83, 0.64, 0.35, 0.65)
+	bar_bg.set_border_width_all(1)
+	bar_bg.set_corner_radius_all(6)
+
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = ThemeHelper.COL_CYAN
+	bar_fill.set_corner_radius_all(5)
+
+	_progress_bar.add_theme_stylebox_override("background", bar_bg)
+	_progress_bar.add_theme_stylebox_override("fill", bar_fill)
+	bar_box.add_child(_progress_bar)
+
+	# Animate loading bar smoothly over MIN_SPLASH_TIME while pre-warming real assets
+	var start_ms := Time.get_ticks_msec()
+	var tw_bar := create_tween()
+	tw_bar.tween_method(_set_progress, 0.0, 100.0, MIN_SPLASH_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+	# Stage 1: Fonts & UI icons
+	_status_lbl.text = "ĐANG NẠP GIAO DIỆN & FONT CHIẾN THUẬT..."
+	ThemeHelper.get_display_font()
+	ThemeHelper.get_button_font()
+	ThemeHelper.get_body_font()
+	ThemeHelper.get_arsenal_icon(0)
+	await get_tree().process_frame
+
+	# Stage 2: Pre-warm core scenes into GameState._scene_cache
+	_status_lbl.text = "ĐANG KHỞI TẠO SA BÀN HẢI CHIẾN 3D..."
+	for spath in [
+		"res://scenes/menu_scene.tscn",
+		"res://scenes/commander_scene.tscn",
+		"res://scenes/deploy_scene.tscn",
+		"res://scenes/battle_scene.tscn"
+	]:
+		var ps := load(spath)
+		if ps is PackedScene:
+			GameState._scene_cache[spath] = ps
+		await get_tree().process_frame
+
+	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
+
+	var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
+	var wait_time := maxf(0.0, MIN_SPLASH_TIME - elapsed)
+	if wait_time > 0.0:
+		await get_tree().create_timer(wait_time).timeout
+
+	_set_progress(100.0)
+	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
+
+	# Smooth fade-out into Main Menu
+	var tw_out := create_tween()
+	tw_out.set_parallel(true)
+	tw_out.tween_property(splash_tex, "modulate:a", 0.0, FADE_OUT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw_out.tween_property(bar_box, "modulate:a", 0.0, FADE_OUT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await tw_out.finished
+	GameState.go_to_scene("res://scenes/menu_scene.tscn")
+
+func _set_progress(v: float) -> void:
+	if _progress_bar != null:
+		_progress_bar.value = v
+	if _pct_lbl != null:
+		_pct_lbl.text = "%d%%" % int(round(v))

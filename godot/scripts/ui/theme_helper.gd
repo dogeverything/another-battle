@@ -17,6 +17,10 @@ static var _button_font: Font = null
 static var _body_font: Font = null
 static var _fallback_fonts: Array[Font] = []
 static var _fallbacks_loaded: bool = false
+static var _texture_cache: Dictionary = {}
+static var _card_portrait_cache: Dictionary = {}
+static var _arsenal_icon_cache: Dictionary = {}
+static var _button_style_cache: Dictionary = {}
 
 static func get_fallback_fonts() -> Array[Font]:
 	if not _fallbacks_loaded:
@@ -82,32 +86,40 @@ static func make_panel_style(
 	return sb
 
 static func style_button(btn: Button, accent: Color = COL_CYAN, filled: bool = false) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = accent.darkened(0.45) if filled else Color(0.08, 0.14, 0.22, 0.92)
-	normal.border_color = accent if filled else Color(accent.r, accent.g, accent.b, 0.65)
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(8)
-	normal.content_margin_left = 14
-	normal.content_margin_right = 14
-	normal.content_margin_top = 8
-	normal.content_margin_bottom = 8
+	var cache_key := "%s_%s" % [accent.to_html(true), "1" if filled else "0"]
+	var styles: Array
+	if _button_style_cache.has(cache_key):
+		styles = _button_style_cache[cache_key]
+	else:
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = accent.darkened(0.45) if filled else Color(0.08, 0.14, 0.22, 0.92)
+		normal.border_color = accent if filled else Color(accent.r, accent.g, accent.b, 0.65)
+		normal.set_border_width_all(2)
+		normal.set_corner_radius_all(8)
+		normal.content_margin_left = 14
+		normal.content_margin_right = 14
+		normal.content_margin_top = 8
+		normal.content_margin_bottom = 8
 
-	var hover := normal.duplicate()
-	hover.bg_color = accent.darkened(0.25) if filled else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.96)
-	hover.border_color = accent.lightened(0.25)
+		var hover := normal.duplicate()
+		hover.bg_color = accent.darkened(0.25) if filled else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.96)
+		hover.border_color = accent.lightened(0.25)
 
-	var pressed := normal.duplicate()
-	pressed.bg_color = accent.darkened(0.55)
-	pressed.border_color = accent
+		var pressed := normal.duplicate()
+		pressed.bg_color = accent.darkened(0.55)
+		pressed.border_color = accent
 
-	var disabled := normal.duplicate()
-	disabled.bg_color = Color(0.08, 0.10, 0.14, 0.6)
-	disabled.border_color = Color(0.3, 0.35, 0.4, 0.35)
+		var disabled := normal.duplicate()
+		disabled.bg_color = Color(0.08, 0.10, 0.14, 0.6)
+		disabled.border_color = Color(0.3, 0.35, 0.4, 0.35)
 
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", disabled)
+		styles = [normal, hover, pressed, disabled]
+		_button_style_cache[cache_key] = styles
+
+	btn.add_theme_stylebox_override("normal", styles[0])
+	btn.add_theme_stylebox_override("hover", styles[1])
+	btn.add_theme_stylebox_override("pressed", styles[2])
+	btn.add_theme_stylebox_override("disabled", styles[3])
 	btn.add_theme_color_override("font_color", COL_TEXT)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.5, 0.55, 0.8))
@@ -147,6 +159,8 @@ static func make_title_label(text: String, font_size: int = 36, color: Color = C
 static func load_texture_safe(res_path: String) -> Texture2D:
 	if res_path == "":
 		return null
+	if _texture_cache.has(res_path):
+		return _texture_cache[res_path]
 	var base_tex: Texture2D = null
 	if ResourceLoader.exists(res_path):
 		var res = load(res_path)
@@ -170,8 +184,43 @@ static func load_texture_safe(res_path: String) -> Texture2D:
 			var atlas := AtlasTexture.new()
 			atlas.atlas = base_tex
 			atlas.region = Rect2(fr.position.x * sz.x, fr.position.y * sz.y, fr.size.x * sz.x, fr.size.y * sz.y)
+			_texture_cache[res_path] = atlas
 			return atlas
+	_texture_cache[res_path] = base_tex
 	return base_tex
+
+static func load_portrait_card_texture(cmd_id: String) -> Texture2D:
+	if _card_portrait_cache.has(cmd_id):
+		return _card_portrait_cache[cmd_id]
+	var cmd := GameConstants.get_commander(cmd_id)
+	var res_path := String(cmd.get("portraitPath", ""))
+	if res_path == "":
+		return null
+	var base_tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var res = load(res_path)
+		if res is Texture2D:
+			base_tex = res
+	if base_tex == null:
+		return null
+
+	var sz := base_tex.get_size()
+	var atlas := AtlasTexture.new()
+	atlas.atlas = base_tex
+	if cmd.has("cardRect"):
+		var cr: Rect2 = cmd["cardRect"]
+		atlas.region = Rect2(cr.position.x * sz.x, cr.position.y * sz.y, cr.size.x * sz.x, cr.size.y * sz.y)
+	else:
+		var fr: Rect2 = cmd.get("faceRect", Rect2(0.15, 0.02, 0.70, 0.70))
+		# Vertical portrait crop centered on face X, preserving full face + hair + shoulders without side-clipping
+		var face_cx := fr.position.x + fr.size.x * 0.5
+		var crop_w := clampf(maxf(fr.size.x, 0.72), 0.66, 0.92)
+		var crop_x := clampf(face_cx - crop_w * 0.5, 0.0, 1.0 - crop_w)
+		var crop_y := 0.0
+		var crop_h := 0.96
+		atlas.region = Rect2(crop_x * sz.x, crop_y * sz.y, crop_w * sz.x, crop_h * sz.y)
+	_card_portrait_cache[cmd_id] = atlas
+	return atlas
 
 static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: Vector2 = Vector2(68, 68)) -> PanelContainer:
 	var frame := PanelContainer.new()
@@ -199,6 +248,8 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 	return frame
 
 static func get_arsenal_icon(slot_index: int) -> Texture2D:
+	if _arsenal_icon_cache.has(slot_index):
+		return _arsenal_icon_cache[slot_index]
 	var sheet := load_texture_safe("res://assets/icons/icons_arsenal_2x2.jpg")
 	if sheet == null:
 		return null
@@ -212,5 +263,6 @@ static func get_arsenal_icon(slot_index: int) -> Texture2D:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = sheet
 	atlas.region = Rect2(col * hw + pad_x, row * hh + pad_y, hw - pad_x * 2.0, hh - pad_y * 2.0)
+	_arsenal_icon_cache[slot_index] = atlas
 	return atlas
 

@@ -13,9 +13,12 @@ import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
   useSplitterSkill,
   usePhantomSkill,
+  useTrapperSkill,
+  applyPlannedTrapsToEnemy,
   useEvacuatorSkill,
   useSonarSkill,
-  useFogSkill
+  useFogSkill,
+  useFlareSkill
 } from '../src/shared/CommanderSkills.js';
 
 console.log('===============================================================');
@@ -183,12 +186,80 @@ console.log('===============================================================\n')
   const pFog = createPlayerBoard('FOG');
   const fogRes = useFogSkill(pFog, pSonar);
   assert.equal(fogRes.valid, true);
-  assert.equal(pSonar.fogTurnsRemaining, 2, 'Opponent must have 2 turns of fog');
+  assert.equal(pSonar.fogTurnsRemaining, 3, 'Opponent must have 3 turns of fog');
 
-  // Opponent misses -> fog decrements to 1
+  // Opponent misses -> fog decrements to 2
   resolveFireShot(pSonar, pFog, 'STANDARD', 9, 9);
-  assert.equal(pSonar.fogTurnsRemaining, 1);
-  console.log('  ✓ [TEST 5] Chỉ huy Akira Sato (Di tản), Lyra Chen (Đạn dò tìm 3x3), Viktor Krane (Sương mù 2 lượt) hoạt động chuẩn xác.');
+  assert.equal(pSonar.fogTurnsRemaining, 2);
+
+  // Flare Recon 3x3: reports presence only without setting sonarDetected
+  const pFlareAtk = createPlayerBoard('SPLITTER');
+  const pFlareDef = createPlayerBoard('SONAR');
+  placeUnitOnGrid(pFlareDef, 'scout', 4, 4, 'H');
+  const flRes = useFlareSkill(pFlareAtk, pFlareDef, 4, 4);
+  assert.equal(flRes.valid, true);
+  assert.equal(flRes.enemyDetected, true);
+  assert.equal(pFlareDef.cells[4][4].sonarDetected, false);
+  assert.equal(pFlareAtk.ammo.FLARE, 0);
+
+  // Command Base sunk restores 1 random skill for attacker
+  const pCbAtk = createPlayerBoard('FOG');
+  const pCbDef = createPlayerBoard('SPLITTER');
+  placeUnitOnGrid(pCbDef, 'command_base', 2, 2, 'H');
+  placeUnitOnGrid(pCbDef, 'scout', 8, 8, 'H');
+  pCbAtk.ammo.CLUSTER = 0;
+  pCbAtk.ammo.RICOCHET = 0;
+  pCbAtk.ammo.FLARE = 0;
+  pCbAtk.skillUsed = true;
+  let cbLast = null;
+  for (const pt of [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 1 }, { x: 2, y: 3 }]) {
+    cbLast = resolveFireShot(pCbAtk, pCbDef, 'STANDARD', pt.x, pt.y);
+  }
+  assert.ok(cbLast.restoredSkill && cbLast.restoredSkill.skillId, 'Command Base sunk must restore 1 random skill');
+  if (cbLast.restoredSkill.skillId === 'COMMANDER_SKILL') {
+    assert.equal(pCbAtk.skillUsed, false);
+  } else {
+    assert.equal(pCbAtk.ammo[cbLast.restoredSkill.skillId], 1);
+  }
+
+  // Split Command Base: reward triggers ONLY when BOTH split parts are sunk
+  const pScbAtk = createPlayerBoard('SONAR');
+  const pScbDef = createPlayerBoard('SPLITTER');
+  useSplitterSkill(pScbDef, 'command_base');
+  placeUnitOnGrid(pScbDef, 'command_base_split_a', 0, 0, 'H');
+  placeUnitOnGrid(pScbDef, 'command_base_split_b', 0, 2, 'H');
+  placeUnitOnGrid(pScbDef, 'scout', 8, 8, 'H');
+  let scb1 = null;
+  for (const pt of [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]) {
+    scb1 = resolveFireShot(pScbAtk, pScbDef, 'STANDARD', pt.x, pt.y);
+  }
+  assert.equal(scb1.restoredSkill, null, 'Sinking 1st half of split Command Base must not trigger reward');
+  let scb2 = null;
+  for (const pt of [{ x: 0, y: 2 }, { x: 1, y: 2 }]) {
+    scb2 = resolveFireShot(pScbAtk, pScbDef, 'STANDARD', pt.x, pt.y);
+  }
+  assert.ok(scb2.restoredSkill && scb2.restoredSkill.skillId, 'Sinking 2nd half of split Command Base must trigger reward');
+
+  // 6th Commander: Trần Đại Nghĩa (TRAPPER - Việt Nam) 6x 1x1 traps
+  const pTrap = createPlayerBoard('TRAPPER');
+  const pOpp = createPlayerBoard('EVACUATOR');
+  placeUnitOnGrid(pOpp, 'scout', 2, 2, 'H'); // (2,2), (3,2)
+  const trapRes = useTrapperSkill(pTrap, [
+    { x: 2, y: 2 }, { x: 8, y: 8 }, { x: 0, y: 9 },
+    { x: 5, y: 5 }, { x: 9, y: 0 }, { x: 4, y: 7 }, { x: 1, y: 1 }
+  ]);
+  assert.equal(trapRes.valid, true);
+  assert.equal(trapRes.traps.length, 6, 'Trần Đại Nghĩa must cap traps at 6');
+  const applied = applyPlannedTrapsToEnemy(pTrap, pOpp);
+  assert.equal(applied.triggeredCells.length, 1);
+  assert.equal(pOpp.cells[2][2].trapTriggered, true);
+  assert.equal(pOpp.cells[8][8].trapArmed, true);
+  assert.equal(pOpp.cells[8][8].trapTriggered, false);
+  // Evacuating into armed trap triggers it
+  useEvacuatorSkill(pOpp, 'scout', 8, 8, 'H');
+  assert.equal(pOpp.cells[8][8].trapTriggered, true);
+  assert.equal(pOpp.cells[2][2].trapTriggered, false);
+  console.log('  ✓ [TEST 5] Chỉ huy Akira Sato (Di tản), Lyra Chen (Sonar), Viktor Krane (Sương mù), Trần Đại Nghĩa (6 Bẫy 1x1) hoạt động chuẩn xác.');
 }
 
 console.log('\n===============================================================');

@@ -1,4 +1,4 @@
-import { PHANTOM_SHIP_TEMPLATE } from './constants.js';
+import { PHANTOM_SHIP_TEMPLATE, TRAP_MAX_COUNT, COMMANDERS } from './constants.js';
 import {
   isInBounds,
   canPlaceUnit,
@@ -155,6 +155,69 @@ export function usePhantomSkill(board, autoPlace = true) {
 }
 
 /**
+ * DEPLOYMENT SKILL 3: Trần Đại Nghĩa - BẪY CẢM BIẾN (TRAPPER)
+ * Places up to 6 1x1 sensor traps on the opponent's 10x10 board during deployment.
+ */
+export function useTrapperSkill(board, trapCoords = []) {
+  if (board.commanderId !== 'TRAPPER') {
+    return { valid: false, reason: 'Chỉ huy hiện tại không có kỹ năng Bẫy Cảm Biến.' };
+  }
+  if (!Array.isArray(trapCoords) || trapCoords.length === 0) {
+    return { valid: false, reason: 'Hãy chọn ít nhất 1 ô để đặt bẫy cảm biến!' };
+  }
+
+  const uniqueTraps = [];
+  const seen = new Set();
+  for (const pt of trapCoords) {
+    const tx = Number(pt.x);
+    const ty = Number(pt.y);
+    if (!isInBounds(tx, ty)) {
+      return { valid: false, reason: 'Tọa độ đặt bẫy nằm ngoài bản đồ.' };
+    }
+    const key = `${tx},${ty}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueTraps.push({ x: tx, y: ty });
+      if (uniqueTraps.length >= TRAP_MAX_COUNT) break;
+    }
+  }
+
+  board.plannedTraps = uniqueTraps;
+  board.skillUsed = true;
+  return {
+    valid: true,
+    skill: 'TRAPPER',
+    traps: uniqueTraps
+  };
+}
+
+/**
+ * Applies a player's planned traps onto the opponent's board at battle start.
+ */
+export function applyPlannedTrapsToEnemy(trapperBoard, enemyBoard) {
+  const traps = Array.isArray(trapperBoard.plannedTraps) ? trapperBoard.plannedTraps : [];
+  const triggeredCells = [];
+  for (const pt of traps) {
+    const tx = Number(pt.x);
+    const ty = Number(pt.y);
+    if (!isInBounds(tx, ty)) continue;
+    const cell = enemyBoard.cells[ty][tx];
+    if (cell.isShot) continue;
+    cell.trapArmed = true;
+    if (cell.unitId) {
+      cell.trapTriggered = true;
+      triggeredCells.push({ x: tx, y: ty });
+    } else {
+      cell.trapTriggered = false;
+    }
+  }
+  return {
+    armedCount: traps.length,
+    triggeredCells
+  };
+}
+
+/**
  * BATTLE SKILL 3: Akira Sato - DI TẢN (EVACUATOR)
  * Relocates any unsunk friendly unit (including damaged ones) to a new valid unshot location.
  * Preserves existing hit segments as hidden hits, clears old shot traces, and reveals all hits when struck again.
@@ -198,7 +261,7 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
     }
   }
 
-  // Clear old shot/hit/sonar traces on the vacated cells
+  // Clear old shot/hit/sonar traces on the vacated cells (keep trapArmed, clear trapTriggered since unit left)
   for (const pt of oldCells) {
     const oldCell = board.cells[pt.y][pt.x];
     oldCell.isShot = false;
@@ -206,11 +269,20 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
     oldCell.hiddenHit = false;
     oldCell.sonarDetected = false;
     oldCell.sonarScanned = false;
+    oldCell.trapTriggered = false;
   }
 
   placeUnitOnGrid(board, unit.id, newAnchorX, newAnchorY, newOrientation, {
     forbidShotCells: true
   });
+
+  // Trigger any armed enemy traps on the newly occupied cells
+  for (const pt of unit.cells) {
+    const ncell = board.cells[pt.y][pt.x];
+    if (ncell.trapArmed && !ncell.isShot) {
+      ncell.trapTriggered = true;
+    }
+  }
 
   // Preserve hit damage at new cells as hidden hits until enemy hits the unit again
   const newHitCells = [];
@@ -238,18 +310,18 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
 }
 
 /**
- * BATTLE SKILL 4: Lyra Chen - ĐẠN DÒ TÌM (SONAR)
+ * BATTLE SKILL 4: Lyra Chen - QUÉT SONAR (SONAR)
  * Scans a 3x3 area on the enemy board and reveals which unshot cells contain enemy units.
  */
 export function useSonarSkill(attackerBoard, defenderBoard, centerX, centerY) {
   if (attackerBoard.commanderId !== 'SONAR') {
-    return { valid: false, reason: 'Chỉ huy hiện tại không có kỹ năng Đạn Dò Tìm.' };
+    return { valid: false, reason: 'Chỉ huy hiện tại không có kỹ năng Quét Sonar.' };
   }
   if (attackerBoard.skillUsed) {
-    return { valid: false, reason: 'Kỹ năng Đạn Dò Tìm đã được sử dụng!' };
+    return { valid: false, reason: 'Kỹ năng Quét Sonar đã được sử dụng!' };
   }
   if (!isInBounds(centerX, centerY)) {
-    return { valid: false, reason: 'Tọa độ dò tìm nằm ngoài bản đồ.' };
+    return { valid: false, reason: 'Tọa độ quét Sonar nằm ngoài bản đồ.' };
   }
 
   const scannedCells = [];
@@ -297,12 +369,88 @@ export function useFogSkill(attackerBoard, defenderBoard) {
   }
 
   attackerBoard.skillUsed = true;
-  defenderBoard.fogTurnsRemaining = 2;
+  defenderBoard.fogTurnsRemaining = 3;
 
   return {
     valid: true,
     skill: 'FOG',
     fogTurnsRemaining: defenderBoard.fogTurnsRemaining
+  };
+}
+
+/**
+ * UNIVERSAL TACTICAL SKILL: PHÁO SÁNG TRINH SÁT (FLARE 3x3)
+ * Scans a 3x3 region and reports ONLY whether an enemy unit is present (no exact cell revealed).
+ */
+export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
+  if ((attackerBoard.ammo.FLARE || 0) <= 0) {
+    return { valid: false, reason: 'Đã hết Pháo Sáng Trinh Sát!' };
+  }
+  if (!isInBounds(centerX, centerY)) {
+    return { valid: false, reason: 'Tọa độ pháo sáng nằm ngoài bản đồ.' };
+  }
+
+  const scannedCells = [];
+  let enemyDetected = false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = centerX + dx;
+      const cy = centerY + dy;
+      if (isInBounds(cx, cy)) {
+        scannedCells.push({ x: cx, y: cy });
+        const cell = defenderBoard.cells[cy][cx];
+        if (cell.unitId && !cell.isShot) {
+          enemyDetected = true;
+        }
+      }
+    }
+  }
+
+  attackerBoard.ammo.FLARE = Math.max(0, (attackerBoard.ammo.FLARE || 1) - 1);
+  return {
+    valid: true,
+    skill: 'FLARE',
+    centerX,
+    centerY,
+    scannedCells,
+    enemyDetected
+  };
+}
+
+/**
+ * Restores 1 random skill/tactical charge on `board` when its Command Base is sunk.
+ */
+export function restoreRandomSkillOnBaseSunk(board, rng = Math.random) {
+  const usedPool = [];
+  if ((board.ammo.CLUSTER || 0) <= 0) usedPool.push({ id: 'CLUSTER', label: 'Đạn Chùm 3x3' });
+  if ((board.ammo.RICOCHET || 0) <= 0) usedPool.push({ id: 'RICOCHET', label: 'Đạn Nảy +2' });
+  if ((board.ammo.FLARE || 0) <= 0) usedPool.push({ id: 'FLARE', label: 'Pháo Sáng Trinh Sát' });
+
+  const cid = board.commanderId || '';
+  const isBattleCmd = cid === 'EVACUATOR' || cid === 'SONAR' || cid === 'FOG';
+  if (isBattleCmd && board.skillUsed) {
+    const cmd = COMMANDERS[cid];
+    usedPool.push({ id: 'COMMANDER_SKILL', label: `Kỹ năng ${cmd ? cmd.skillName : cid}` });
+  }
+
+  const pool = usedPool.length > 0
+    ? usedPool
+    : [
+        { id: 'CLUSTER', label: 'Đạn Chùm 3x3' },
+        { id: 'RICOCHET', label: 'Đạn Nảy +2' },
+        { id: 'FLARE', label: 'Pháo Sáng Trinh Sát' }
+      ];
+
+  const picked = pool[Math.floor(rng() * pool.length)];
+  if (picked.id === 'COMMANDER_SKILL') {
+    board.skillUsed = false;
+  } else {
+    board.ammo[picked.id] = (board.ammo[picked.id] || 0) + 1;
+  }
+
+  return {
+    skillId: picked.id,
+    skillLabel: picked.label
   };
 }
 

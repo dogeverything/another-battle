@@ -42,7 +42,9 @@ export function createPlayerBoard(commanderId = 'SPLITTER') {
         isHit: false,
         hiddenHit: false,
         sonarDetected: false,
-        sonarScanned: false
+        sonarScanned: false,
+        trapArmed: false,
+        trapTriggered: false
       });
     }
     cells.push(row);
@@ -55,10 +57,12 @@ export function createPlayerBoard(commanderId = 'SPLITTER') {
     ammo: {
       STANDARD: Infinity,
       CLUSTER: 1,
-      RICOCHET: 1
+      RICOCHET: 1,
+      FLARE: 1
     },
     skillUsed: false,
-    fogTurnsRemaining: 0
+    fogTurnsRemaining: 0,
+    plannedTraps: []
   };
 }
 

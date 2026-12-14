@@ -16,6 +16,11 @@ var _recoil_offset: float = 0.0
 static var _steel_shader: Shader = null
 static var _phantom_shader: Shader = null
 static var _carrier_deck_tex: Texture2D = null
+static var _faction_mats_cache: Dictionary = {}
+static var _box_mesh_cache: Dictionary = {}
+static var _cyl_mesh_cache: Dictionary = {}
+static var _sphere_mesh_cache: Dictionary = {}
+static var _torus_mesh_cache: Dictionary = {}
 
 func _ready() -> void:
 	_bob_phase = randf() * TAU
@@ -93,31 +98,37 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 	if _phantom_shader == null:
 		_phantom_shader = load("res://shaders/phantom_spectral.gdshader")
 
-	var cmd := GameConstants.get_commander(commander_id)
-	var hull_col: Color = cmd.get("hullColor", Color("#9FB2C2"))
-	var deck_col: Color = cmd.get("deckColor", Color("#465461"))
-	var sec_col: Color = cmd.get("secondaryColor", Color("#24527A"))
-	var trim_col: Color = cmd.get("trimColor", Color("#00D8E8"))
+	var mat_key := "%s_%s_%s_%s_%s" % [commander_id, str(is_sunk), str(ghost_mode), str(ghost_valid), str(is_decoy)]
+	var mats: Dictionary
+	if _faction_mats_cache.has(mat_key):
+		mats = _faction_mats_cache[mat_key]
+	else:
+		var cmd := GameConstants.get_commander(commander_id)
+		var hull_col: Color = cmd.get("hullColor", Color("#9FB2C2"))
+		var deck_col: Color = cmd.get("deckColor", Color("#465461"))
+		var sec_col: Color = cmd.get("secondaryColor", Color("#24527A"))
+		var trim_col: Color = cmd.get("trimColor", Color("#00D8E8"))
 
-	if is_sunk:
-		hull_col = Color("#24282E")
-		deck_col = Color("#2A2625")
-		sec_col = Color("#3D2524")
-		trim_col = Color("#6B2828")
+		if is_sunk:
+			hull_col = Color("#24282E")
+			deck_col = Color("#2A2625")
+			sec_col = Color("#3D2524")
+			trim_col = Color("#6B2828")
 
-	var mats := {
-		"hull": _make_steel_mat(hull_col, 0.42, 0.70, 0.0, ghost_mode, ghost_valid, is_decoy),
-		"deck": _make_steel_mat(deck_col, 0.22, 0.84, 1.0, ghost_mode, ghost_valid, is_decoy),
-		"sec": _make_steel_mat(sec_col, 0.38, 0.66, 0.0, ghost_mode, ghost_valid, is_decoy),
-		"gunmetal": _make_steel_mat(Color("#2E353E"), 0.72, 0.46, 0.0, ghost_mode, ghost_valid, is_decoy),
-		"boot": _make_steel_mat(Color("#5C2323"), 0.18, 0.80, 0.0, ghost_mode, ghost_valid, is_decoy),
-		"glass": _make_std_mat(Color("#1A3A4F"), 0.75, 0.14, ghost_mode, ghost_valid, is_decoy, true, 0.42),
-		"white": _make_steel_mat(Color("#E3E9EE"), 0.15, 0.72, 1.0, ghost_mode, ghost_valid, is_decoy),
-		"lifeboat": _make_std_mat(Color("#E6EBF0"), 0.1, 0.6, ghost_mode, ghost_valid, is_decoy, false),
-		"trim": _make_std_mat(trim_col, 0.4, 0.30, ghost_mode, ghost_valid, is_decoy, true, 1.15),
-		"red_nav": _make_std_mat(Color("#FF3B5C"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2),
-		"green_nav": _make_std_mat(Color("#2CEAA3"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2)
-	}
+		mats = {
+			"hull": _make_steel_mat(hull_col, 0.42, 0.70, 0.0, ghost_mode, ghost_valid, is_decoy),
+			"deck": _make_steel_mat(deck_col, 0.22, 0.84, 1.0, ghost_mode, ghost_valid, is_decoy),
+			"sec": _make_steel_mat(sec_col, 0.38, 0.66, 0.0, ghost_mode, ghost_valid, is_decoy),
+			"gunmetal": _make_steel_mat(Color("#2E353E"), 0.72, 0.46, 0.0, ghost_mode, ghost_valid, is_decoy),
+			"boot": _make_steel_mat(Color("#5C2323"), 0.18, 0.80, 0.0, ghost_mode, ghost_valid, is_decoy),
+			"glass": _make_std_mat(Color("#1A3A4F"), 0.75, 0.14, ghost_mode, ghost_valid, is_decoy, true, 0.42),
+			"white": _make_steel_mat(Color("#E3E9EE"), 0.15, 0.72, 1.0, ghost_mode, ghost_valid, is_decoy),
+			"lifeboat": _make_std_mat(Color("#E6EBF0"), 0.1, 0.6, ghost_mode, ghost_valid, is_decoy, false),
+			"trim": _make_std_mat(trim_col, 0.4, 0.30, ghost_mode, ghost_valid, is_decoy, true, 1.15),
+			"red_nav": _make_std_mat(Color("#FF3B5C"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2),
+			"green_nav": _make_std_mat(Color("#2CEAA3"), 0.1, 0.25, ghost_mode, ghost_valid, is_decoy, true, 1.2)
+		}
+		_faction_mats_cache[mat_key] = mats
 
 	var unit_type := String(unit.get("type", "ship"))
 	var size := int(unit.get("size", 2))
@@ -128,7 +139,7 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 	elif is_decoy and not ghost_mode:
 		_build_phantom_decoy(size, mats)
 		if orientation == "V":
-			_model_root.rotation.y = -PI * 0.5
+			_model_root.rotation.y = - PI * 0.5
 	else:
 		if is_decoy and ghost_mode:
 			_build_phantom_decoy(size, mats, ghost_valid)
@@ -144,7 +155,7 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 			_build_gunboat(commander_id, mats)
 
 		if orientation == "V":
-			_model_root.rotation.y = -PI * 0.5
+			_model_root.rotation.y = - PI * 0.5
 
 # ==============================================================================
 # MATERIALS & PRIMITIVE HELPERS
@@ -211,8 +222,12 @@ func _make_std_mat(
 
 func _add_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
+	var key := "%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
+	var box: BoxMesh = _box_mesh_cache.get(key, null)
+	if box == null:
+		box = BoxMesh.new()
+		box.size = size
+		_box_mesh_cache[key] = box
 	mi.mesh = box
 	mi.material_override = mat
 	mi.position = pos
@@ -222,11 +237,15 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vec
 
 func _add_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null, segs: int = 14) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = top_r
-	cyl.bottom_radius = bot_r
-	cyl.height = height
-	cyl.radial_segments = segs
+	var key := "%.3f_%.3f_%.3f_%d" % [top_r, bot_r, height, segs]
+	var cyl: CylinderMesh = _cyl_mesh_cache.get(key, null)
+	if cyl == null:
+		cyl = CylinderMesh.new()
+		cyl.top_radius = top_r
+		cyl.bottom_radius = bot_r
+		cyl.height = height
+		cyl.radial_segments = segs
+		_cyl_mesh_cache[key] = cyl
 	mi.mesh = cyl
 	mi.material_override = mat
 	mi.position = pos
@@ -236,9 +255,13 @@ func _add_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Mate
 
 func _add_sphere(radius: float, pos: Vector3, mat: Material, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = radius
-	sph.height = radius * 2.0
+	var key := "%.3f" % radius
+	var sph: SphereMesh = _sphere_mesh_cache.get(key, null)
+	if sph == null:
+		sph = SphereMesh.new()
+		sph.radius = radius
+		sph.height = radius * 2.0
+		_sphere_mesh_cache[key] = sph
 	mi.mesh = sph
 	mi.material_override = mat
 	mi.position = pos
@@ -247,11 +270,15 @@ func _add_sphere(radius: float, pos: Vector3, mat: Material, parent: Node3D = nu
 
 func _add_torus(inner_r: float, outer_r: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = inner_r
-	t.outer_radius = outer_r
-	t.rings = 20
-	t.ring_segments = 10
+	var key := "%.3f_%.3f" % [inner_r, outer_r]
+	var t: TorusMesh = _torus_mesh_cache.get(key, null)
+	if t == null:
+		t = TorusMesh.new()
+		t.inner_radius = inner_r
+		t.outer_radius = outer_r
+		t.rings = 20
+		t.ring_segments = 10
+		_torus_mesh_cache[key] = t
 	mi.mesh = t
 	mi.material_override = mat
 	mi.position = pos
@@ -363,6 +390,17 @@ func _add_faction_hull(commander_id: String, length: float, width: float, height
 			_add_cyl(0.065, 0.085, 0.22, Vector3(cx - length * 0.45, 0.16, side * 0.14), mats["gunmetal"], Vector3(0, 0, 90))
 			_add_cyl(0.048, 0.048, 0.05, Vector3(cx - length * 0.51, 0.16, side * 0.14), mats["trim"], Vector3(0, 0, 90))
 
+	elif commander_id == "TRAPPER":
+		# 6. TRẦN ĐẠI NGHĨA (VIỆT NAM) — GEPARD STEALTH COASTAL MINELAYER FRIGATE
+		_add_hull_piece(length - 0.04, width * 0.88, 0.07, Vector3(cx, 0.0, 0), mats["boot"], 0.84)
+		_add_hull_piece(length, width * 0.94, height, Vector3(cx, 0.06, 0), mats["hull"], 0.86)
+		_add_hull_piece(length - 0.14, width * 0.82, 0.03, Vector3(cx, 0.06 + height, 0), mats["deck"], 1.0)
+		# Red-and-gold flank stripes + twin aft sea-mine / sensor buoy launcher rails
+		for side in [-1.0, 1.0]:
+			_add_box(Vector3(length * 0.62, 0.045, 0.045), Vector3(cx + 0.06, 0.08 + height * 0.72, side * width * 0.44), mats["sec"])
+			_add_box(Vector3(length * 0.24, 0.035, 0.05), Vector3(cx - length * 0.26, 0.09 + height, side * width * 0.34), mats["gunmetal"])
+			_add_sphere(0.055, Vector3(cx - length * 0.34, 0.14 + height, side * width * 0.34), mats["trim"])
+
 	elif commander_id == "SONAR":
 		# 4. LYRA CHEN — AEGIS RECONNAISSANCE / AWACS HULL
 		_add_hull_piece(length - 0.04, width * 0.90, 0.07, Vector3(cx, 0.0, 0), mats["boot"], 0.86)
@@ -423,6 +461,15 @@ func _add_faction_bridge(commander_id: String, pos: Vector3, scale_f: float, mat
 		_add_box(Vector3(0.05, 0.07, 0.24) * scale_f, pos + Vector3(0.16 * scale_f, 0.32 * scale_f, 0), mats["glass"], Vector3(0, 0, 18))
 		_add_box(Vector3(0.54, 0.04, 0.10) * scale_f, pos + Vector3(-0.10 * scale_f, 0.44 * scale_f, 0), mats["sec"])
 		_add_cyl(0.02, 0.04, 0.36 * scale_f, pos + Vector3(-0.18 * scale_f, 0.56 * scale_f, 0), mats["gunmetal"], Vector3(0, 0, 22))
+
+	elif commander_id == "TRAPPER":
+		# Sleek Vietnamese stealth frigate bridge with red-gold star beacon mast
+		_add_box(Vector3(0.70, 0.26, 0.38) * scale_f, pos + Vector3(0, 0.13 * scale_f, 0), mats["hull"])
+		_add_box(Vector3(0.46, 0.20, 0.30) * scale_f, pos + Vector3(0.06 * scale_f, 0.34 * scale_f, 0), mats["hull"])
+		_add_box(Vector3(0.04, 0.06, 0.26) * scale_f, pos + Vector3(0.30 * scale_f, 0.36 * scale_f, 0), mats["glass"])
+		_add_box(Vector3(0.48, 0.045, 0.32) * scale_f, pos + Vector3(0.06 * scale_f, 0.46 * scale_f, 0), mats["sec"])
+		_add_cyl(0.028, 0.045, 0.38 * scale_f, pos + Vector3(-0.08 * scale_f, 0.60 * scale_f, 0), mats["gunmetal"])
+		_add_sphere(0.065 * scale_f, pos + Vector3(-0.08 * scale_f, 0.80 * scale_f, 0), mats["trim"])
 
 	elif commander_id == "SONAR":
 		# Recon AEGIS bridge topped with twin white geodesic radomes + rotating AWACS rotodome!

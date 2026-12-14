@@ -5,6 +5,7 @@ const GRID_SIZE := 10
 const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
 const ROW_LABELS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
 const TOTAL_BASE_CELLS := 22
+const TRAP_MAX_COUNT := 6
 
 const MODE_ONLINE_PVP := "ONLINE_PVP"
 const MODE_LOCAL_PVP := "LOCAL_PVP"
@@ -13,6 +14,7 @@ const MODE_PVE_AI := "PVE_AI"
 const AMMO_STANDARD := "STANDARD"
 const AMMO_CLUSTER := "CLUSTER"
 const AMMO_RICOCHET := "RICOCHET"
+const SKILL_FLARE := "FLARE"
 
 const UNIT_TEMPLATES := [
 	{
@@ -192,7 +194,8 @@ const COMMANDERS := {
 		"secondaryColor": Color("#24527A"),
 		"trimColor": Color("#00D8E8"),
 		"quote": "\"Chia nhỏ đội hình, nhân đôi bất ngờ chiến thuật!\"",
-		"description": "Chia 1 đơn vị lớn (> 1 ô) thành 2 đơn vị nhỏ hơn độc lập khi thiết kế đội hình."
+		"description": "Chia 1 đơn vị lớn (> 1 ô) thành 2 đơn vị nhỏ hơn độc lập khi thiết kế đội hình.",
+		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 72, "defense": 88, "tactics": 90}
 	},
 	"PHANTOM": {
 		"id": "PHANTOM",
@@ -211,7 +214,28 @@ const COMMANDERS := {
 		"secondaryColor": Color("#5B3A82"),
 		"trimColor": Color("#C97BFF"),
 		"quote": "\"Thứ chúng thấy trên radar chỉ là cái bóng của tử thần.\"",
-		"description": "Thêm 1 Thuyền Ma dài 3 ô làm mồi nhử. Khi bị bắn vẫn báo TRÚNG cho tới khi cả 3 ô bị hạ."
+		"description": "Thêm 1 Thuyền Ma dài 3 ô làm mồi nhử. Khi bị bắn vẫn báo TRÚNG cho tới khi cả 3 ô bị hạ.",
+		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 68, "defense": 92, "tactics": 85}
+	},
+	"TRAPPER": {
+		"id": "TRAPPER",
+		"name": "Trần Đại Nghĩa",
+		"title": "Bậc Thầy Quân Giới",
+		"faction": "Việt Nam",
+		"skillName": "Bẫy Cảm Biến",
+		"phase": "DEPLOY",
+		"phaseLabel": "Kỹ năng Dàn Trận",
+		"portraitPath": "res://assets/commanders/tran_dai_nghia.jpg",
+		"faceRect": Rect2(0.16, 0.02, 0.68, 0.68),
+		"voicePrefix": "tran_dai_nghia",
+		"accentColor": Color("#FACC15"),
+		"hullColor": Color("#DCE3E8"),
+		"deckColor": Color("#384754"),
+		"secondaryColor": Color("#DA251D"),
+		"trimColor": Color("#FFCD00"),
+		"quote": "\"Mọi hải trình của địch đều đã nằm trong thiên la địa võng.\"",
+		"description": "Đặt 6 bẫy cảm biến 1x1 lên bàn đối phương khi dàn trận. Ô có đơn vị địch xếp vào sẽ lập tức phát sáng báo vị trí (kể cả khi địch Di Tản vào).",
+		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 86, "defense": 76, "tactics": 94}
 	},
 	"EVACUATOR": {
 		"id": "EVACUATOR",
@@ -230,18 +254,20 @@ const COMMANDERS := {
 		"secondaryColor": Color("#B83238"),
 		"trimColor": Color("#36E0C8"),
 		"quote": "\"Không kẻ địch nào khóa được tọa độ của hạm đội ta!\"",
-		"description": "Di dời 1 đơn vị chưa chìm (kể cả đã trúng đạn) sang vị trí chưa bị bắn, xóa dấu vết đạn cũ và tạm ẩn vết trúng đạn cho tới khi bị bắn trúng lại."
+		"description": "Di dời 1 đơn vị chưa chìm (kể cả đã trúng đạn) sang vị trí chưa bị bắn, xóa dấu vết đạn cũ và tạm ẩn vết trúng đạn cho tới khi bị bắn trúng lại.",
+		"stats": {"difficulty": "Khó", "difficultyStars": 4, "attack": 70, "defense": 95, "tactics": 92}
 	},
 	"SONAR": {
 		"id": "SONAR",
 		"name": "Lyra Chen",
 		"title": "Mắt Thần Sonar",
 		"faction": "Biệt Đội Trinh Sát Viễn Đông",
-		"skillName": "Đạn Dò Tìm",
+		"skillName": "Quét Sonar",
 		"phase": "BATTLE",
 		"phaseLabel": "Chủ Động Trong Trận",
 		"portraitPath": "res://assets/commanders/lyra_chen.jpg",
-		"faceRect": Rect2(0.12, 0.04, 0.78, 0.78),
+		"faceRect": Rect2(0.24, 0.04, 0.66, 0.66),
+		"cardRect": Rect2(0.26, 0.0, 0.64, 0.96),
 		"voicePrefix": "lyra_chen",
 		"accentColor": Color("#FFD166"),
 		"hullColor": Color("#C7BDA4"),
@@ -249,7 +275,8 @@ const COMMANDERS := {
 		"secondaryColor": Color("#B8893A"),
 		"trimColor": Color("#F2C94C"),
 		"quote": "\"Sóng âm đã khóa mục tiêu. Khai hỏa chính xác!\"",
-		"description": "Bắn 1 phát đạn dò tìm phát hiện mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn."
+		"description": "Gọi phi cơ AWACS quét Sonar phát hiện chính xác mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn.",
+		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 95, "defense": 68, "tactics": 84}
 	},
 	"FOG": {
 		"id": "FOG",
@@ -268,11 +295,12 @@ const COMMANDERS := {
 		"secondaryColor": Color("#C94C18"),
 		"trimColor": Color("#74C7EC"),
 		"quote": "\"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù.\"",
-		"description": "Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 2 lượt liên tiếp."
+		"description": "Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 3 lượt liên tiếp.",
+		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 74, "defense": 90, "tactics": 86}
 	}
 }
 
-const COMMANDER_ORDER := ["SPLITTER", "PHANTOM", "EVACUATOR", "SONAR", "FOG"]
+const COMMANDER_ORDER := ["SPLITTER", "PHANTOM", "TRAPPER", "EVACUATOR", "SONAR", "FOG"]
 
 static func get_commander(cmd_id: String) -> Dictionary:
 	if COMMANDERS.has(cmd_id):

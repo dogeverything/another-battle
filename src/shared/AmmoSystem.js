@@ -1,5 +1,6 @@
 import { GRID_SIZE } from './constants.js';
 import { isInBounds, isFleetDefeated } from './BoardEngine.js';
+import { restoreRandomSkillOnBaseSunk } from './CommanderSkills.js';
 
 /**
  * Fires a single cell impact and returns detailed result for that cell
@@ -11,6 +12,8 @@ export function applyCellImpact(targetBoard, x, y) {
 
   cell.isShot = true;
   cell.sonarDetected = false;
+  cell.trapArmed = false;
+  cell.trapTriggered = false;
 
   if (!cell.unitId) {
     cell.isHit = false;
@@ -121,7 +124,7 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
       return { valid: false, reason: 'Toàn bộ vùng 3x3 này đều đã bị bắn!' };
     }
 
-    attackerBoard.ammo.CLUSTER = 0;
+    attackerBoard.ammo.CLUSTER = Math.max(0, (attackerBoard.ammo.CLUSTER || 1) - 1);
     for (const pt of clusterCoords) {
       const res = applyCellImpact(defenderBoard, pt.x, pt.y);
       if (res) impacts.push(res);
@@ -134,7 +137,7 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
       return { valid: false, reason: 'Ô mục tiêu đầu tiên đã bị bắn trước đó!' };
     }
 
-    attackerBoard.ammo.RICOCHET = 0;
+    attackerBoard.ammo.RICOCHET = Math.max(0, (attackerBoard.ammo.RICOCHET || 1) - 1);
 
     // 1. Primary impact
     const primaryRes = applyCellImpact(defenderBoard, targetX, targetY);
@@ -172,6 +175,27 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
   const revealedDecoys = impacts.filter((imp) => imp.decoyRevealed).map((imp) => imp.decoyRevealed);
   const gameOver = isFleetDefeated(defenderBoard);
 
+  // If defender's Command Base (whole or BOTH split parts) was fully sunk on this shot, restore 1 random skill for attacker
+  let restoredSkill = null;
+  if (!gameOver && sunkUnits.length > 0) {
+    const sunkABasePart = sunkUnits.some((su) => {
+      const id = String(su?.id || '');
+      return id === 'command_base' || id.startsWith('command_base_split_');
+    });
+    if (sunkABasePart) {
+      const allBasePartsSunk = (defenderBoard.units || []).every((u) => {
+        const id = String(u?.id || '');
+        if (id === 'command_base' || id.startsWith('command_base_split_')) {
+          return Boolean(u.isSunk);
+        }
+        return true;
+      });
+      if (allBasePartsSunk) {
+        restoredSkill = restoreRandomSkillOnBaseSunk(attackerBoard, rng);
+      }
+    }
+  }
+
   // If attacker was under enemy Fog of War and their turn ends (no bonus turn), decrement fog counter
   if (!anyHit && attackerBoard.fogTurnsRemaining > 0) {
     attackerBoard.fogTurnsRemaining = Math.max(0, attackerBoard.fogTurnsRemaining - 1);
@@ -187,6 +211,7 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     keepTurn: anyHit && !gameOver,
     sunkUnits,
     revealedDecoys,
+    restoredSkill,
     gameOver
   };
 }

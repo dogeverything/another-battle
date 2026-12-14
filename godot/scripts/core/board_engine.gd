@@ -42,7 +42,9 @@ static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary
 				"isHit": false,
 				"hiddenHit": false,
 				"sonarDetected": false,
-				"sonarScanned": false
+				"sonarScanned": false,
+				"trapArmed": false,
+				"trapTriggered": false
 			})
 		cells.append(row)
 
@@ -53,10 +55,12 @@ static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary
 		"ammo": {
 			"STANDARD": 999,
 			"CLUSTER": 1,
-			"RICOCHET": 1
+			"RICOCHET": 1,
+			"FLARE": 1
 		},
 		"skillUsed": false,
-		"fogTurnsRemaining": 0
+		"fogTurnsRemaining": 0,
+		"plannedTraps": []
 	}
 
 static func is_in_bounds(x: int, y: int) -> bool:
@@ -224,12 +228,18 @@ static func normalize_board(raw: Dictionary) -> Dictionary:
 	b["commanderId"] = String(b.get("commanderId", "SPLITTER"))
 	b["skillUsed"] = bool(b.get("skillUsed", false))
 	b["fogTurnsRemaining"] = int(b.get("fogTurnsRemaining", 0))
+	var norm_traps: Array = []
+	for tp in b.get("plannedTraps", []):
+		if tp is Dictionary:
+			norm_traps.append({"x": int(tp.get("x", 0)), "y": int(tp.get("y", 0))})
+	b["plannedTraps"] = norm_traps
 
 	var ammo: Dictionary = b.get("ammo", {})
 	b["ammo"] = {
 		"STANDARD": 999,
 		"CLUSTER": int(ammo.get("CLUSTER", 0)) if ammo.get("CLUSTER", null) != null else 0,
-		"RICOCHET": int(ammo.get("RICOCHET", 0)) if ammo.get("RICOCHET", null) != null else 0
+		"RICOCHET": int(ammo.get("RICOCHET", 0)) if ammo.get("RICOCHET", null) != null else 0,
+		"FLARE": int(ammo.get("FLARE", 0)) if ammo.get("FLARE", null) != null else 0
 	}
 
 	var cells: Array = b.get("cells", [])
@@ -243,6 +253,8 @@ static func normalize_board(raw: Dictionary) -> Dictionary:
 			c["hiddenHit"] = bool(c.get("hiddenHit", false))
 			c["sonarDetected"] = bool(c.get("sonarDetected", false))
 			c["sonarScanned"] = bool(c.get("sonarScanned", false))
+			c["trapArmed"] = bool(c.get("trapArmed", false))
+			c["trapTriggered"] = bool(c.get("trapTriggered", false))
 			if c.get("unitId", null) != null:
 				c["unitId"] = String(c["unitId"])
 

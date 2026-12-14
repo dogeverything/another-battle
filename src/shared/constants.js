@@ -8,6 +8,7 @@ export const COL_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
 export const ROW_LABELS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
 export const TOTAL_BASE_CELLS = 22;
+export const TRAP_MAX_COUNT = 6;
 
 export const GAME_MODES = {
   ONLINE_PVP: 'ONLINE_PVP',
@@ -202,6 +203,21 @@ export const COMMANDERS = {
     quote: '"Thứ chúng thấy trên radar chỉ là cái bóng của tử thần."',
     description: 'Thêm 1 Thuyền Ma dài 3 ô làm mồi nhử. Khi bị bắn vẫn báo TRÚNG cho tới khi cả 3 ô bị hạ.'
   },
+  TRAPPER: {
+    id: 'TRAPPER',
+    name: 'Trần Đại Nghĩa',
+    title: 'Bậc Thầy Quân Giới',
+    faction: 'Việt Nam',
+    skillName: 'Bẫy Cảm Biến',
+    phase: 'DEPLOY',
+    phaseLabel: 'Kỹ năng Dàn Trận',
+    portraitKey: 'cmd_tran_dai_nghia',
+    portraitAsset: 'assets/commanders/tran_dai_nghia.jpg',
+    accentColor: '#FACC15',
+    hexColor: 0xfacc15,
+    quote: '"Mọi hải trình của địch đều đã nằm trong thiên la địa võng."',
+    description: 'Đặt 6 bẫy cảm biến 1x1 lên bàn đối phương khi dàn trận. Ô có đơn vị địch xếp vào sẽ lập tức phát sáng báo vị trí (kể cả khi địch Di Tản vào).'
+  },
   EVACUATOR: {
     id: 'EVACUATOR',
     name: 'Akira Sato',
@@ -220,7 +236,7 @@ export const COMMANDERS = {
     id: 'SONAR',
     name: 'Lyra Chen',
     title: 'Mắt Thần Sonar',
-    skillName: 'Đạn Dò Tìm',
+    skillName: 'Quét Sonar',
     phase: 'BATTLE',
     phaseLabel: 'Chủ Động Trong Trận',
     portraitKey: 'cmd_lyra_chen',
@@ -228,7 +244,7 @@ export const COMMANDERS = {
     accentColor: '#FFE66D',
     hexColor: 0xffe66d,
     quote: '"Sóng âm đã khóa mục tiêu. Khai hỏa chính xác!"',
-    description: 'Bắn 1 phát đạn dò tìm phát hiện mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn.'
+    description: 'Gọi phi cơ AWACS quét Sonar phát hiện chính xác mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn.'
   },
   FOG: {
     id: 'FOG',
@@ -242,7 +258,7 @@ export const COMMANDERS = {
     accentColor: '#94A3B8',
     hexColor: 0x94a3b8,
     quote: '"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù."',
-    description: 'Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 2 lượt liên tiếp.'
+    description: 'Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 3 lượt liên tiếp.'
   }
 };
 

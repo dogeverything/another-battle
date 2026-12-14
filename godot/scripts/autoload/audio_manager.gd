@@ -176,15 +176,20 @@ func play_sfx(key: String, pitch_scale: float = 1.0, volume_db: float = -5.0) ->
 	_sfx_pool[0].volume_db = volume_db
 	_sfx_pool[0].play()
 
+var _voice_cache: Dictionary = {}
+
 func play_commander_voice(commander_id: String, variant: String = "select") -> void:
 	if muted:
 		return
 	var cmd := GameConstants.get_commander(commander_id)
 	var prefix := String(cmd.get("voicePrefix", "kael_vance"))
 	var path := "res://assets/sound/voices/%s_%s.wav" % [prefix, variant]
-	if ResourceLoader.exists(path):
-		var stream = load(path)
+	var stream = _voice_cache.get(path, null)
+	if stream == null and ResourceLoader.exists(path):
+		stream = load(path)
 		if stream != null:
-			_voice_player.stop()
-			_voice_player.stream = stream
-			_voice_player.play()
+			_voice_cache[path] = stream
+	if stream != null:
+		_voice_player.stop()
+		_voice_player.stream = stream
+		_voice_player.play()
