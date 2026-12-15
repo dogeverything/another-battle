@@ -103,9 +103,10 @@ func _build_ui() -> void:
 	)
 	header.add_child(back_btn)
 
-	# Server bar
+	# Server bar (visible on local/desktop builds only; hidden on deployed Web builds)
 	var srv_row := HBoxContainer.new()
 	srv_row.add_theme_constant_override("separation", 8)
+	srv_row.visible = not OS.has_feature("web")
 	vbox.add_child(srv_row)
 	srv_row.add_child(ThemeHelper.make_label("Server:", 13, ThemeHelper.COL_TEXT_DIM))
 	_server_input = LineEdit.new()
