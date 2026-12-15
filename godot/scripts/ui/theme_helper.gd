@@ -330,6 +330,16 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 static func get_arsenal_icon(slot_index: int) -> Texture2D:
 	if _arsenal_icon_cache.has(slot_index):
 		return _arsenal_icon_cache[slot_index]
+	if slot_index == 2:
+		var torp := load_texture_safe("res://assets/icons/icon_torpedo.png")
+		if torp != null:
+			_arsenal_icon_cache[slot_index] = torp
+			return torp
+	elif slot_index == 4:
+		var flare := load_texture_safe("res://assets/icons/icon_flare.png")
+		if flare != null:
+			_arsenal_icon_cache[slot_index] = flare
+			return flare
 	var sheet := load_texture_safe("res://assets/icons/icons_arsenal_2x2.jpg")
 	if sheet == null:
 		return null

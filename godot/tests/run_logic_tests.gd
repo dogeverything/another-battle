@@ -39,7 +39,12 @@ func _initialize() -> void:
 	_assert(bool(sr.get("valid", false)) and sr["scannedCells"].size() == 9, "Lyra Chen Sonar scans 3x3 (9 cells)")
 
 	var fr := CommanderSkills.use_fog_skill(b_fog, b_sonar)
-	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 3, "Viktor Krane Fog sets 3 turns")
+	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 2, "Viktor Krane Fog sets 2 turns")
+	var blocked_flare := CommanderSkills.use_flare_skill(b_sonar, b_fog, 4, 4)
+	_assert(not bool(blocked_flare.get("valid", false)), "Flare is blocked while under Arctic Fog")
+	var fog_shot := AmmoSystem.resolve_fire_shot(b_sonar, b_fog, GameConstants.AMMO_STANDARD, 4, 4)
+	_assert(bool(fog_shot.get("fogDeflected", false)) and not bool(fog_shot.get("anyHit", true)), "Fog deflects opponent shot to guaranteed MISS")
+	_assert(int(b_sonar["fogTurnsRemaining"]) == 1, "Fog decrements to 1 after deflected shot")
 
 	# 4a. Universal Flare Recon 3x3 (detects presence only, does not reveal exact cell)
 	var b_fl_atk := BoardEngine.create_player_board("SPLITTER")

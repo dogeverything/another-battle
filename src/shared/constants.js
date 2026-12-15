@@ -141,8 +141,8 @@ export const PHANTOM_SHIP_TEMPLATE = {
 export const AMMO_TYPES = {
   STANDARD: {
     id: 'STANDARD',
-    name: 'Đạn Thường (1x1)',
-    shortName: 'Đạn 1x1',
+    name: 'Pháo 1x1',
+    shortName: 'Pháo 1x1',
     infinite: true,
     maxCharges: Infinity,
     radius: 0,
@@ -152,25 +152,25 @@ export const AMMO_TYPES = {
   },
   CLUSTER: {
     id: 'CLUSTER',
-    name: 'Đạn Chùm (3x3)',
-    shortName: 'Đạn Chùm 3x3',
+    name: 'Tên Lửa 3x3',
+    shortName: 'Tên Lửa 3x3',
     infinite: false,
     maxCharges: 1,
     radius: 1,
     color: '#FF6B35',
     hexColor: 0xff6b35,
-    description: 'Pháo kích toàn bộ vùng 3x3 (9 ô). Dùng 1 lần/trận.'
+    description: 'Phóng loạt tên lửa diện rộng đánh phủ toàn bộ vùng 3x3 (9 ô). Dùng 1 lần/trận.'
   },
   RICOCHET: {
     id: 'RICOCHET',
-    name: 'Đạn Nảy (+2 Ô)',
-    shortName: 'Đạn Nảy +2',
+    name: 'Ngư Lôi (+2 Ô)',
+    shortName: 'Ngư Lôi +2',
     infinite: false,
     maxCharges: 1,
     bounceCount: 2,
     color: '#FFE66D',
     hexColor: 0xffe66d,
-    description: 'Bắn 1 ô chính và tự nảy ngẫu nhiên thêm 2 ô chưa bắn. Dùng 1 lần/trận.'
+    description: 'Phóng ngư lôi tách đầu đánh vào ô mục tiêu và 2 ô ngẫu nhiên chưa bắn. Dùng 1 lần/trận.'
   }
 };
 
@@ -258,7 +258,7 @@ export const COMMANDERS = {
     accentColor: '#94A3B8',
     hexColor: 0x94a3b8,
     quote: '"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù."',
-    description: 'Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 3 lượt liên tiếp.'
+    description: 'Tung Sương Mù Bắc Cực che khuất mọi dấu vết trên radar địch và làm đường đạn đối phương bị lệch sang ô ngẫu nhiên trong 2 lượt.'
   }
 };
 

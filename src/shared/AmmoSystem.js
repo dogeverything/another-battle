@@ -100,26 +100,61 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
   const type = ammoType || 'STANDARD';
   const impacts = [];
 
+  let effX = targetX;
+  let effY = targetY;
+  let fogDeflected = false;
+  if ((attackerBoard.fogTurnsRemaining || 0) > 0) {
+    const emptyUnshotOther = [];
+    const emptyUnshotAll = [];
+    const anyUnshot = [];
+    for (let fy = 0; fy < GRID_SIZE; fy++) {
+      for (let fx = 0; fx < GRID_SIZE; fx++) {
+        const fcell = defenderBoard.cells[fy][fx];
+        if (!fcell.isShot) {
+          const pt = { x: fx, y: fy };
+          anyUnshot.push(pt);
+          if (!fcell.unitId) {
+            emptyUnshotAll.push(pt);
+            if (fx !== targetX || fy !== targetY) {
+              emptyUnshotOther.push(pt);
+            }
+          }
+        }
+      }
+    }
+    const pickPool = emptyUnshotOther.length > 0 ? emptyUnshotOther : (emptyUnshotAll.length > 0 ? emptyUnshotAll : anyUnshot);
+    if (pickPool.length > 0) {
+      const pickedFog = pickPool[Math.floor(rng() * pickPool.length)];
+      effX = pickedFog.x;
+      effY = pickedFog.y;
+      fogDeflected = true;
+    }
+  }
+
   if (type === 'STANDARD') {
-    if (defenderBoard.cells[targetY][targetX].isShot) {
+    if (defenderBoard.cells[effY][effX].isShot) {
       return { valid: false, reason: 'Ô này đã bị bắn trước đó!' };
     }
-    const res = applyCellImpact(defenderBoard, targetX, targetY);
+    const res = applyCellImpact(defenderBoard, effX, effY);
     if (res) impacts.push(res);
   } else if (type === 'CLUSTER') {
     if ((attackerBoard.ammo.CLUSTER || 0) <= 0) {
-      return { valid: false, reason: 'Đã hết Đạn Chùm 3x3!' };
+      return { valid: false, reason: 'Đã hết Tên Lửa 3x3!' };
     }
 
     const clusterCoords = [];
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const cx = targetX + dx;
-        const cy = targetY + dy;
+        const cx = effX + dx;
+        const cy = effY + dy;
         if (isInBounds(cx, cy) && !defenderBoard.cells[cy][cx].isShot) {
+          if (fogDeflected && defenderBoard.cells[cy][cx].unitId) continue;
           clusterCoords.push({ x: cx, y: cy });
         }
       }
+    }
+    if (clusterCoords.length === 0 && fogDeflected && !defenderBoard.cells[effY][effX].isShot) {
+      clusterCoords.push({ x: effX, y: effY });
     }
 
     if (clusterCoords.length === 0) {
@@ -133,16 +168,16 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     }
   } else if (type === 'RICOCHET') {
     if ((attackerBoard.ammo.RICOCHET || 0) <= 0) {
-      return { valid: false, reason: 'Đã hết Đạn Nảy!' };
+      return { valid: false, reason: 'Đã hết Ngư Lôi!' };
     }
-    if (defenderBoard.cells[targetY][targetX].isShot) {
+    if (defenderBoard.cells[effY][effX].isShot) {
       return { valid: false, reason: 'Ô mục tiêu đầu tiên đã bị bắn trước đó!' };
     }
 
     attackerBoard.ammo.RICOCHET = Math.max(0, (attackerBoard.ammo.RICOCHET || 1) - 1);
 
     // 1. Primary impact
-    const primaryRes = applyCellImpact(defenderBoard, targetX, targetY);
+    const primaryRes = applyCellImpact(defenderBoard, effX, effY);
     if (primaryRes) {
       primaryRes.bounceIndex = 0;
       impacts.push(primaryRes);
@@ -152,7 +187,9 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     const unshotPool = [];
     for (let y = 0; y < GRID_SIZE; y++) {
       for (let x = 0; x < GRID_SIZE; x++) {
-        if (!defenderBoard.cells[y][x].isShot) {
+        const rc = defenderBoard.cells[y][x];
+        if (!rc.isShot) {
+          if (fogDeflected && rc.unitId) continue;
           unshotPool.push({ x, y });
         }
       }
@@ -198,16 +235,17 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     }
   }
 
-  // If attacker was under enemy Fog of War and their turn ends (no bonus turn), decrement fog counter
-  if (!anyHit && attackerBoard.fogTurnsRemaining > 0) {
+  // Decrement fog counter on each fog-deflected shot
+  if (fogDeflected && attackerBoard.fogTurnsRemaining > 0) {
     attackerBoard.fogTurnsRemaining = Math.max(0, attackerBoard.fogTurnsRemaining - 1);
   }
 
   return {
     valid: true,
     ammoType: type,
-    targetX,
-    targetY,
+    targetX: effX,
+    targetY: effY,
+    fogDeflected,
     impacts,
     anyHit,
     keepTurn: anyHit && !gameOver,

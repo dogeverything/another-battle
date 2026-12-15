@@ -303,15 +303,22 @@ static func use_fog_skill(attacker_board: Dictionary, defender_board: Dictionary
 		return {"valid": false, "reason": "Kỹ năng Sương Mù đã được sử dụng!"}
 
 	attacker_board["skillUsed"] = true
-	defender_board["fogTurnsRemaining"] = 3
+	# Clear active sonar/trap tracking markers on Viktor's fleet & shroud enemy radar for 2 turns
+	for row in attacker_board.get("cells", []):
+		for cell in row:
+			cell["sonarDetected"] = false
+			cell["trapTriggered"] = false
+	defender_board["fogTurnsRemaining"] = 2
 
 	return {
 		"valid": true,
 		"skill": "FOG",
-		"fogTurnsRemaining": 3
+		"fogTurnsRemaining": 2
 	}
 
 static func use_flare_skill(attacker_board: Dictionary, defender_board: Dictionary, center_x: int, center_y: int) -> Dictionary:
+	if int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
+		return {"valid": false, "reason": "Sương mù dày đặc đang vô hiệu hóa Pháo Sáng Trinh Sát!"}
 	if int(attacker_board["ammo"].get("FLARE", 0)) <= 0:
 		return {"valid": false, "reason": "Đã hết Pháo Sáng Trinh Sát!"}
 	if not BoardEngine.is_in_bounds(center_x, center_y):
@@ -348,9 +355,9 @@ static func restore_random_skill_on_base_sunk(board: Dictionary, rng: RandomNumb
 
 	var used_pool: Array = []
 	if int(board["ammo"].get("CLUSTER", 0)) <= 0:
-		used_pool.append({"id": "CLUSTER", "label": "Đạn Chùm 3x3"})
+		used_pool.append({"id": "CLUSTER", "label": "Tên Lửa 3x3"})
 	if int(board["ammo"].get("RICOCHET", 0)) <= 0:
-		used_pool.append({"id": "RICOCHET", "label": "Đạn Nảy +2"})
+		used_pool.append({"id": "RICOCHET", "label": "Ngư Lôi +2"})
 	if int(board["ammo"].get("FLARE", 0)) <= 0:
 		used_pool.append({"id": "FLARE", "label": "Pháo Sáng Trinh Sát"})
 
@@ -363,8 +370,8 @@ static func restore_random_skill_on_base_sunk(board: Dictionary, rng: RandomNumb
 	var pool := used_pool
 	if pool.is_empty():
 		pool = [
-			{"id": "CLUSTER", "label": "Đạn Chùm 3x3"},
-			{"id": "RICOCHET", "label": "Đạn Nảy +2"},
+			{"id": "CLUSTER", "label": "Tên Lửa 3x3"},
+			{"id": "RICOCHET", "label": "Ngư Lôi +2"},
 			{"id": "FLARE", "label": "Pháo Sáng Trinh Sát"}
 		]
 

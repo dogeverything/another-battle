@@ -98,24 +98,55 @@ static func resolve_fire_shot(
 	var type := ammo_type if ammo_type != "" else GameConstants.AMMO_STANDARD
 	var impacts: Array = []
 
+	var eff_x := target_x
+	var eff_y := target_y
+	var fog_deflected := false
+	if int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
+		var empty_unshot_other: Array = []
+		var empty_unshot_all: Array = []
+		var any_unshot: Array = []
+		for fy in range(GameConstants.GRID_SIZE):
+			for fx in range(GameConstants.GRID_SIZE):
+				var fcell: Dictionary = defender_board["cells"][fy][fx]
+				if not bool(fcell["isShot"]):
+					var pt := {"x": fx, "y": fy}
+					any_unshot.append(pt)
+					var fuid = fcell.get("unitId", null)
+					if fuid == null or String(fuid) == "":
+						empty_unshot_all.append(pt)
+						if fx != target_x or fy != target_y:
+							empty_unshot_other.append(pt)
+		var pick_pool := empty_unshot_other if not empty_unshot_other.is_empty() else (empty_unshot_all if not empty_unshot_all.is_empty() else any_unshot)
+		if not pick_pool.is_empty():
+			var picked_fog: Dictionary = pick_pool[r.randi_range(0, pick_pool.size() - 1)]
+			eff_x = int(picked_fog["x"])
+			eff_y = int(picked_fog["y"])
+			fog_deflected = true
+
 	if type == GameConstants.AMMO_STANDARD:
-		if bool(defender_board["cells"][target_y][target_x]["isShot"]):
+		if bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
 			return {"valid": false, "reason": "Ô này đã bị bắn trước đó!"}
-		var res := apply_cell_impact(defender_board, target_x, target_y)
+		var res := apply_cell_impact(defender_board, eff_x, eff_y)
 		if not res.is_empty():
 			impacts.append(res)
 
 	elif type == GameConstants.AMMO_CLUSTER:
 		if int(attacker_board["ammo"].get("CLUSTER", 0)) <= 0:
-			return {"valid": false, "reason": "Đã hết Đạn Chùm 3x3!"}
+			return {"valid": false, "reason": "Đã hết Tên Lửa 3x3!"}
 
 		var cluster_coords: Array = []
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				var cx := target_x + dx
-				var cy := target_y + dy
+				var cx := eff_x + dx
+				var cy := eff_y + dy
 				if BoardEngine.is_in_bounds(cx, cy) and not bool(defender_board["cells"][cy][cx]["isShot"]):
+					if fog_deflected:
+						var cuid = defender_board["cells"][cy][cx].get("unitId", null)
+						if cuid != null and String(cuid) != "":
+							continue
 					cluster_coords.append({"x": cx, "y": cy})
+		if cluster_coords.is_empty() and fog_deflected and not bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
+			cluster_coords.append({"x": eff_x, "y": eff_y})
 
 		if cluster_coords.is_empty():
 			return {"valid": false, "reason": "Toàn bộ vùng 3x3 này đều đã bị bắn!"}
@@ -128,13 +159,13 @@ static func resolve_fire_shot(
 
 	elif type == GameConstants.AMMO_RICOCHET:
 		if int(attacker_board["ammo"].get("RICOCHET", 0)) <= 0:
-			return {"valid": false, "reason": "Đã hết Đạn Nảy!"}
-		if bool(defender_board["cells"][target_y][target_x]["isShot"]):
+			return {"valid": false, "reason": "Đã hết Ngư Lôi!"}
+		if bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
 			return {"valid": false, "reason": "Ô mục tiêu đầu tiên đã bị bắn trước đó!"}
 
 		attacker_board["ammo"]["RICOCHET"] = maxi(0, int(attacker_board["ammo"].get("RICOCHET", 1)) - 1)
 
-		var primary_res := apply_cell_impact(defender_board, target_x, target_y)
+		var primary_res := apply_cell_impact(defender_board, eff_x, eff_y)
 		if not primary_res.is_empty():
 			primary_res["bounceIndex"] = 0
 			impacts.append(primary_res)
@@ -142,7 +173,12 @@ static func resolve_fire_shot(
 		var unshot_pool: Array = []
 		for y in range(GameConstants.GRID_SIZE):
 			for x in range(GameConstants.GRID_SIZE):
-				if not bool(defender_board["cells"][y][x]["isShot"]):
+				var rc: Dictionary = defender_board["cells"][y][x]
+				if not bool(rc["isShot"]):
+					if fog_deflected:
+						var ruid = rc.get("unitId", null)
+						if ruid != null and String(ruid) != "":
+							continue
 					unshot_pool.append({"x": x, "y": y})
 
 		for b in range(1, 3):
@@ -190,14 +226,15 @@ static func resolve_fire_shot(
 			if all_base_parts_sunk:
 				restored_skill = CommanderSkills.restore_random_skill_on_base_sunk(attacker_board, r)
 
-	if not any_hit and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
+	if fog_deflected and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
 		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)
 
 	return {
 		"valid": true,
 		"ammoType": type,
-		"targetX": target_x,
-		"targetY": target_y,
+		"targetX": eff_x,
+		"targetY": eff_y,
+		"fogDeflected": fog_deflected,
 		"impacts": impacts,
 		"anyHit": any_hit,
 		"keepTurn": any_hit and not game_over,

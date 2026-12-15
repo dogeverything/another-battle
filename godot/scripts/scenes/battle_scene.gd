@@ -357,6 +357,8 @@ func _build_ui() -> void:
 	_flare_btn = Button.new()
 	_flare_btn.custom_minimum_size = Vector2(215, 50)
 	_flare_btn.add_theme_font_size_override("font_size", 14)
+	_flare_btn.expand_icon = true
+	_flare_btn.icon = ThemeHelper.get_arsenal_icon(4)
 	_flare_btn.pressed.connect(_on_flare_button_pressed)
 	bh.add_child(_flare_btn)
 
@@ -481,14 +483,21 @@ func _sync_hud() -> void:
 		var active: bool = (_skill_mode == "" and _selected_ammo == String(ammo_id))
 		ThemeHelper.style_button(btn, info["color"], active)
 
-	# Universal Flare Recon 3x3 button
+	# Universal Flare Recon 3x3 button (blocked while under thick Arctic Fog)
 	var flare_charges := int(my_board["ammo"].get("FLARE", 0))
-	_flare_btn.disabled = (not my_turn) or (flare_charges <= 0 and _skill_mode != "FLARE")
-	if _skill_mode == "FLARE":
+	var flare_blocked_by_fog := fog_left > 0
+	if flare_blocked_by_fog and _skill_mode == "FLARE":
+		_skill_mode = ""
+	_flare_btn.disabled = (not my_turn) or flare_blocked_by_fog or (flare_charges <= 0 and _skill_mode != "FLARE")
+	if flare_blocked_by_fog:
+		_flare_btn.text = "☁ Pháo Sáng (Bị Mù)"
+		ThemeHelper.style_button(_flare_btn, ThemeHelper.COL_TEXT_DIM, false)
+	elif _skill_mode == "FLARE":
 		_flare_btn.text = "✕ HỦY PHÁO SÁNG"
+		ThemeHelper.style_button(_flare_btn, Color("#FACC15"), true)
 	else:
-		_flare_btn.text = "★ Pháo Sáng 3x3 [%d]" % flare_charges
-	ThemeHelper.style_button(_flare_btn, Color("#FACC15"), _skill_mode == "FLARE")
+		_flare_btn.text = "Pháo Sáng 3x3 [%d]" % flare_charges
+		ThemeHelper.style_button(_flare_btn, Color("#FACC15"), false)
 
 	# Commander active skill button
 	var cid := String(my_board.get("commanderId", ""))
@@ -811,7 +820,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> void:
 	if skill_type == "FOG":
 		AudioManager.play_sfx("smoke")
-		_show_event_banner("☁ SƯƠNG MÙ KÍCH HOẠT (3 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ BẮC CỰC (3 LƯỢT)!", ThemeHelper.COL_PURPLE, 2.8)
+		_show_event_banner("☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!", ThemeHelper.COL_PURPLE, 3.2)
 		await get_tree().create_timer(0.50).timeout
 	elif skill_type == "FLARE":
 		AudioManager.play_sfx("cannon", 1.75, -7.0)
@@ -820,13 +829,16 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		var detected := bool(res.get("enemyDetected", false))
 		var scanned: Array = res.get("scannedCells", [])
 		var target_board := _stage.enemy_board if by_me else _stage.allied_board
+		var drop_world := target_board.cell_to_world(cx, cy, 0.15)
+		_stage.play_flare_parachute_drop(drop_world, detected, 0.90)
+		await get_tree().create_timer(0.78).timeout
 		target_board.play_flare_zone_flash(scanned, detected)
 		if by_me:
 			if detected:
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
 			else:
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
-		await get_tree().create_timer(0.95).timeout
+		await get_tree().create_timer(0.55).timeout
 	elif skill_type == "SONAR":
 		AudioManager.play_sfx("cannon", 1.55, -7.0)
 		var cx := int(res.get("centerX", 4))
@@ -851,26 +863,34 @@ func _fire_player_shot(x: int, y: int) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		var en_board: Dictionary = GameState.boards[_enemy_idx()]
 		var my_board: Dictionary = GameState.boards[_viewer_idx()]
-		if _selected_ammo == GameConstants.AMMO_STANDARD or _selected_ammo == GameConstants.AMMO_RICOCHET:
+		var under_fog := int(my_board.get("fogTurnsRemaining", 0)) > 0
+		if not under_fog and (_selected_ammo == GameConstants.AMMO_STANDARD or _selected_ammo == GameConstants.AMMO_RICOCHET):
 			if bool(en_board["cells"][y][x].get("isShot", false)):
 				_show_event_banner("⚠ Ô này đã bị bắn trước đó!", ThemeHelper.COL_CRIMSON, 1.8)
 				return
 		elif _selected_ammo == GameConstants.AMMO_CLUSTER:
 			if int(my_board["ammo"].get("CLUSTER", 0)) <= 0:
-				_show_event_banner("⚠ Đã hết Đạn Chùm 3x3!", ThemeHelper.COL_CRIMSON, 1.8)
+				_show_event_banner("⚠ Đã hết Tên Lửa 3x3!", ThemeHelper.COL_CRIMSON, 1.8)
 				return
 		_busy = true
 		_online_busy_since_ms = Time.get_ticks_msec()
-		_optimistic_pending = true
 		_optimistic_sent_ms = Time.get_ticks_msec()
 		_optimistic_cell = Vector2i(x, y)
 		NetworkManager.send_message("FIRE_SHOT", {"ammoType": _selected_ammo, "x": x, "y": y})
+		if under_fog or _selected_ammo == GameConstants.AMMO_RICOCHET:
+			# Under Fog of War (deflected) or Splitting Torpedo (needs all 3 target coords), wait for server result
+			_optimistic_pending = false
+			return
+		_optimistic_pending = true
 		# Optimistic instant launch: fire sound + shell arc start immediately at 0ms while packet travels!
 		AudioManager.play_sfx("cannon")
 		var origin_w := _stage.allied_board.global_position + Vector3(0, 1.2, 0)
 		var target_w := _stage.enemy_board.cell_to_world(x, y, 0.1)
 		var shell_c: Color = GameConstants.AMMO_TYPES.get(_selected_ammo, GameConstants.AMMO_TYPES["STANDARD"])["color"]
-		_stage.spawn_projectile_arc(origin_w, target_w, shell_c, 0.36, false, false)
+		if _selected_ammo == GameConstants.AMMO_CLUSTER:
+			_stage.spawn_missile_arc(origin_w, target_w, 0.56, false, false)
+		else:
+			_stage.spawn_projectile_arc(origin_w, target_w, shell_c, 0.36, false, false)
 		return
 
 	var v_idx := _viewer_idx()
@@ -950,6 +970,8 @@ func _run_ai_turn() -> void:
 		_sync_view()
 
 func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_optimistic: bool = false) -> void:
+	if bool(shot_res.get("fogDeflected", false)):
+		_show_event_banner("☁ SƯƠNG MÙ LÀM LỆCH ĐƯỜNG ĐẠN!" if fired_by_viewer else "☁ ĐẠN ĐỊCH BỊ SƯƠNG MÙ LÀM LỆCH!", ThemeHelper.COL_PURPLE, 2.4)
 	var from_board := _stage.allied_board if fired_by_viewer else _stage.enemy_board
 	var to_board := _stage.enemy_board if fired_by_viewer else _stage.allied_board
 	var origin_world := from_board.global_position + Vector3(0, 1.2, 0)
@@ -958,7 +980,17 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 	var shell_col: Color = GameConstants.AMMO_TYPES.get(ammo_type, GameConstants.AMMO_TYPES["STANDARD"])["color"]
 	var impacts: Array = shot_res.get("impacts", [])
 
-	if used_optimistic:
+	if ammo_type == GameConstants.AMMO_RICOCHET:
+		AudioManager.play_sfx("splash", 0.95, -4.0)
+		var torpedo_targets: Array = []
+		for imp in impacts:
+			torpedo_targets.append({
+				"pos": to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1),
+				"is_hit": bool(imp.get("isHit", false))
+			})
+		_stage.spawn_torpedo_split_salvo(from_board.global_position, to_board.global_position, torpedo_targets)
+		await get_tree().create_timer(0.88).timeout
+	elif used_optimistic:
 		# Primary shell was already launched at click time — wait only the remaining flight time!
 		var elapsed := float(Time.get_ticks_msec() - _optimistic_sent_ms) / 1000.0
 		var rem := maxf(0.0, 0.34 - elapsed)
@@ -976,32 +1008,45 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 				prev_world = target_world
 			else:
 				var launch_from := prev_world if ammo_type == GameConstants.AMMO_RICOCHET else origin_world
-				var dur := 0.26 if ammo_type == GameConstants.AMMO_RICOCHET else 0.24
-				_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
+				if ammo_type == GameConstants.AMMO_CLUSTER:
+					AudioManager.play_sfx("cannon", 1.32 + float(i) * 0.04, -7.0)
+					_stage.spawn_missile_arc(origin_world, target_world, 0.52, is_hit)
+				else:
+					var dur := 0.26 if ammo_type == GameConstants.AMMO_RICOCHET else 0.24
+					_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
 				prev_world = target_world
 				if ammo_type == GameConstants.AMMO_RICOCHET:
 					await get_tree().create_timer(0.22).timeout
 				elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
-					await get_tree().create_timer(0.04).timeout
+					await get_tree().create_timer(0.06).timeout
 		if impacts.size() > 1:
-			await get_tree().create_timer(0.26).timeout
+			await get_tree().create_timer(0.56 if ammo_type == GameConstants.AMMO_CLUSTER else 0.26).timeout
 	else:
-		AudioManager.play_sfx("cannon")
-		var prev_world := origin_world
-		for i in range(impacts.size()):
-			var imp: Dictionary = impacts[i]
-			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
-			var is_hit := bool(imp.get("isHit", false))
-			var launch_from := prev_world if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else origin_world
-			var dur := 0.28 if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else 0.36
-			_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
-			prev_world = target_world
-			if ammo_type == GameConstants.AMMO_RICOCHET:
-				await get_tree().create_timer(0.24).timeout
-			elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
-				await get_tree().create_timer(0.05).timeout
+		if ammo_type == GameConstants.AMMO_CLUSTER:
+			for i in range(impacts.size()):
+				var imp: Dictionary = impacts[i]
+				var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+				var is_hit := bool(imp.get("isHit", false))
+				AudioManager.play_sfx("cannon", 1.32 + float(i) * 0.04, -7.0)
+				_stage.spawn_missile_arc(origin_world, target_world, 0.58, is_hit)
+				if i < impacts.size() - 1:
+					await get_tree().create_timer(0.065).timeout
+			await get_tree().create_timer(0.62).timeout
+		else:
+			AudioManager.play_sfx("cannon")
+			var prev_world := origin_world
+			for i in range(impacts.size()):
+				var imp: Dictionary = impacts[i]
+				var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+				var is_hit := bool(imp.get("isHit", false))
+				var launch_from := prev_world if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else origin_world
+				var dur := 0.28 if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else 0.36
+				_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
+				prev_world = target_world
+				if ammo_type == GameConstants.AMMO_RICOCHET:
+					await get_tree().create_timer(0.24).timeout
 
-		await get_tree().create_timer(0.42).timeout
+			await get_tree().create_timer(0.42).timeout
 
 	var sunk_units: Array = shot_res.get("sunkUnits", [])
 	var decoys: Array = shot_res.get("revealedDecoys", [])

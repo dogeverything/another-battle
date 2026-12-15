@@ -146,8 +146,8 @@ const PHANTOM_SHIP_TEMPLATE := {
 const AMMO_TYPES := {
 	"STANDARD": {
 		"id": "STANDARD",
-		"name": "Đạn Thường (1x1)",
-		"shortName": "Đạn 1x1",
+		"name": "Pháo 1x1",
+		"shortName": "Pháo 1x1",
 		"infinite": true,
 		"maxCharges": 999,
 		"radius": 0,
@@ -156,23 +156,23 @@ const AMMO_TYPES := {
 	},
 	"CLUSTER": {
 		"id": "CLUSTER",
-		"name": "Đạn Chùm (3x3)",
-		"shortName": "Đạn Chùm 3x3",
+		"name": "Tên Lửa 3x3",
+		"shortName": "Tên Lửa 3x3",
 		"infinite": false,
 		"maxCharges": 1,
 		"radius": 1,
 		"color": Color("#FF6B35"),
-		"description": "Pháo kích toàn bộ vùng 3x3 (9 ô). Dùng 1 lần/trận."
+		"description": "Phóng loạt tên lửa diện rộng đánh phủ toàn bộ vùng 3x3 (9 ô). Dùng 1 lần/trận."
 	},
 	"RICOCHET": {
 		"id": "RICOCHET",
-		"name": "Đạn Nảy (+2 Ô)",
-		"shortName": "Đạn Nảy +2",
+		"name": "Ngư Lôi (+2 Ô)",
+		"shortName": "Ngư Lôi +2",
 		"infinite": false,
 		"maxCharges": 1,
 		"bounceCount": 2,
 		"color": Color("#FFE66D"),
-		"description": "Bắn 1 ô chính và tự nảy ngẫu nhiên thêm 2 ô chưa bắn. Dùng 1 lần/trận."
+		"description": "Phóng ngư lôi tách đầu đánh vào ô mục tiêu và 2 ô ngẫu nhiên chưa bắn. Dùng 1 lần/trận."
 	}
 }
 
@@ -294,7 +294,7 @@ const COMMANDERS := {
 		"secondaryColor": Color("#C94C18"),
 		"trimColor": Color("#74C7EC"),
 		"quote": "\"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù.\"",
-		"description": "Tạo màn khói dày đặc che phủ bản đồ quan sát của đối phương trong 3 lượt liên tiếp.",
+		"description": "Tung Sương Mù Bắc Cực che khuất mọi dấu vết trên radar địch và làm đường đạn đối phương bị lệch sang ô ngẫu nhiên trong 2 lượt.",
 		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 74, "defense": 90, "tactics": 86}
 	}
 }

@@ -689,6 +689,404 @@ func spawn_projectile_arc(
 				add_camera_shake(0.36)
 	)
 
+func spawn_missile_arc(
+	from_world: Vector3,
+	to_world: Vector3,
+	duration: float = 0.62,
+	is_hit: bool = false,
+	auto_impact: bool = true
+) -> void:
+	# VLS-style naval missile launch: vertical climb -> high apex -> steep terminal dive with thick smoke trail
+	var launch_pos := from_world + Vector3(randf_range(-0.55, 0.55), 0.0, randf_range(-0.55, 0.55))
+	_spawn_muzzle_flash(launch_pos, Color("#FF7A29"))
+	_spawn_missile_smoke_puff(launch_pos, 0.24)
+
+	var missile := Node3D.new()
+	missile.position = launch_pos
+	_vfx_container.add_child(missile)
+
+	var body := MeshInstance3D.new()
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.062
+	body_mesh.bottom_radius = 0.068
+	body_mesh.height = 0.54
+	body.mesh = body_mesh
+	body.rotation_degrees = Vector3(90, 0, 0) # Align along -Z forward for look_at()
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color("#DCE4EC")
+	body_mat.metallic = 0.55
+	body_mat.roughness = 0.35
+	body.material_override = body_mat
+	missile.add_child(body)
+
+	var nose := MeshInstance3D.new()
+	var nose_mesh := CylinderMesh.new()
+	nose_mesh.top_radius = 0.005
+	nose_mesh.bottom_radius = 0.062
+	nose_mesh.height = 0.18
+	nose.mesh = nose_mesh
+	nose.rotation_degrees = Vector3(-90, 0, 0)
+	nose.position = Vector3(0, 0, -0.36)
+	var nose_mat := StandardMaterial3D.new()
+	nose_mat.albedo_color = Color("#D94538")
+	nose_mat.emission_enabled = true
+	nose_mat.emission = Color("#FF5A2C")
+	nose_mat.emission_energy_multiplier = 0.9
+	nose.material_override = nose_mat
+	missile.add_child(nose)
+
+	var flame := MeshInstance3D.new()
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.095
+	flame_mesh.height = 0.24
+	flame.mesh = flame_mesh
+	flame.rotation_degrees = Vector3(90, 0, 0)
+	flame.position = Vector3(0, 0, 0.34)
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_color = Color("#FFF0B8")
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color("#FF7A1A")
+	flame_mat.emission_energy_multiplier = 3.8
+	flame.material_override = flame_mat
+	missile.add_child(flame)
+
+	var p0 := launch_pos
+	var p1 := launch_pos + Vector3(randf_range(-0.45, 0.45), randf_range(4.4, 5.4), randf_range(-0.45, 0.45))
+	var p2 := to_world + Vector3(randf_range(-0.35, 0.35), randf_range(4.8, 5.6), randf_range(-0.35, 0.35))
+	var p3 := to_world
+
+	var trail_state := {"last_t": 0.0}
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(missile):
+			return
+		var pos := _cubic_bezier(p0, p1, p2, p3, t)
+		var next_t := minf(1.0, t + 0.025)
+		var next_pos := _cubic_bezier(p0, p1, p2, p3, next_t)
+		missile.position = pos
+		if pos.distance_to(next_pos) > 0.002:
+			var dir := (next_pos - pos).normalized()
+			var up_v := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
+			missile.look_at(next_pos, up_v)
+		if t - float(trail_state["last_t"]) >= 0.048:
+			trail_state["last_t"] = t
+			_spawn_missile_smoke_puff(pos, 0.14)
+	, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(missile):
+			missile.queue_free()
+		if auto_impact:
+			spawn_impact_burst(to_world, is_hit)
+			add_camera_shake(0.32 if is_hit else 0.14)
+	)
+
+func _cubic_bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
+	var u := 1.0 - t
+	return (u * u * u) * p0 + (3.0 * u * u * t) * p1 + (3.0 * u * t * t) * p2 + (t * t * t) * p3
+
+func _spawn_missile_smoke_puff(pos: Vector3, base_scale: float = 0.15) -> void:
+	var puff := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = base_scale
+	sph.height = base_scale * 2.0
+	puff.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.86, 0.90, 0.94, 0.62)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 1.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material_override = mat
+	puff.position = pos + Vector3(randf_range(-0.04, 0.04), randf_range(-0.04, 0.04), randf_range(-0.04, 0.04))
+	_vfx_container.add_child(puff)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(puff, "scale", Vector3.ONE * 2.5, 0.42).set_ease(Tween.EASE_OUT)
+	tw.tween_property(puff, "position:y", puff.position.y + 0.25, 0.42)
+	tw.tween_method(func(a: float) -> void:
+		mat.albedo_color.a = a
+	, 0.62, 0.0, 0.42)
+	tw.chain().tween_callback(puff.queue_free)
+
+func spawn_torpedo_split_salvo(
+	from_board_center: Vector3,
+	to_board_center: Vector3,
+	targets: Array
+) -> void:
+	# Stage 1: Launch mother torpedo from firing board across to the near water edge of enemy board
+	var horiz_dir := Vector3(to_board_center.x - from_board_center.x, 0.0, to_board_center.z - from_board_center.z)
+	if horiz_dir.length() < 0.01:
+		horiz_dir = Vector3.RIGHT
+	horiz_dir = horiz_dir.normalized()
+
+	var launch_pos := from_board_center + horiz_dir * 3.2 + Vector3(0.0, 0.22, 0.0)
+	var split_pos := to_board_center - horiz_dir * 3.6 + Vector3(0.0, 0.08, 0.0)
+	var arc_mid := (launch_pos + split_pos) * 0.5 + Vector3(0.0, 1.55, 0.0)
+
+	_spawn_torpedo_wake_puff(launch_pos, 0.24)
+	var mother := _build_torpedo_node(1.18)
+	mother.position = launch_pos
+	_vfx_container.add_child(mother)
+
+	var m_trail := {"last_t": 0.0}
+	var tw_m := create_tween()
+	tw_m.tween_method(func(t: float) -> void:
+		if not is_instance_valid(mother):
+			return
+		var a := launch_pos.lerp(arc_mid, t)
+		var b := arc_mid.lerp(split_pos, t)
+		var pos := a.lerp(b, t)
+		var nt := minf(1.0, t + 0.04)
+		var npos := launch_pos.lerp(arc_mid, nt).lerp(arc_mid.lerp(split_pos, nt), nt)
+		mother.position = pos
+		if pos.distance_to(npos) > 0.002:
+			mother.look_at(npos, Vector3.UP)
+		if t - float(m_trail["last_t"]) >= 0.08:
+			m_trail["last_t"] = t
+			_spawn_torpedo_wake_puff(pos, 0.14)
+	, 0.0, 1.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+	tw_m.tween_callback(func() -> void:
+		if is_instance_valid(mother):
+			mother.queue_free()
+		# Stage 2: Splash & split into sub-torpedoes skimming across the ocean surface to each target
+		spawn_sonar_wave(split_pos)
+		_spawn_torpedo_wake_puff(split_pos, 0.30)
+		AudioManager.play_sfx("splash", 1.45, -6.0)
+
+		for idx in range(targets.size()):
+			var tinfo: Dictionary = targets[idx]
+			var dest: Vector3 = tinfo["pos"]
+			var is_hit := bool(tinfo.get("is_hit", false))
+			var sub_dest := Vector3(dest.x, 0.08, dest.z)
+			var sub := _build_torpedo_node(0.84)
+			sub.position = split_pos
+			_vfx_container.add_child(sub)
+
+			# Slight curved fanning path across the water surface so all 3 torpedoes visibly separate
+			var side_perp := Vector3(-horiz_dir.z, 0.0, horiz_dir.x)
+			var fan_sign := float(idx - 1) # -1, 0, +1
+			var ctrl := split_pos.lerp(sub_dest, 0.42) + side_perp * (fan_sign * 1.15)
+			ctrl.y = 0.08
+
+			var s_trail := {"last_t": 0.0}
+			var dur := 0.42 + float(idx) * 0.04
+			var tw_s := create_tween()
+			tw_s.tween_method(func(st: float) -> void:
+				if not is_instance_valid(sub):
+					return
+				var p_cur := split_pos.lerp(ctrl, st).lerp(ctrl.lerp(sub_dest, st), st)
+				var st_n := minf(1.0, st + 0.04)
+				var p_nxt := split_pos.lerp(ctrl, st_n).lerp(ctrl.lerp(sub_dest, st_n), st_n)
+				sub.position = p_cur
+				if p_cur.distance_to(p_nxt) > 0.002:
+					sub.look_at(p_nxt, Vector3.UP)
+				if st - float(s_trail["last_t"]) >= 0.06:
+					s_trail["last_t"] = st
+					_spawn_torpedo_wake_puff(Vector3(p_cur.x, 0.04, p_cur.z), 0.13)
+			, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+			tw_s.tween_callback(func() -> void:
+				if is_instance_valid(sub):
+					sub.queue_free()
+				spawn_impact_burst(dest, is_hit)
+				if is_hit:
+					add_camera_shake(0.32)
+			)
+	)
+
+func _build_torpedo_node(scale_mult: float = 1.0) -> Node3D:
+	var root := Node3D.new()
+	root.scale = Vector3.ONE * scale_mult
+
+	var body := MeshInstance3D.new()
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.072
+	body_mesh.bottom_radius = 0.072
+	body_mesh.height = 0.56
+	body.mesh = body_mesh
+	body.rotation_degrees = Vector3(90, 0, 0)
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color("#2C3B48")
+	body_mat.metallic = 0.72
+	body_mat.roughness = 0.32
+	body.material_override = body_mat
+	root.add_child(body)
+
+	# Brass warhead band
+	var band := MeshInstance3D.new()
+	var band_mesh := CylinderMesh.new()
+	band_mesh.top_radius = 0.076
+	band_mesh.bottom_radius = 0.076
+	band_mesh.height = 0.10
+	band.mesh = band_mesh
+	band.rotation_degrees = Vector3(90, 0, 0)
+	band.position = Vector3(0, 0, -0.18)
+	var band_mat := StandardMaterial3D.new()
+	band_mat.albedo_color = Color("#D6A24C")
+	band_mat.metallic = 0.85
+	band_mat.roughness = 0.28
+	band_mat.emission_enabled = true
+	band_mat.emission = Color("#D69132")
+	band_mat.emission_energy_multiplier = 0.65
+	band.material_override = band_mat
+	root.add_child(band)
+
+	# Rounded torpedo warhead nose
+	var nose := MeshInstance3D.new()
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.072
+	nose_mesh.height = 0.18
+	nose.mesh = nose_mesh
+	nose.rotation_degrees = Vector3(90, 0, 0)
+	nose.position = Vector3(0, 0, -0.28)
+	nose.material_override = body_mat
+	root.add_child(nose)
+
+	# Glowing white-cyan propeller wake bubble at tail
+	var prop := MeshInstance3D.new()
+	var prop_mesh := SphereMesh.new()
+	prop_mesh.radius = 0.08
+	prop_mesh.height = 0.16
+	prop.mesh = prop_mesh
+	prop.position = Vector3(0, 0, 0.32)
+	var prop_mat := StandardMaterial3D.new()
+	prop_mat.albedo_color = Color("#DDF6FF")
+	prop_mat.emission_enabled = true
+	prop_mat.emission = Color("#6BD6E8")
+	prop_mat.emission_energy_multiplier = 2.2
+	prop.material_override = prop_mat
+	root.add_child(prop)
+
+	return root
+
+func _spawn_torpedo_wake_puff(pos: Vector3, base_scale: float = 0.14) -> void:
+	var puff := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = base_scale
+	sph.height = base_scale * 0.55
+	puff.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.95, 1.0, 0.68)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material_override = mat
+	puff.position = pos + Vector3(randf_range(-0.04, 0.04), 0.0, randf_range(-0.04, 0.04))
+	_vfx_container.add_child(puff)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(puff, "scale", Vector3(2.4, 0.7, 2.4), 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(a: float) -> void:
+		mat.albedo_color.a = a
+	, 0.68, 0.0, 0.45)
+	tw.chain().tween_callback(puff.queue_free)
+
+func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, duration: float = 0.92) -> void:
+	# Illumination parachute flare drifting down from the night sky onto the 3x3 recon zone
+	var flare_root := Node3D.new()
+	var start_pos := target_world + Vector3(0.45, 9.2, -0.35)
+	var end_pos := target_world + Vector3(0.0, 0.45, 0.0)
+	flare_root.position = start_pos
+	_vfx_container.add_child(flare_root)
+
+	# Small military parachute canopy
+	var canopy := MeshInstance3D.new()
+	var c_mesh := SphereMesh.new()
+	c_mesh.radius = 0.44
+	c_mesh.height = 0.34
+	c_mesh.is_hemisphere = true
+	canopy.mesh = c_mesh
+	canopy.position = Vector3(0.0, 0.72, 0.0)
+	var c_mat := StandardMaterial3D.new()
+	c_mat.albedo_color = Color("#E8E2D0")
+	c_mat.roughness = 0.85
+	canopy.material_override = c_mat
+	flare_root.add_child(canopy)
+
+	# Two thin shroud lines connecting canopy to flare canister
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color("#9BA8B4")
+	for side_x in [-0.18, 0.18]:
+		var line_mi := MeshInstance3D.new()
+		var l_mesh := CylinderMesh.new()
+		l_mesh.top_radius = 0.01
+		l_mesh.bottom_radius = 0.01
+		l_mesh.height = 0.68
+		line_mi.mesh = l_mesh
+		line_mi.position = Vector3(side_x * 0.55, 0.38, 0.0)
+		line_mi.rotation_degrees = Vector3(0.0, 0.0, -14.0 if side_x > 0.0 else 14.0)
+		line_mi.material_override = line_mat
+		flare_root.add_child(line_mi)
+
+	# Brass flare canister
+	var canister := MeshInstance3D.new()
+	var can_mesh := CylinderMesh.new()
+	can_mesh.top_radius = 0.06
+	can_mesh.bottom_radius = 0.06
+	can_mesh.height = 0.24
+	canister.mesh = can_mesh
+	var can_mat := StandardMaterial3D.new()
+	can_mat.albedo_color = Color("#C89B54")
+	can_mat.metallic = 0.75
+	can_mat.roughness = 0.32
+	canister.material_override = can_mat
+	flare_root.add_child(canister)
+
+	# Brilliant burning flare starlight core
+	var glow_col := Color("#FF8855") if enemy_detected else Color("#FFE680")
+	var core := MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.16
+	core_mesh.height = 0.32
+	core.mesh = core_mesh
+	core.position = Vector3(0.0, -0.14, 0.0)
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color("#FFFBE6")
+	core_mat.emission_enabled = true
+	core_mat.emission = glow_col
+	core_mat.emission_energy_multiplier = 4.5
+	core.material_override = core_mat
+	flare_root.add_child(core)
+
+	# Real dynamic OmniLight illuminating the ocean & ships below as it descends
+	var light := OmniLight3D.new()
+	light.light_color = Color("#FFE28A")
+	light.light_energy = 5.5
+	light.omni_range = 7.2
+	light.position = Vector3(0.0, -0.20, 0.0)
+	flare_root.add_child(light)
+
+	var trail_state := {"last_t": 0.0}
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(flare_root):
+			return
+		var pos := start_pos.lerp(end_pos, t)
+		var sway := (1.0 - t) * sin(t * 10.5) * 0.34
+		pos.x += sway
+		flare_root.position = pos
+		flare_root.rotation.z = sway * 0.45
+		core.scale = Vector3.ONE * (0.92 + 0.18 * sin(t * 42.0))
+		if t - float(trail_state["last_t"]) >= 0.08:
+			trail_state["last_t"] = t
+			_spawn_missile_smoke_puff(pos + Vector3(0.0, 0.12, 0.0), 0.12)
+	, 0.0, 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	# Hold briefly glowing low over the 3x3 zone, then burn out
+	tw.tween_interval(0.55)
+	tw.tween_method(func(a: float) -> void:
+		if is_instance_valid(light):
+			light.light_energy = 5.5 * a
+		if is_instance_valid(core_mat):
+			core_mat.emission_energy_multiplier = 4.5 * a
+		if is_instance_valid(flare_root):
+			flare_root.position.y -= 0.008
+	, 1.0, 0.0, 0.45)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(flare_root):
+			flare_root.queue_free()
+	)
+
 func _spawn_muzzle_flash(pos: Vector3, color: Color) -> void:
 	var flash := MeshInstance3D.new()
 	var sph := SphereMesh.new()

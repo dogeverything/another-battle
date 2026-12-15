@@ -186,11 +186,18 @@ console.log('===============================================================\n')
   const pFog = createPlayerBoard('FOG');
   const fogRes = useFogSkill(pFog, pSonar);
   assert.equal(fogRes.valid, true);
-  assert.equal(pSonar.fogTurnsRemaining, 3, 'Opponent must have 3 turns of fog');
+  assert.equal(pSonar.fogTurnsRemaining, 2, 'Opponent must have 2 turns of fog');
 
-  // Opponent misses -> fog decrements to 2
-  resolveFireShot(pSonar, pFog, 'STANDARD', 9, 9);
-  assert.equal(pSonar.fogTurnsRemaining, 2);
+  // Flare is blocked by thick fog
+  const blockedFlare = useFlareSkill(pSonar, pFog, 4, 4);
+  assert.equal(blockedFlare.valid, false, 'Flare must be blocked while under thick fog');
+
+  // Opponent shot under fog is deflected to another random unshot cell and decrements fog to 1
+  const fogShot = resolveFireShot(pSonar, pFog, 'STANDARD', 9, 9);
+  assert.equal(fogShot.valid, true);
+  assert.equal(fogShot.fogDeflected, true, 'Shot under fog must be deflected');
+  assert.equal(fogShot.anyHit, false, 'Deflected shot under fog must 100% miss');
+  assert.equal(pSonar.fogTurnsRemaining, 1);
 
   // Flare Recon 3x3: reports presence only without setting sonarDetected
   const pFlareAtk = createPlayerBoard('SPLITTER');

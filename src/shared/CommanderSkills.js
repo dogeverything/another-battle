@@ -369,7 +369,13 @@ export function useFogSkill(attackerBoard, defenderBoard) {
   }
 
   attackerBoard.skillUsed = true;
-  defenderBoard.fogTurnsRemaining = 3;
+  for (const row of attackerBoard.cells || []) {
+    for (const cell of row) {
+      cell.sonarDetected = false;
+      cell.trapTriggered = false;
+    }
+  }
+  defenderBoard.fogTurnsRemaining = 2;
 
   return {
     valid: true,
@@ -383,6 +389,9 @@ export function useFogSkill(attackerBoard, defenderBoard) {
  * Scans a 3x3 region and reports ONLY whether an enemy unit is present (no exact cell revealed).
  */
 export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
+  if ((attackerBoard.fogTurnsRemaining || 0) > 0) {
+    return { valid: false, reason: 'Sương mù dày đặc đang vô hiệu hóa Pháo Sáng Trinh Sát!' };
+  }
   if ((attackerBoard.ammo.FLARE || 0) <= 0) {
     return { valid: false, reason: 'Đã hết Pháo Sáng Trinh Sát!' };
   }
@@ -422,8 +431,8 @@ export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
  */
 export function restoreRandomSkillOnBaseSunk(board, rng = Math.random) {
   const usedPool = [];
-  if ((board.ammo.CLUSTER || 0) <= 0) usedPool.push({ id: 'CLUSTER', label: 'Đạn Chùm 3x3' });
-  if ((board.ammo.RICOCHET || 0) <= 0) usedPool.push({ id: 'RICOCHET', label: 'Đạn Nảy +2' });
+  if ((board.ammo.CLUSTER || 0) <= 0) usedPool.push({ id: 'CLUSTER', label: 'Tên Lửa 3x3' });
+  if ((board.ammo.RICOCHET || 0) <= 0) usedPool.push({ id: 'RICOCHET', label: 'Ngư Lôi +2' });
   if ((board.ammo.FLARE || 0) <= 0) usedPool.push({ id: 'FLARE', label: 'Pháo Sáng Trinh Sát' });
 
   const cid = board.commanderId || '';
@@ -436,8 +445,8 @@ export function restoreRandomSkillOnBaseSunk(board, rng = Math.random) {
   const pool = usedPool.length > 0
     ? usedPool
     : [
-        { id: 'CLUSTER', label: 'Đạn Chùm 3x3' },
-        { id: 'RICOCHET', label: 'Đạn Nảy +2' },
+        { id: 'CLUSTER', label: 'Tên Lửa 3x3' },
+        { id: 'RICOCHET', label: 'Ngư Lôi +2' },
         { id: 'FLARE', label: 'Pháo Sáng Trinh Sát' }
       ];
 
