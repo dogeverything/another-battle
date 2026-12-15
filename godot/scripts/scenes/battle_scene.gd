@@ -40,6 +40,9 @@ var _skill_btn: Button
 var _event_banner: PanelContainer
 var _event_banner_lbl: Label
 var _event_banner_tween: Tween = null
+var _hit_streaks: Array[int] = [0, 0]
+var _allied_streak_lbl: Label
+var _enemy_streak_lbl: Label
 var _privacy_overlay: PanelContainer
 var _privacy_lbl: Label
 
@@ -143,6 +146,8 @@ func _on_turn_timeout() -> void:
 		my_board["fogTurnsRemaining"] = maxi(0, int(my_board["fogTurnsRemaining"]) - 1)
 
 	_show_event_banner("⏳ HẾT GIỜ 15 GIÂY — MẤT LƯỢT BẮN!", ThemeHelper.COL_CRIMSON, 3.2)
+	_hit_streaks[v_idx] = 0
+	_update_streak_badges(-1)
 	GameState.current_turn = e_idx
 	_reset_turn_timer()
 
@@ -263,6 +268,29 @@ func _build_ui() -> void:
 		GameState.go_to_scene("res://scenes/menu_scene.tscn")
 	)
 	th.add_child(menu_btn)
+
+	# Hit-Streak Labels (frameless outlined text directly under Left & Right commander portrait + HP bars)
+	_allied_streak_lbl = ThemeHelper.make_title_label("", 16, ThemeHelper.COL_AMBER)
+	_allied_streak_lbl.visible = false
+	_allied_streak_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_allied_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_allied_streak_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_allied_streak_lbl.offset_left = 18
+	_allied_streak_lbl.offset_right = 340
+	_allied_streak_lbl.offset_top = 88
+	_allied_streak_lbl.offset_bottom = 118
+	root.add_child(_allied_streak_lbl)
+
+	_enemy_streak_lbl = ThemeHelper.make_title_label("", 16, ThemeHelper.COL_CRIMSON)
+	_enemy_streak_lbl.visible = false
+	_enemy_streak_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enemy_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_enemy_streak_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_enemy_streak_lbl.offset_left = -340
+	_enemy_streak_lbl.offset_right = -18
+	_enemy_streak_lbl.offset_top = 88
+	_enemy_streak_lbl.offset_bottom = 118
+	root.add_child(_enemy_streak_lbl)
 
 	# Fog warning pill
 	_fog_banner = ThemeHelper.make_label("", 15, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
@@ -416,6 +444,8 @@ func _sync_hud() -> void:
 		_allied_hp_bar.set_hp(my_hp, viewer_changed)
 	if _enemy_hp_bar != null:
 		_enemy_hp_bar.set_hp(en_hp, viewer_changed)
+	if viewer_changed:
+		_update_streak_badges(-1)
 
 	var fog_left := int(my_board.get("fogTurnsRemaining", 0))
 	_fog_banner.text = "☁ SƯƠNG MÙ BẮC CỰC CHE PHỦ RADAR (%d LƯỢT)" % fog_left if fog_left > 0 else ""
@@ -1020,6 +1050,64 @@ func _record_stats(shooter_idx: int, shot_res: Dictionary) -> void:
 	for imp in impacts:
 		if bool(imp.get("isHit", false)):
 			GameState.match_stats["shotsHit"][shooter_idx] += 1
+	if bool(shot_res.get("anyHit", false)):
+		_hit_streaks[shooter_idx] += 1
+		_hit_streaks[1 - shooter_idx] = 0
+		var max_arr: Array = GameState.match_stats.get("maxStreak", [0, 0])
+		if _hit_streaks[shooter_idx] > int(max_arr[shooter_idx]):
+			max_arr[shooter_idx] = _hit_streaks[shooter_idx]
+			GameState.match_stats["maxStreak"] = max_arr
+	else:
+		_hit_streaks[shooter_idx] = 0
+	_update_streak_badges(shooter_idx)
+
+func _update_streak_badges(pop_shooter_idx: int = -1) -> void:
+	if _allied_streak_lbl == null or _enemy_streak_lbl == null:
+		return
+	var v_idx := _viewer_idx()
+	var e_idx := _enemy_idx()
+	_apply_streak_label(_allied_streak_lbl, _hit_streaks[v_idx], false, pop_shooter_idx == v_idx)
+	_apply_streak_label(_enemy_streak_lbl, _hit_streaks[e_idx], true, pop_shooter_idx == e_idx)
+
+func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: bool) -> void:
+	if streak < 2:
+		lbl.visible = false
+		return
+	var col: Color
+	var title: String
+	if is_enemy:
+		col = ThemeHelper.COL_CRIMSON
+		if streak >= 9:
+			title = "🏆 ĐỊCH %d× HUYỀN THOẠI!" % streak
+		elif streak >= 7:
+			title = "💥 ĐỊCH %d× KHÔNG THỂ CẢN PHÁ!" % streak
+		elif streak >= 5:
+			title = "⚡ ĐỊCH %d× ÁP ĐẢO!" % streak
+		else:
+			title = "🔥 ĐỊCH %d× TRÚNG LIÊN TIẾP" % streak
+	else:
+		if streak >= 9:
+			col = Color("#FFD166")
+			title = "🏆 %d× HUYỀN THOẠI HẢI CHIẾN!" % streak
+		elif streak >= 7:
+			col = Color("#E85D4A")
+			title = "💥 %d× KHÔNG THỂ CẢN PHÁ!" % streak
+		elif streak >= 5:
+			col = ThemeHelper.COL_AMBER
+			title = "⚡ %d× KHAI HỎA ÁP ĐẢO!" % streak
+		else:
+			col = ThemeHelper.COL_CYAN
+			title = "🔥 %d× TRÚNG LIÊN TIẾP" % streak
+
+	lbl.text = title
+	lbl.add_theme_color_override("font_color", col)
+	lbl.visible = true
+
+	if animate_pop:
+		lbl.pivot_offset = Vector2(lbl.size.x if is_enemy else 0.0, lbl.size.y * 0.5)
+		lbl.scale = Vector2(1.22, 1.22)
+		var tw := create_tween()
+		tw.tween_property(lbl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _finish_match(winner_idx: int) -> void:
 	_match_ended = true
@@ -1054,6 +1142,9 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_online_busy_since_ms = 0
 		var my_idx := GameState.get_my_index()
 		var timed_out_idx := int(payload.get("timedOutPlayerIndex", -1))
+		if timed_out_idx == 0 or timed_out_idx == 1:
+			_hit_streaks[timed_out_idx] = 0
+			_update_streak_badges(-1)
 		GameState.current_turn = int(payload.get("currentTurn", 0))
 		GameState.boards[my_idx] = BoardEngine.normalize_board(payload.get("myBoard", {}))
 		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))

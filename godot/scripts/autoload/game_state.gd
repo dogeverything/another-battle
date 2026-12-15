@@ -23,6 +23,7 @@ var winner_index: int = 0
 var match_stats: Dictionary = {
 	"shotsFired": [0, 0],
 	"shotsHit": [0, 0],
+	"maxStreak": [0, 0],
 	"turnsPlayed": 0,
 	"winnerName": "",
 	"loserName": ""
@@ -39,6 +40,7 @@ func reset_match(mode: String) -> void:
 	match_stats = {
 		"shotsFired": [0, 0],
 		"shotsHit": [0, 0],
+		"maxStreak": [0, 0],
 		"turnsPlayed": 0,
 		"winnerName": "",
 		"loserName": ""
