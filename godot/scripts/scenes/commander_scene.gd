@@ -2,6 +2,7 @@ extends Node
 
 var _selected_id: String = ""
 var _cards: Dictionary = {}
+var _random_card: PanelContainer = null
 var _cards_scroll: ScrollContainer
 var _cards_row: HBoxContainer
 var _header_lbl: Label
@@ -77,7 +78,7 @@ func _build_ui() -> void:
 	title_v.add_theme_constant_override("separation", 2)
 	top_bar.add_child(title_v)
 
-	_header_lbl = ThemeHelper.make_title_label(_get_header_text(), 28, ThemeHelper.COL_CYAN)
+	_header_lbl = ThemeHelper.make_title_label(_get_header_text(), 28, ThemeHelper.COL_TEXT)
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_v.add_child(_header_lbl)
 
@@ -114,6 +115,10 @@ func _build_ui() -> void:
 	_cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cards_row.add_theme_constant_override("separation", 14)
 	_cards_scroll.add_child(_cards_row)
+
+	_random_card = _create_random_card(true)
+	_cards_row.add_child(_random_card)
+	_cards["__RANDOM__"] = _random_card
 
 	for cmd_id in GameConstants.COMMANDER_ORDER:
 		var card := _create_commander_card(cmd_id, true)
@@ -188,16 +193,16 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 
 	var divider := ColorRect.new()
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.color = Color(accent.r, accent.g, accent.b, 0.55)
+	divider.color = Color(ThemeHelper.COL_BRASS.r, ThemeHelper.COL_BRASS.g, ThemeHelper.COL_BRASS.b, 0.55)
 	divider.custom_minimum_size = Vector2(96, 2)
 	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	plate.add_child(divider)
 
-	var cname := ThemeHelper.make_label(String(cmd["name"]), 18, accent, HORIZONTAL_ALIGNMENT_CENTER)
+	var cname := ThemeHelper.make_label(String(cmd["name"]), 18, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	cname.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(cname)
 
-	var ctitle := ThemeHelper.make_label(String(cmd["title"]), 13, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var ctitle := ThemeHelper.make_label(String(cmd["title"]), 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	ctitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ctitle.autowrap_mode = TextServer.AUTOWRAP_WORD
 	plate.add_child(ctitle)
@@ -224,6 +229,111 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 					_open_detail_view(cmd_id, card)
 		)
 
+	return card
+
+func _create_random_card(interactive: bool = true) -> PanelContainer:
+	var accent := ThemeHelper.COL_BRASS
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(228, 420)
+	card.clip_contents = true
+	card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
+
+	var inner_margin := MarginContainer.new()
+	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inner_margin.add_theme_constant_override("margin_left", 14)
+	inner_margin.add_theme_constant_override("margin_right", 14)
+	inner_margin.add_theme_constant_override("margin_top", 14)
+	inner_margin.add_theme_constant_override("margin_bottom", 14)
+	card.add_child(inner_margin)
+
+	var cv := VBoxContainer.new()
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cv.add_theme_constant_override("separation", 10)
+	inner_margin.add_child(cv)
+
+	var emblem_frame := PanelContainer.new()
+	emblem_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	emblem_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	emblem_frame.clip_contents = true
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = Color("#0B1118")
+	p_sb.border_color = Color(0.78, 0.61, 0.33, 0.55)
+	p_sb.set_border_width_all(1)
+	p_sb.set_corner_radius_all(3)
+	p_sb.content_margin_left = 2
+	p_sb.content_margin_right = 2
+	p_sb.content_margin_top = 2
+	p_sb.content_margin_bottom = 2
+	emblem_frame.add_theme_stylebox_override("panel", p_sb)
+	cv.add_child(emblem_frame)
+
+	var art_wrap := Control.new()
+	art_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	emblem_frame.add_child(art_wrap)
+
+	var tex_rect := TextureRect.new()
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tex_rect.texture = ThemeHelper.load_texture_safe("res://assets/commanders/random_commander.jpg")
+	art_wrap.add_child(tex_rect)
+
+	var qmark := ThemeHelper.make_title_label("?", 76, ThemeHelper.COL_BRASS)
+	qmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qmark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	qmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qmark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	qmark.offset_top = -14
+	art_wrap.add_child(qmark)
+
+	var plate := VBoxContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.alignment = BoxContainer.ALIGNMENT_CENTER
+	plate.add_theme_constant_override("separation", 4)
+	cv.add_child(plate)
+
+	var divider := ColorRect.new()
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	divider.color = Color(accent.r, accent.g, accent.b, 0.65)
+	divider.custom_minimum_size = Vector2(96, 2)
+	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	plate.add_child(divider)
+
+	var cname := ThemeHelper.make_label("NGẪU NHIÊN", 18, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	cname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(cname)
+
+	var ctitle := ThemeHelper.make_label("Chỉ Huy Bí Ẩn", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	ctitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(ctitle)
+
+	if interactive:
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.mouse_entered.connect(func() -> void:
+			if _animating or (_overlay_root != null and _overlay_root.visible):
+				return
+			card.pivot_offset = card.size * 0.5
+			card.add_theme_stylebox_override("panel", _make_card_style(accent, true))
+			var tw := create_tween()
+			tw.tween_property(card, "scale", Vector2(1.03, 1.03), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		)
+		card.mouse_exited.connect(func() -> void:
+			card.pivot_offset = card.size * 0.5
+			card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
+			var tw := create_tween()
+			tw.tween_property(card, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		)
+		card.gui_input.connect(func(ev_in: InputEvent) -> void:
+			if ev_in is InputEventMouseButton and ev_in.pressed and ev_in.button_index == MOUSE_BUTTON_LEFT:
+				if not _animating and not _overlay_root.visible:
+					_open_detail_view("__RANDOM__", card)
+		)
 	return card
 
 func _make_card_style(accent: Color, highlighted: bool) -> StyleBox:
@@ -291,11 +401,11 @@ func _build_detail_overlay() -> void:
 	_detail_panel.add_child(dv)
 
 	# Top Identity Block
-	_detail_name = ThemeHelper.make_title_label("", 26, ThemeHelper.COL_CYAN)
+	_detail_name = ThemeHelper.make_title_label("", 26, ThemeHelper.COL_TEXT)
 	_detail_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	dv.add_child(_detail_name)
 
-	_detail_title_faction = ThemeHelper.make_label("", 14, ThemeHelper.COL_BRASS)
+	_detail_title_faction = ThemeHelper.make_label("", 14, ThemeHelper.COL_TEXT_DIM)
 	dv.add_child(_detail_title_faction)
 
 	_detail_quote = ThemeHelper.make_label("", 12, ThemeHelper.COL_TEXT_DIM)
@@ -319,11 +429,11 @@ func _build_detail_overlay() -> void:
 	sh.add_theme_constant_override("separation", 10)
 	sv.add_child(sh)
 
-	_detail_skill_name = ThemeHelper.make_label("", 17, ThemeHelper.COL_AMBER)
+	_detail_skill_name = ThemeHelper.make_label("", 17, ThemeHelper.COL_TEXT)
 	_detail_skill_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(_detail_skill_name)
 
-	_detail_skill_phase = ThemeHelper.make_label("", 12, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	_detail_skill_phase = ThemeHelper.make_label("", 12, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	sh.add_child(_detail_skill_phase)
 
 	_detail_skill_desc = ThemeHelper.make_label("", 13, ThemeHelper.COL_TEXT)
@@ -335,10 +445,10 @@ func _build_detail_overlay() -> void:
 	# General Tactical Stats Block
 	var stats_hdr := HBoxContainer.new()
 	dv.add_child(stats_hdr)
-	var st_title := ThemeHelper.make_label("THÔNG SỐ CHIẾN THUẬT", 13, ThemeHelper.COL_BRASS)
+	var st_title := ThemeHelper.make_label("THÔNG SỐ CHIẾN THUẬT", 13, ThemeHelper.COL_TEXT)
 	st_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_hdr.add_child(st_title)
-	_detail_diff_lbl = ThemeHelper.make_label("Độ khó: ★★★☆☆", 13, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_RIGHT)
+	_detail_diff_lbl = ThemeHelper.make_label("Độ khó: ★★★☆☆", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	stats_hdr.add_child(_detail_diff_lbl)
 
 	var stat_defs := [
@@ -374,7 +484,7 @@ func _build_detail_overlay() -> void:
 		pb.add_theme_stylebox_override("fill", fill_sb)
 		row.add_child(pb)
 
-		var vlbl := ThemeHelper.make_label("0", 14, sd[2], HORIZONTAL_ALIGNMENT_RIGHT)
+		var vlbl := ThemeHelper.make_label("0", 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 		vlbl.custom_minimum_size = Vector2(40, 0)
 		row.add_child(vlbl)
 
@@ -417,22 +527,33 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	card.scale = Vector2.ONE
 	_origin_rect = card.get_global_rect()
 
-	var cmd := GameConstants.get_commander(cmd_id)
-	var accent: Color = cmd["accentColor"]
-	var stats: Dictionary = cmd.get("stats", {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 75, "defense": 75, "tactics": 75})
+	var is_random := (cmd_id == "__RANDOM__")
+	var accent: Color = ThemeHelper.COL_BRASS
+	var stats: Dictionary = {"difficulty": "Ngẫu nhiên", "difficultyStars": 3, "attack": 50, "defense": 50, "tactics": 50}
 
-	# Populate Detail Dossier text
-	_detail_name.text = String(cmd["name"]).to_upper()
-	_detail_name.add_theme_color_override("font_color", accent)
-	_detail_title_faction.text = "%s  •  %s" % [cmd["title"], cmd["faction"]]
-	_detail_quote.text = String(cmd["quote"])
-	_detail_skill_name.text = "★ Kỹ năng: " + String(cmd["skillName"])
-	_detail_skill_phase.text = "[ %s ]" % cmd["phaseLabel"]
-	_detail_skill_desc.text = String(cmd["description"])
-
-	var stars_n := clampi(int(stats.get("difficultyStars", 3)), 1, 5)
-	var stars_str := "★".repeat(stars_n) + "○".repeat(5 - stars_n)
-	_detail_diff_lbl.text = "Độ khó: %s (%s)" % [stars_str, String(stats.get("difficulty", "Trung bình"))]
+	if is_random:
+		_detail_name.text = "CHỈ HUY NGẪU NHIÊN"
+		_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT)
+		_detail_title_faction.text = "Hồ Sơ Tuyệt Mật  •  6 Hạm Đội"
+		_detail_quote.text = "\"Thử thách bản lĩnh chỉ huy — thích ứng với mọi chiến thuật bất ngờ!\""
+		_detail_skill_name.text = "★ Kỹ năng: ??? (Bí mật)"
+		_detail_skill_phase.text = "[ Lộ diện khi Dàn trận ]"
+		_detail_skill_desc.text = "Hệ thống sẽ bốc ngẫu nhiên 1 trong 6 Chỉ huy hạm đội. Danh tính, kỹ năng đặc trưng và hạm đội 3D sẽ chỉ lộ diện khi bước vào màn Xếp Đội Hình!"
+		_detail_diff_lbl.text = "Độ khó: ????? (Ngẫu nhiên)"
+	else:
+		var cmd := GameConstants.get_commander(cmd_id)
+		accent = cmd["accentColor"]
+		stats = cmd.get("stats", {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 75, "defense": 75, "tactics": 75})
+		_detail_name.text = String(cmd["name"]).to_upper()
+		_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT)
+		_detail_title_faction.text = "%s  •  %s" % [cmd["title"], cmd["faction"]]
+		_detail_quote.text = String(cmd["quote"])
+		_detail_skill_name.text = "★ Kỹ năng: " + String(cmd["skillName"])
+		_detail_skill_phase.text = "[ %s ]" % cmd["phaseLabel"]
+		_detail_skill_desc.text = String(cmd["description"])
+		var stars_n := clampi(int(stats.get("difficultyStars", 3)), 1, 5)
+		var stars_str := "★".repeat(stars_n) + "○".repeat(5 - stars_n)
+		_detail_diff_lbl.text = "Độ khó: %s (%s)" % [stars_str, String(stats.get("difficulty", "Trung bình"))]
 
 	_detail_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.10, 0.18, 0.97), accent, 16, 2))
 	ThemeHelper.style_button(_confirm_btn, accent, true)
@@ -440,7 +561,7 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	# Reset stat bars to 0 before animated fill
 	for key in _stat_bars.keys():
 		(_stat_bars[key] as ProgressBar).value = 0.0
-		(_stat_val_lbls[key] as Label).text = "0"
+		(_stat_val_lbls[key] as Label).text = "?" if is_random else "0"
 
 	# Hide original card while spotlight copy flies out of its slot inside a plain Control wrapper
 	card.modulate.a = 0.0
@@ -453,7 +574,7 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	_flying_holder.size = _origin_rect.size
 	_overlay_root.add_child(_flying_holder)
 
-	_flying_card = _create_commander_card(cmd_id, false)
+	_flying_card = _create_random_card(false) if is_random else _create_commander_card(cmd_id, false)
 	_flying_card.add_theme_stylebox_override("panel", _make_card_style(accent, true))
 	_flying_card.custom_minimum_size = Vector2.ZERO
 	_flying_card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -481,7 +602,10 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	_backdrop.modulate = Color(1, 1, 1, 0)
 	_overlay_root.visible = true
 
-	AudioManager.play_commander_voice(cmd_id, "select")
+	if is_random:
+		AudioManager.play_sfx("splash", 1.8, -12.0)
+	else:
+		AudioManager.play_commander_voice(cmd_id, "select")
 
 	# Animate backdrop fade + card glide to spotlight + dossier slide-in + stat bars filling!
 	var tw := create_tween()
@@ -500,7 +624,7 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 			if is_instance_valid(pb):
 				pb.value = v
 			if is_instance_valid(vl):
-				vl.text = str(int(round(v)))
+				vl.text = "?" if is_random else str(int(round(v)))
 		, 0.0, target_val, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	await tw.finished
@@ -564,14 +688,22 @@ func _get_header_text() -> String:
 func _on_confirm() -> void:
 	if _selected_id == "" or _animating:
 		return
+	var is_random := (_selected_id == "__RANDOM__")
+	var final_id := _selected_id
+	if is_random:
+		var pool: Array = GameConstants.COMMANDER_ORDER
+		final_id = String(pool[randi_range(0, pool.size() - 1)])
+
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
-		GameState.commanders[0] = _selected_id
+		GameState.commanders[0] = final_id
+		GameState.commander_was_random[0] = is_random
 		GameState.commanders[1] = TacticalAI.pick_ai_commander()
 		GameState.active_setup_player = 0
 		GameState.go_to_scene("res://scenes/deploy_scene.tscn")
 
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
-		GameState.commanders[_selecting_player] = _selected_id
+		GameState.commanders[_selecting_player] = final_id
+		GameState.commander_was_random[_selecting_player] = is_random
 		if _selecting_player == 0:
 			_selecting_player = 1
 			_header_lbl.text = _get_header_text()
@@ -582,7 +714,8 @@ func _on_confirm() -> void:
 
 	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		var my_idx := GameState.get_my_index()
-		GameState.commanders[my_idx] = _selected_id
-		NetworkManager.send_message("SELECT_COMMANDER", {"commanderId": _selected_id})
+		GameState.commanders[my_idx] = final_id
+		GameState.commander_was_random[my_idx] = is_random
+		NetworkManager.send_message("SELECT_COMMANDER", {"commanderId": final_id})
 		GameState.active_setup_player = my_idx
 		GameState.go_to_scene("res://scenes/deploy_scene.tscn")

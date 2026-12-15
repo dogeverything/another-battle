@@ -2,8 +2,9 @@ services:
   - type: web
     name: another-battle-ws
     runtime: node
-    region: singapore
+    region: oregon
     plan: free
+    autoDeploy: true
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health

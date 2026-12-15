@@ -5,6 +5,7 @@ var player_name: String = "Chỉ Huy"
 
 # Player 0 (You / P1) and Player 1 (AI / P2 / Online Opponent)
 var commanders: Array[String] = ["SPLITTER", "SONAR"]
+var commander_was_random: Array[bool] = [false, false]
 var boards: Array = [{}, {}]
 
 # Local PvP / Deploy flow tracking
@@ -30,6 +31,7 @@ var match_stats: Dictionary = {
 func reset_match(mode: String) -> void:
 	game_mode = mode
 	commanders = ["SPLITTER", "SONAR"]
+	commander_was_random = [false, false]
 	boards = [{}, {}]
 	active_setup_player = 0
 	current_turn = 0

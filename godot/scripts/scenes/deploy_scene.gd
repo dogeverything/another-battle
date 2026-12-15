@@ -35,6 +35,12 @@ func _ready() -> void:
 	_select_first_unplaced()
 	_refresh_all()
 
+	if GameState.commander_was_random[_player_idx]:
+		GameState.commander_was_random[_player_idx] = false
+		var cmd := GameConstants.get_commander(cmd_id)
+		AudioManager.play_commander_voice(cmd_id, "select")
+		_status_lbl.text = "🎲 CHỈ HUY BÍ ẨN LỘ DIỆN: %s (%s)!" % [String(cmd["name"]), String(cmd["title"])]
+
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
 
