@@ -10,14 +10,16 @@ var _bob_phase: float = 0.0
 var _base_y: float = 0.04
 var _radar_node: Node3D = null
 var _model_root: Node3D = null
-var _floating_shards: Array[Dictionary] = []
 var _is_sinking_anim: bool = false
+var _is_dropping_anim: bool = false
+var _anim_tween: Tween = null
 var _recoil_offset: float = 0.0
 
 static var _steel_shader: Shader = null
 static var _phantom_shader: Shader = null
 static var _carrier_deck_tex: Texture2D = null
 static var _faction_mats_cache: Dictionary = {}
+static var _hull_mesh_cache: Dictionary = {}
 static var _box_mesh_cache: Dictionary = {}
 static var _cyl_mesh_cache: Dictionary = {}
 static var _sphere_mesh_cache: Dictionary = {}
@@ -27,18 +29,12 @@ func _ready() -> void:
 	_bob_phase = randf() * TAU
 
 func _process(delta: float) -> void:
-	if _model_root == null:
+	if _model_root == null or is_sunk:
 		return
 	_bob_phase += delta * 1.85
 	if _recoil_offset > 0.001:
 		_recoil_offset = maxf(0.0, _recoil_offset - delta * 2.2)
-	if _is_sinking_anim:
-		return
-	if is_sunk:
-		_model_root.position.y = -0.15
-		_model_root.rotation.z = 0.25
-		_model_root.rotation.x = 0.12
-	elif not is_ghost:
+	if not _is_sinking_anim and not _is_dropping_anim and not is_ghost:
 		_model_root.position.y = _base_y + sin(_bob_phase) * 0.018 - _recoil_offset * 0.08
 		if is_command_base:
 			_model_root.rotation.z = sin(_bob_phase * 0.7) * 0.014 + sin(_recoil_offset * 18.0) * _recoil_offset * 0.14
@@ -47,57 +43,63 @@ func _process(delta: float) -> void:
 			# Roll port/starboard (2 bên mạn) around local X hull axis when hit
 			_model_root.rotation.z = sin(_bob_phase * 0.7) * 0.014
 			_model_root.rotation.x = cos(_bob_phase * 0.5) * 0.010 + sin(_recoil_offset * 18.0) * _recoil_offset * 0.22
-	if _radar_node != null and not is_sunk:
+	if _radar_node != null:
 		_radar_node.rotate_y(delta * 2.2)
-	for sh in _floating_shards:
-		var node: Node3D = sh["node"]
-		if is_instance_valid(node):
-			var base_p: Vector3 = sh["base"]
-			var phase: float = float(sh["phase"])
-			node.position.y = base_p.y + sin(_bob_phase * 1.4 + phase) * 0.042
-			node.position.z = base_p.z + cos(_bob_phase * 1.1 + phase) * float(sh["drift_z"])
 
 func play_hit_recoil() -> void:
 	_recoil_offset = 1.0
 
 func play_drop_animation(from_height: float = 0.92) -> void:
-	if _model_root == null:
+	if _model_root == null or _is_sinking_anim:
 		return
-	_is_sinking_anim = true
+	if _anim_tween != null and _anim_tween.is_valid():
+		_anim_tween.kill()
+	_is_dropping_anim = true
 	_model_root.position.y = from_height
 	_model_root.rotation.z = 0.08
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_model_root, "position:y", _base_y, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_model_root, "rotation:z", 0.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_callback(func() -> void:
-		_is_sinking_anim = false
+	_anim_tween = create_tween()
+	_anim_tween.set_parallel(true)
+	_anim_tween.tween_property(_model_root, "position:y", _base_y, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_anim_tween.tween_property(_model_root, "rotation:z", 0.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_anim_tween.chain().tween_callback(func() -> void:
+		_is_dropping_anim = false
 		_recoil_offset = 0.72
 	)
 
 func play_sink_sequence() -> void:
 	if _model_root == null or _is_sinking_anim:
 		return
+	if _anim_tween != null and _anim_tween.is_valid():
+		_anim_tween.kill()
+	_is_dropping_anim = false
 	_is_sinking_anim = true
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_model_root, "rotation:z", 0.52, 0.80).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_model_root, "rotation:x", 0.22, 0.80).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_model_root, "position:y", -0.95, 0.82).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_anim_tween = create_tween()
+	_anim_tween.set_parallel(true)
+	_anim_tween.tween_property(_model_root, "rotation:z", 0.52, 0.80).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_anim_tween.tween_property(_model_root, "rotation:x", 0.22, 0.80).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_anim_tween.tween_property(_model_root, "position:y", -0.95, 0.82).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 
 func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = false, ghost_valid: bool = true) -> void:
 	unit_id = String(unit.get("id", ""))
 	is_decoy = bool(unit.get("isDecoy", false))
 	is_sunk = bool(unit.get("isSunk", false))
 	is_ghost = ghost_mode
+	_is_sinking_anim = false
+	_is_dropping_anim = false
+	if _anim_tween != null and _anim_tween.is_valid():
+		_anim_tween.kill()
 
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 
 	_model_root = Node3D.new()
 	add_child(_model_root)
 	_radar_node = null
-	_floating_shards.clear()
+	if is_sunk:
+		_model_root.position.y = -0.15
+		_model_root.rotation.z = 0.25
+		_model_root.rotation.x = 0.12
 
 	if _steel_shader == null:
 		_steel_shader = load("res://shaders/naval_steel.gdshader")
@@ -252,6 +254,7 @@ func _add_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Mate
 		cyl.bottom_radius = bot_r
 		cyl.height = height
 		cyl.radial_segments = segs
+		cyl.rings = 1
 		_cyl_mesh_cache[key] = cyl
 	mi.mesh = cyl
 	mi.material_override = mat
@@ -268,6 +271,8 @@ func _add_sphere(radius: float, pos: Vector3, mat: Material, parent: Node3D = nu
 		sph = SphereMesh.new()
 		sph.radius = radius
 		sph.height = radius * 2.0
+		sph.radial_segments = 10
+		sph.rings = 6
 		_sphere_mesh_cache[key] = sph
 	mi.mesh = sph
 	mi.material_override = mat
@@ -297,6 +302,10 @@ func _add_torus(inner_r: float, outer_r: float, pos: Vector3, mat: Material, rot
 # FACTION-SPECIFIC HULL ARCHITECTURES (RADICALLY DISTINCT SILHOUETTES)
 # ==============================================================================
 func _create_curved_hull_mesh(length: float, beam: float, height: float, bottom_taper: float = 0.82, bulky_bow: bool = false) -> ArrayMesh:
+	var cache_key := "%.3f_%.3f_%.3f_%.3f_%d" % [length, beam, height, bottom_taper, 1 if bulky_bow else 0]
+	var cached: ArrayMesh = _hull_mesh_cache.get(cache_key, null)
+	if cached != null:
+		return cached
 	var hl := length * 0.5
 	var hb := beam * 0.5
 	var profile := [
@@ -341,7 +350,9 @@ func _create_curved_hull_mesh(length: float, beam: float, height: float, bottom_
 		var j := (i + 1) % n
 		st.add_vertex(top_center); st.add_vertex(top_pts[i]); st.add_vertex(top_pts[j])
 	st.generate_normals()
-	return st.commit()
+	var committed := st.commit()
+	_hull_mesh_cache[cache_key] = committed
+	return committed
 
 func _add_hull_piece(length: float, width: float, height: float, pos: Vector3, mat: Material, bottom_taper: float = 0.82, bulky_bow: bool = false) -> void:
 	var mi := MeshInstance3D.new()

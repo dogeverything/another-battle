@@ -30,11 +30,13 @@ var _frame_trim_mat: StandardMaterial3D = null
 var _wood_rails_root: Node3D = null
 var _bamboo_frame_root: Node3D = null
 var _applied_frame_cmd_id: String = ""
-var _title_label: Label3D
 var _ember_nodes: Array[Node3D] = []
 var _radar_ring_nodes: Array[Node3D] = []
 var _sonar_nodes: Array[Node3D] = []
+var _cell_marker_cache: Dictionary = {}
 var _pulse_time: float = 0.0
+var _bamboo_rail_w: float = 0.58
+var _bamboo_span_outer: float = 11.16
 
 var _miss_mat: StandardMaterial3D
 var _hit_mat: StandardMaterial3D
@@ -72,6 +74,114 @@ static var _hover_tile_mesh: BoxMesh
 static var _hover_shadow_mesh: BoxMesh
 static var _hover_beam_mesh: CylinderMesh
 static var _flare_tile_mesh: BoxMesh
+static var _bamboo_pole_mesh: ArrayMesh
+static var _bamboo_node_mesh: TorusMesh
+static var _fog_noise_tex: ImageTexture
+static var _fog_plane_meshes: Dictionary = {}
+
+static func _ensure_shared_meshes() -> void:
+	if _mesh_cache_ready:
+		return
+	_mesh_cache_ready = true
+	_miss_ring_mesh = TorusMesh.new()
+	_miss_ring_mesh.inner_radius = 0.22
+	_miss_ring_mesh.outer_radius = 0.30
+	_miss_ring_mesh.rings = 16
+	_miss_ring_mesh.ring_segments = 8
+	_miss_peg_mesh = CylinderMesh.new()
+	_miss_peg_mesh.top_radius = 0.09
+	_miss_peg_mesh.bottom_radius = 0.13
+	_miss_peg_mesh.height = 0.22
+	_miss_peg_mesh.radial_segments = 12
+	_miss_peg_mesh.rings = 1
+	_hit_ring_mesh = TorusMesh.new()
+	_hit_ring_mesh.inner_radius = 0.34
+	_hit_ring_mesh.outer_radius = 0.39
+	_hit_ring_mesh.rings = 18
+	_hit_ring_mesh.ring_segments = 8
+	_hit_tick_h_mesh = BoxMesh.new()
+	_hit_tick_h_mesh.size = Vector3(0.14, 0.03, 0.045)
+	_hit_tick_v_mesh = BoxMesh.new()
+	_hit_tick_v_mesh.size = Vector3(0.045, 0.03, 0.14)
+	_char_disc_mesh = CylinderMesh.new()
+	_char_disc_mesh.top_radius = 0.24
+	_char_disc_mesh.bottom_radius = 0.26
+	_char_disc_mesh.height = 0.03
+	_char_disc_mesh.radial_segments = 12
+	_char_disc_mesh.rings = 1
+	_ember_mesh = SphereMesh.new()
+	_ember_mesh.radius = 0.16
+	_ember_mesh.height = 0.32
+	_ember_mesh.radial_segments = 12
+	_ember_mesh.rings = 6
+	_sunk_tile_mesh = BoxMesh.new()
+	_sunk_tile_mesh.size = Vector3(0.84, 0.05, 0.84)
+	_sunk_bar_mesh = BoxMesh.new()
+	_sunk_bar_mesh.size = Vector3(0.62, 0.03, 0.09)
+	_sunk_cmd_ring_mesh = TorusMesh.new()
+	_sunk_cmd_ring_mesh.inner_radius = 0.25
+	_sunk_cmd_ring_mesh.outer_radius = 0.32
+	_sunk_cmd_ring_mesh.rings = 16
+	_sunk_cmd_ring_mesh.ring_segments = 8
+	_sunk_cmd_diamond_mesh = BoxMesh.new()
+	_sunk_cmd_diamond_mesh.size = Vector3(0.30, 0.05, 0.30)
+	_sonar_ring_mesh = TorusMesh.new()
+	_sonar_ring_mesh.inner_radius = 0.28
+	_sonar_ring_mesh.outer_radius = 0.34
+	_sonar_ring_mesh.rings = 16
+	_sonar_ring_mesh.ring_segments = 8
+	_sonar_prism_mesh = BoxMesh.new()
+	_sonar_prism_mesh.size = Vector3(0.28, 0.28, 0.28)
+	_trap_armed_ring_mesh = TorusMesh.new()
+	_trap_armed_ring_mesh.inner_radius = 0.24
+	_trap_armed_ring_mesh.outer_radius = 0.30
+	_trap_armed_ring_mesh.rings = 16
+	_trap_armed_ring_mesh.ring_segments = 8
+	_trap_armed_core_mesh = SphereMesh.new()
+	_trap_armed_core_mesh.radius = 0.09
+	_trap_armed_core_mesh.height = 0.18
+	_trap_armed_core_mesh.radial_segments = 10
+	_trap_armed_core_mesh.rings = 5
+	_trap_trig_ring_mesh = TorusMesh.new()
+	_trap_trig_ring_mesh.inner_radius = 0.30
+	_trap_trig_ring_mesh.outer_radius = 0.37
+	_trap_trig_ring_mesh.rings = 16
+	_trap_trig_ring_mesh.ring_segments = 8
+	_trap_trig_buoy_mesh = SphereMesh.new()
+	_trap_trig_buoy_mesh.radius = 0.18
+	_trap_trig_buoy_mesh.height = 0.36
+	_trap_trig_buoy_mesh.radial_segments = 12
+	_trap_trig_buoy_mesh.rings = 6
+	_hover_tile_mesh = BoxMesh.new()
+	_hover_tile_mesh.size = Vector3(0.92, 0.04, 0.92)
+	_hover_shadow_mesh = BoxMesh.new()
+	_hover_shadow_mesh.size = Vector3(0.74, 0.015, 0.74)
+	_hover_beam_mesh = CylinderMesh.new()
+	_hover_beam_mesh.top_radius = 0.018
+	_hover_beam_mesh.bottom_radius = 0.024
+	_hover_beam_mesh.height = 0.84
+	_hover_beam_mesh.radial_segments = 8
+	_hover_beam_mesh.rings = 1
+	_flare_tile_mesh = BoxMesh.new()
+	_flare_tile_mesh.size = Vector3(0.92, 0.05, 0.92)
+
+static func _get_fog_noise_texture() -> ImageTexture:
+	if _fog_noise_tex != null:
+		return _fog_noise_tex
+	var fnl := FastNoiseLite.new()
+	fnl.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fnl.frequency = 0.032
+	fnl.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fnl.fractal_octaves = 4
+	fnl.fractal_lacunarity = 2.0
+	fnl.fractal_gain = 0.5
+	var img := fnl.get_seamless_image(128, 128)
+	_fog_noise_tex = ImageTexture.create_from_image(img)
+	return _fog_noise_tex
+
+static func prewarm_shared_resources() -> void:
+	_ensure_shared_meshes()
+	_get_fog_noise_texture()
 
 func _ready() -> void:
 	_init_shared_materials()
@@ -177,65 +287,7 @@ func _init_shared_materials() -> void:
 	_hover_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hover_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	if not _mesh_cache_ready:
-		_mesh_cache_ready = true
-		_miss_ring_mesh = TorusMesh.new()
-		_miss_ring_mesh.inner_radius = 0.22
-		_miss_ring_mesh.outer_radius = 0.30
-		_miss_peg_mesh = CylinderMesh.new()
-		_miss_peg_mesh.top_radius = 0.09
-		_miss_peg_mesh.bottom_radius = 0.13
-		_miss_peg_mesh.height = 0.22
-		_hit_ring_mesh = TorusMesh.new()
-		_hit_ring_mesh.inner_radius = 0.34
-		_hit_ring_mesh.outer_radius = 0.39
-		_hit_tick_h_mesh = BoxMesh.new()
-		_hit_tick_h_mesh.size = Vector3(0.14, 0.03, 0.045)
-		_hit_tick_v_mesh = BoxMesh.new()
-		_hit_tick_v_mesh.size = Vector3(0.045, 0.03, 0.14)
-		_char_disc_mesh = CylinderMesh.new()
-		_char_disc_mesh.top_radius = 0.24
-		_char_disc_mesh.bottom_radius = 0.26
-		_char_disc_mesh.height = 0.03
-		_ember_mesh = SphereMesh.new()
-		_ember_mesh.radius = 0.16
-		_ember_mesh.height = 0.32
-		_sunk_tile_mesh = BoxMesh.new()
-		_sunk_tile_mesh.size = Vector3(0.84, 0.05, 0.84)
-		_sunk_bar_mesh = BoxMesh.new()
-		_sunk_bar_mesh.size = Vector3(0.62, 0.03, 0.09)
-		_sunk_cmd_ring_mesh = TorusMesh.new()
-		_sunk_cmd_ring_mesh.inner_radius = 0.25
-		_sunk_cmd_ring_mesh.outer_radius = 0.32
-		_sunk_cmd_diamond_mesh = BoxMesh.new()
-		_sunk_cmd_diamond_mesh.size = Vector3(0.30, 0.05, 0.30)
-		_sonar_ring_mesh = TorusMesh.new()
-		_sonar_ring_mesh.inner_radius = 0.28
-		_sonar_ring_mesh.outer_radius = 0.34
-		_sonar_prism_mesh = BoxMesh.new()
-		_sonar_prism_mesh.size = Vector3(0.28, 0.28, 0.28)
-		_trap_armed_ring_mesh = TorusMesh.new()
-		_trap_armed_ring_mesh.inner_radius = 0.24
-		_trap_armed_ring_mesh.outer_radius = 0.30
-		_trap_armed_core_mesh = SphereMesh.new()
-		_trap_armed_core_mesh.radius = 0.09
-		_trap_armed_core_mesh.height = 0.18
-		_trap_trig_ring_mesh = TorusMesh.new()
-		_trap_trig_ring_mesh.inner_radius = 0.30
-		_trap_trig_ring_mesh.outer_radius = 0.37
-		_trap_trig_buoy_mesh = SphereMesh.new()
-		_trap_trig_buoy_mesh.radius = 0.18
-		_trap_trig_buoy_mesh.height = 0.36
-		_hover_tile_mesh = BoxMesh.new()
-		_hover_tile_mesh.size = Vector3(0.92, 0.04, 0.92)
-		_hover_shadow_mesh = BoxMesh.new()
-		_hover_shadow_mesh.size = Vector3(0.74, 0.015, 0.74)
-		_hover_beam_mesh = CylinderMesh.new()
-		_hover_beam_mesh.top_radius = 0.018
-		_hover_beam_mesh.bottom_radius = 0.024
-		_hover_beam_mesh.height = 0.84
-		_flare_tile_mesh = BoxMesh.new()
-		_flare_tile_mesh.size = Vector3(0.92, 0.05, 0.92)
+	_ensure_shared_meshes()
 
 	_ember_mat = StandardMaterial3D.new()
 	_ember_mat.albedo_color = Color("#FF7B29")
@@ -254,14 +306,12 @@ func _init_shared_materials() -> void:
 	_sonar_mat.emission = Color("#FFE66D")
 	_sonar_mat.emission_energy_multiplier = 1.7
 
-func configure(enemy_mode: bool, title_text: String, show_ships: bool = true) -> void:
+func configure(enemy_mode: bool, _title_text: String = "", show_ships: bool = true) -> void:
 	is_enemy_board = enemy_mode
 	show_hidden_ships = show_ships
 	if _water_mesh != null and _water_mesh.material_override is ShaderMaterial:
 		var sm: ShaderMaterial = _water_mesh.material_override
 		sm.set_shader_parameter("is_enemy_tint", 1.0 if enemy_mode else 0.0)
-	if _title_label != null:
-		_title_label.visible = false
 
 func _build_table_basin() -> void:
 	var wood_mat := StandardMaterial3D.new()
@@ -291,18 +341,21 @@ func _build_table_basin() -> void:
 	floor_box.size = Vector3(10.2, 0.2, 10.2)
 	floor_mi.mesh = floor_box
 	floor_mi.position = Vector3(0, -0.35, 0)
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var floor_mat := StandardMaterial3D.new()
 	floor_mat.albedo_color = Color("#061320")
 	floor_mi.material_override = floor_mat
 	add_child(floor_mi)
 
-	# Stylized ocean plane (subdivided for smooth wave vertices)
+	# Stylized ocean plane (subdivided for smooth wave vertices; lighter on WebGL 2)
 	_water_mesh = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(BOARD_SPAN, BOARD_SPAN)
-	plane.subdivide_width = 32
-	plane.subdivide_depth = 32
+	var water_sub := 16 if OS.has_feature("web") else 24
+	plane.subdivide_width = water_sub
+	plane.subdivide_depth = water_sub
 	_water_mesh.mesh = plane
+	_water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var water_shader: Shader = load("res://shaders/ocean_diorama.gdshader")
 	var sm := ShaderMaterial.new()
 	sm.shader = water_shader
@@ -334,8 +387,9 @@ func _build_table_basin() -> void:
 		mi.material_override = wood_mat
 		_wood_rails_root.add_child(mi)
 
-	# Vietnamese 3D Bamboo Culm Frame (hidden unless commander has frameStyle == "bamboo")
-	_build_bamboo_frame(rail_w, span_outer)
+	# Lazy-build Vietnamese 3D Bamboo Culm Frame only when commander has frameStyle == "bamboo"
+	_bamboo_rail_w = rail_w
+	_bamboo_span_outer = span_outer
 
 	# Inner brass trim strips
 	var trim_h := 0.06
@@ -376,9 +430,6 @@ func _build_table_basin() -> void:
 		row_lbl.rotation_degrees = Vector3(-90, 0, 0)
 		row_lbl.position = Vector3(-BOARD_SPAN * 0.5 - 0.31, 0.28, (float(i) - 4.5) * CELL_SIZE)
 		add_child(row_lbl)
-
-	# Board title plaque hidden for a cleaner 3D war-table look
-	_title_label = null
 
 	# Soft focus-dimming veil seated flush on top of the wooden frame (y=0.275) so there is zero perspective parallax
 	_dim_veil = MeshInstance3D.new()
@@ -503,15 +554,19 @@ func _build_bamboo_frame(rail_w: float, _span_outer: float) -> void:
 	var culm_r := 0.275
 	var culm_y := -0.01
 
-	# Smooth 45-degree miter-cut bamboo pole mesh (forms crisp sharp 90-degree corners)
-	var pole_mesh := _create_mitered_bamboo_pole_mesh(half_offset, culm_r, 36)
+	# Smooth 45-degree miter-cut bamboo pole mesh (cached statically, 20 segments)
+	if _bamboo_pole_mesh == null:
+		_bamboo_pole_mesh = _create_mitered_bamboo_pole_mesh(half_offset, culm_r, 20)
+	var pole_mesh := _bamboo_pole_mesh
 
-	# Smooth organic rounded bamboo node ring (TorusMesh instead of hard-edged cylinder)
-	var node_mesh := TorusMesh.new()
-	node_mesh.inner_radius = culm_r - 0.018
-	node_mesh.outer_radius = culm_r + 0.018
-	node_mesh.rings = 32
-	node_mesh.ring_segments = 16
+	# Smooth organic rounded bamboo node ring (cached statically, low-poly)
+	if _bamboo_node_mesh == null:
+		_bamboo_node_mesh = TorusMesh.new()
+		_bamboo_node_mesh.inner_radius = culm_r - 0.018
+		_bamboo_node_mesh.outer_radius = culm_r + 0.018
+		_bamboo_node_mesh.rings = 16
+		_bamboo_node_mesh.ring_segments = 8
+	var node_mesh := _bamboo_node_mesh
 
 	# Place bamboo joints cleanly between coordinate labels A-J / 1-10
 	var joint_offsets := [-4.0, -2.0, 0.0, 2.0, 4.0]
@@ -557,6 +612,8 @@ func apply_commander_frame(commander_id: String) -> void:
 	if style == "bamboo":
 		if _wood_rails_root != null:
 			_wood_rails_root.visible = false
+		if _bamboo_frame_root == null:
+			_build_bamboo_frame(_bamboo_rail_w, _bamboo_span_outer)
 		if _bamboo_frame_root != null:
 			_bamboo_frame_root.visible = true
 	else:
@@ -576,25 +633,31 @@ func _build_fog_overlay() -> void:
 	_fog_materials.clear()
 
 	var fog_shader: Shader = load("res://shaders/fog_cloud.gdshader")
-	# Heavy dry-ice smoke pooled snugly inside the 10x10 basin like smoke filling a cup:
-	# Layers 0-3 fill the recessed basin from y=0.12 up to flush with the wooden rim (y=0.30),
-	# Layer 4 curls softly over the inner brass rim with wispy cascading tendrils!
+	var noise_tex := _get_fog_noise_texture()
+	# Heavy dry-ice smoke pooled snugly inside the 10x10 basin (3 optimized layers with pre-baked seamless noise)
 	var layer_cfgs := [
-		{"y": 0.13, "size": BOARD_SPAN + 0.04, "scale": 2.6, "seed": 0.8, "dir": Vector2(0.025, -0.018), "base_op": 1.0, "spill": 0.0, "alpha": 1.0},
-		{"y": 0.19, "size": BOARD_SPAN + 0.04, "scale": 3.4, "seed": 2.1, "dir": Vector2(-0.028, 0.024), "base_op": 0.0, "spill": 0.0, "alpha": 0.72},
-		{"y": 0.25, "size": BOARD_SPAN + 0.06, "scale": 4.2, "seed": 3.6, "dir": Vector2(0.022, 0.028), "base_op": 0.0, "spill": 0.0, "alpha": 0.64},
-		{"y": 0.30, "size": BOARD_SPAN + 0.08, "scale": 5.1, "seed": 5.2, "dir": Vector2(-0.018, -0.025), "base_op": 0.0, "spill": 0.0, "alpha": 0.52},
-		{"y": 0.34, "size": BOARD_SPAN + 1.35, "scale": 4.4, "seed": 6.9, "dir": Vector2(0.020, -0.016), "base_op": 0.0, "spill": 1.0, "alpha": 0.58}
+		{"y": 0.14, "size": BOARD_SPAN + 0.04, "scale": 1.15, "seed": 0.8, "dir": Vector2(0.018, -0.014), "base_op": 1.0, "spill": 0.0, "alpha": 1.0},
+		{"y": 0.25, "size": BOARD_SPAN + 0.06, "scale": 1.55, "seed": 3.1, "dir": Vector2(-0.020, 0.018), "base_op": 0.0, "spill": 0.0, "alpha": 0.72},
+		{"y": 0.34, "size": BOARD_SPAN + 1.35, "scale": 1.75, "seed": 6.4, "dir": Vector2(0.016, -0.013), "base_op": 0.0, "spill": 1.0, "alpha": 0.62}
 	]
-	for cfg in layer_cfgs:
+	for idx in range(layer_cfgs.size()):
+		var cfg: Dictionary = layer_cfgs[idx]
+		var sz := float(cfg["size"])
+		var pkey := "%.2f" % sz
+		var plane: PlaneMesh = _fog_plane_meshes.get(pkey, null)
+		if plane == null:
+			plane = PlaneMesh.new()
+			plane.size = Vector2(sz, sz)
+			plane.subdivide_width = 12
+			plane.subdivide_depth = 12
+			_fog_plane_meshes[pkey] = plane
 		var mi := MeshInstance3D.new()
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(float(cfg["size"]), float(cfg["size"]))
-		plane.subdivide_width = 20
-		plane.subdivide_depth = 20
 		mi.mesh = plane
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var sm := ShaderMaterial.new()
 		sm.shader = fog_shader
+		sm.render_priority = idx
+		sm.set_shader_parameter("noise_tex", noise_tex)
 		sm.set_shader_parameter("density", 0.0)
 		sm.set_shader_parameter("base_opacity", float(cfg["base_op"]))
 		sm.set_shader_parameter("is_spill_layer", float(cfg["spill"]))
@@ -607,13 +670,14 @@ func _build_fog_overlay() -> void:
 		_fog_root.add_child(mi)
 		_fog_materials.append(sm)
 
-	# Soft icy-blue glow pooled right inside the basin
-	_fog_light = OmniLight3D.new()
-	_fog_light.light_color = Color("#8BD8F2")
-	_fog_light.light_energy = 0.0
-	_fog_light.omni_range = 7.5
-	_fog_light.position = Vector3(0, 0.85, 0)
-	_fog_root.add_child(_fog_light)
+	# Soft icy-blue glow pooled right inside the basin (skip extra OmniLight on WebGL 2)
+	if not OS.has_feature("web"):
+		_fog_light = OmniLight3D.new()
+		_fog_light.light_color = Color("#8BD8F2")
+		_fog_light.light_energy = 0.0
+		_fog_light.omni_range = 7.5
+		_fog_light.position = Vector3(0, 0.85, 0)
+		_fog_root.add_child(_fog_light)
 
 func _set_fog_visible(active: bool) -> void:
 	if _fog_active == active and (_fog_root.visible == active or _fog_tween != null):
@@ -631,7 +695,8 @@ func _set_fog_visible(active: bool) -> void:
 		_fog_tween.set_parallel(true)
 		_fog_tween.tween_property(_fog_root, "position:y", 0.0, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_fog_tween.tween_property(_fog_root, "scale", Vector3.ONE, 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_fog_tween.tween_property(_fog_light, "light_energy", 0.65, 0.75)
+		if _fog_light != null:
+			_fog_tween.tween_property(_fog_light, "light_energy", 0.65, 0.75)
 		_fog_tween.tween_method(func(v: float) -> void:
 			for sm in _fog_materials:
 				sm.set_shader_parameter("density", v)
@@ -640,7 +705,8 @@ func _set_fog_visible(active: bool) -> void:
 		_fog_tween = create_tween()
 		_fog_tween.set_parallel(true)
 		_fog_tween.tween_property(_fog_root, "position:y", -0.18, 0.60)
-		_fog_tween.tween_property(_fog_light, "light_energy", 0.0, 0.55)
+		if _fog_light != null:
+			_fog_tween.tween_property(_fog_light, "light_energy", 0.0, 0.55)
 		_fog_tween.tween_method(func(v: float) -> void:
 			for sm in _fog_materials:
 				sm.set_shader_parameter("density", v)
@@ -669,7 +735,7 @@ func get_unit_mesh(unit_id: String) -> NavalUnitMesh3D:
 	if _units_container == null:
 		return null
 	for child in _units_container.get_children():
-		if child is NavalUnitMesh3D and child.unit_id == unit_id:
+		if child is NavalUnitMesh3D and not child.is_queued_for_deletion() and child.unit_id == unit_id:
 			return child
 	return null
 
@@ -763,6 +829,7 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 		_units_signature = new_sig
 		# Rebuild ships only when fleet layout/sunk state actually changed
 		for child in _units_container.get_children():
+			_units_container.remove_child(child)
 			child.queue_free()
 
 		if should_draw_ships:
@@ -783,39 +850,103 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 				_units_container.add_child(ship)
 				ship.build_from_unit(unit, commander_id, false, true)
 
-	# Rebuild cell markers (miss pegs, radar+ember hits, flat sunk-wreck tiles, sonar pings)
-	for child in _markers_container.get_children():
-		child.queue_free()
-	_ember_nodes.clear()
-	_radar_ring_nodes.clear()
-	_sonar_nodes.clear()
-
+	# Diff-update cell markers so unchanged cells aren't destroyed & recreated on every shot
+	var desired_states: Dictionary = {}
 	var cells_grid: Array = board.get("cells", [])
 	for y in range(cells_grid.size()):
 		for x in range(cells_grid[y].size()):
 			var c: Dictionary = cells_grid[y][x]
+			var ckey := "%d,%d" % [x, y]
+			var state := ""
 			if bool(c.get("isShot", false)):
 				if bool(c.get("isHit", false)):
-					var ckey := "%d,%d" % [x, y]
 					if sunk_cmd_keys.has(ckey):
-						_spawn_sunk_command_base_marker(x, y)
+						state = "sunk_cmd"
 					elif sunk_cell_keys.has(ckey):
-						_spawn_sunk_cell_marker(x, y)
+						state = "sunk"
 					else:
-						_spawn_hit_marker(x, y)
+						state = "hit_s" if show_hidden_ships else "hit_w"
 				else:
-					_spawn_miss_marker(x, y)
+					state = "miss"
 			elif not show_hidden_ships and not reveal_all_ships and bool(c.get("trapTriggered", false)):
-				_spawn_trap_triggered_marker(x, y)
+				state = "trap_trig"
 			elif bool(c.get("sonarDetected", false)):
-				_spawn_sonar_marker(x, y)
+				state = "sonar"
 			elif not show_hidden_ships and not reveal_all_ships and bool(c.get("trapArmed", false)):
-				_spawn_trap_armed_marker(x, y)
+				state = "trap_armed"
+			if state != "":
+				desired_states[ckey] = {"state": state, "x": x, "y": y}
+
+	var changed := false
+	for existing_key in _cell_marker_cache.keys():
+		var want: Dictionary = desired_states.get(existing_key, {})
+		var entry: Dictionary = _cell_marker_cache[existing_key]
+		if want.is_empty() or String(entry["state"]) != String(want["state"]):
+			var node: Node3D = entry["node"]
+			if is_instance_valid(node):
+				_markers_container.remove_child(node)
+				node.queue_free()
+			_cell_marker_cache.erase(existing_key)
+			changed = true
+
+	for ckey in desired_states.keys():
+		if _cell_marker_cache.has(ckey):
+			continue
+		var info: Dictionary = desired_states[ckey]
+		var st := String(info["state"])
+		var mx := int(info["x"])
+		var my := int(info["y"])
+		var spawned: Dictionary = {}
+		if st == "sunk_cmd":
+			spawned = _spawn_sunk_command_base_marker(mx, my)
+		elif st == "sunk":
+			spawned = _spawn_sunk_cell_marker(mx, my)
+		elif st == "hit_s" or st == "hit_w":
+			spawned = _spawn_hit_marker(mx, my)
+		elif st == "miss":
+			spawned = _spawn_miss_marker(mx, my)
+		elif st == "trap_trig":
+			spawned = _spawn_trap_triggered_marker(mx, my)
+		elif st == "sonar":
+			spawned = _spawn_sonar_marker(mx, my)
+		elif st == "trap_armed":
+			spawned = _spawn_trap_armed_marker(mx, my)
+		if not spawned.is_empty():
+			spawned["state"] = st
+			_cell_marker_cache[ckey] = spawned
+			changed = true
+
+	if changed:
+		_rebuild_animated_marker_lists()
 
 	_markers_container.visible = not show_fog_cover
 	_set_fog_visible(show_fog_cover)
 
-func _spawn_miss_marker(x: int, y: int) -> void:
+func _rebuild_animated_marker_lists() -> void:
+	_ember_nodes.clear()
+	_radar_ring_nodes.clear()
+	_sonar_nodes.clear()
+	for entry in _cell_marker_cache.values():
+		var e = entry.get("ember", null)
+		if e != null and is_instance_valid(e):
+			_ember_nodes.append(e)
+		var r = entry.get("radar", null)
+		if r != null and is_instance_valid(r):
+			_radar_ring_nodes.append(r)
+		var s = entry.get("sonar", null)
+		if s != null and is_instance_valid(s):
+			_sonar_nodes.append(s)
+
+func _clear_all_markers() -> void:
+	for child in _markers_container.get_children():
+		_markers_container.remove_child(child)
+		child.queue_free()
+	_cell_marker_cache.clear()
+	_ember_nodes.clear()
+	_radar_ring_nodes.clear()
+	_sonar_nodes.clear()
+
+func _spawn_miss_marker(x: int, y: int) -> Dictionary:
 	var root := Node3D.new()
 	root.position = cell_to_local(x, y, 0.04)
 	_markers_container.add_child(root)
@@ -823,15 +954,18 @@ func _spawn_miss_marker(x: int, y: int) -> void:
 	var ring := MeshInstance3D.new()
 	ring.mesh = _miss_ring_mesh
 	ring.material_override = _miss_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
 
 	var peg := MeshInstance3D.new()
 	peg.mesh = _miss_peg_mesh
 	peg.position = Vector3(0, 0.10, 0)
 	peg.material_override = _miss_mat
+	peg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(peg)
+	return {"node": root}
 
-func _spawn_hit_marker(x: int, y: int) -> void:
+func _spawn_hit_marker(x: int, y: int) -> Dictionary:
 	# Style 1: Low-profile glowing crimson Radar Target Ring + pulsing Scorched Ember Core
 	var y_off := 0.42 if show_hidden_ships else 0.06
 	var root := Node3D.new()
@@ -841,11 +975,11 @@ func _spawn_hit_marker(x: int, y: int) -> void:
 	# Rotating crimson radar target ring with 4 cardinal reticle ticks
 	var ring_group := Node3D.new()
 	root.add_child(ring_group)
-	_radar_ring_nodes.append(ring_group)
 
 	var ring := MeshInstance3D.new()
 	ring.mesh = _hit_ring_mesh
 	ring.material_override = _hit_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring_group.add_child(ring)
 
 	for tick in [
@@ -858,12 +992,14 @@ func _spawn_hit_marker(x: int, y: int) -> void:
 		t_mi.mesh = tick[0]
 		t_mi.position = tick[1]
 		t_mi.material_override = _hit_mat
+		t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring_group.add_child(t_mi)
 
 	# Dark charred scorch disc in center
 	var char_disc := MeshInstance3D.new()
 	char_disc.mesh = _char_disc_mesh
 	char_disc.material_override = _char_mat
+	char_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(char_disc)
 
 	# Low pulsing glowing orange-red ember core
@@ -872,10 +1008,11 @@ func _spawn_hit_marker(x: int, y: int) -> void:
 	ember.position = Vector3(0, 0.04, 0)
 	ember.scale = Vector3(1.0, 0.36, 1.0)
 	ember.material_override = _ember_mat
+	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ember)
-	_ember_nodes.append(ember)
+	return {"node": root, "radar": ring_group, "ember": ember}
 
-func _spawn_sunk_cell_marker(x: int, y: int) -> void:
+func _spawn_sunk_cell_marker(x: int, y: int) -> Dictionary:
 	# Low-profile scorched wreck tile at waterline (never occludes adjacent cells)
 	var root := Node3D.new()
 	root.position = cell_to_local(x, y, 0.04)
@@ -884,6 +1021,7 @@ func _spawn_sunk_cell_marker(x: int, y: int) -> void:
 	var tile := MeshInstance3D.new()
 	tile.mesh = _sunk_tile_mesh
 	tile.material_override = _sunk_tile_mat
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tile)
 
 	# Subtle X cross marking confirmed sunk cell
@@ -893,9 +1031,11 @@ func _spawn_sunk_cell_marker(x: int, y: int) -> void:
 		bar.position = Vector3(0, 0.04, 0)
 		bar.rotation_degrees = Vector3(0, ang, 0)
 		bar.material_override = _hit_mat
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
+	return {"node": root}
 
-func _spawn_sunk_command_base_marker(x: int, y: int) -> void:
+func _spawn_sunk_command_base_marker(x: int, y: int) -> Dictionary:
 	# Distinctive golden-brass ring + diamond star crest for sunk Command Base cells (instead of X)
 	var root := Node3D.new()
 	root.position = cell_to_local(x, y, 0.04)
@@ -904,12 +1044,14 @@ func _spawn_sunk_command_base_marker(x: int, y: int) -> void:
 	var tile := MeshInstance3D.new()
 	tile.mesh = _sunk_tile_mesh
 	tile.material_override = _sunk_cmd_tile_mat
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(tile)
 
 	var ring := MeshInstance3D.new()
 	ring.mesh = _sunk_cmd_ring_mesh
 	ring.position = Vector3(0, 0.04, 0)
 	ring.material_override = _sunk_cmd_gold_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
 
 	var diamond := MeshInstance3D.new()
@@ -917,65 +1059,88 @@ func _spawn_sunk_command_base_marker(x: int, y: int) -> void:
 	diamond.position = Vector3(0, 0.045, 0)
 	diamond.rotation_degrees = Vector3(0, 45.0, 0)
 	diamond.material_override = _sunk_cmd_gold_mat
+	diamond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(diamond)
+	return {"node": root}
 
-func _spawn_sonar_marker(x: int, y: int) -> void:
+func _spawn_sonar_marker(x: int, y: int) -> Dictionary:
 	# Glowing golden sonar target diamond hovering cleanly above a subtle gold lock ring
+	var root := Node3D.new()
+	root.position = cell_to_local(x, y, 0.0)
+	_markers_container.add_child(root)
+
 	var base_ring := MeshInstance3D.new()
 	base_ring.mesh = _sonar_ring_mesh
-	base_ring.position = cell_to_local(x, y, 0.06)
+	base_ring.position = Vector3(0, 0.06, 0)
 	base_ring.material_override = _sonar_mat
-	_markers_container.add_child(base_ring)
+	base_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(base_ring)
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sonar_prism_mesh
 	mi.rotation_degrees = Vector3(45, 45, 0)
-	mi.position = cell_to_local(x, y, 0.42)
+	mi.position = Vector3(0, 0.42, 0)
 	mi.material_override = _sonar_mat
-	_markers_container.add_child(mi)
-	_sonar_nodes.append(mi)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return {"node": root, "sonar": mi}
 
-func _spawn_trap_armed_marker(x: int, y: int) -> void:
+func _spawn_trap_armed_marker(x: int, y: int) -> Dictionary:
 	# Subtle golden sensor buoy ring showing where our 1x1 trap is armed on enemy waters
+	var root := Node3D.new()
+	root.position = cell_to_local(x, y, 0.0)
+	_markers_container.add_child(root)
+
 	var ring := MeshInstance3D.new()
 	ring.mesh = _trap_armed_ring_mesh
-	ring.position = cell_to_local(x, y, 0.05)
+	ring.position = Vector3(0, 0.05, 0)
 	ring.material_override = _trap_armed_mat
-	_markers_container.add_child(ring)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
 
 	var core := MeshInstance3D.new()
 	core.mesh = _trap_armed_core_mesh
-	core.position = cell_to_local(x, y, 0.10)
+	core.position = Vector3(0, 0.10, 0)
 	core.material_override = _trap_armed_mat
-	_markers_container.add_child(core)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core)
+	return {"node": root}
 
-func _spawn_trap_triggered_marker(x: int, y: int) -> void:
+func _spawn_trap_triggered_marker(x: int, y: int) -> Dictionary:
 	# Bright crimson-gold alarm buoy when an enemy unit is detected on a trapped cell!
+	var root := Node3D.new()
+	root.position = cell_to_local(x, y, 0.0)
+	_markers_container.add_child(root)
+
 	var base_ring := MeshInstance3D.new()
 	base_ring.mesh = _trap_trig_ring_mesh
-	base_ring.position = cell_to_local(x, y, 0.07)
+	base_ring.position = Vector3(0, 0.07, 0)
 	base_ring.material_override = _trap_triggered_mat
-	_markers_container.add_child(base_ring)
+	base_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(base_ring)
 
 	var buoy := MeshInstance3D.new()
 	buoy.mesh = _trap_trig_buoy_mesh
-	buoy.position = cell_to_local(x, y, 0.42)
+	buoy.position = Vector3(0, 0.42, 0)
 	buoy.material_override = _trap_triggered_mat
-	_markers_container.add_child(buoy)
-	_sonar_nodes.append(buoy)
+	buoy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(buoy)
+	return {"node": root, "sonar": buoy}
 
 func show_trap_planning(traps: Array) -> void:
 	# Temporarily hide friendly ships & display placed 1x1 sensor traps on the 10x10 board
 	_units_signature = ""
 	for child in _units_container.get_children():
+		_units_container.remove_child(child)
 		child.queue_free()
-	for child in _markers_container.get_children():
-		child.queue_free()
-	_ember_nodes.clear()
-	_radar_ring_nodes.clear()
-	_sonar_nodes.clear()
+	_clear_all_markers()
 	for pt in traps:
-		_spawn_trap_triggered_marker(int(pt["x"]), int(pt["y"]))
+		var tx := int(pt["x"])
+		var ty := int(pt["y"])
+		var spawned := _spawn_trap_triggered_marker(tx, ty)
+		spawned["state"] = "trap_plan"
+		_cell_marker_cache["%d,%d" % [tx, ty]] = spawned
+	_rebuild_animated_marker_lists()
 	_markers_container.visible = true
 	_set_fog_visible(false)
 
@@ -1002,6 +1167,7 @@ func play_flare_zone_flash(cells: Array, enemy_detected: bool) -> void:
 		tile.mesh = _flare_tile_mesh
 		tile.position = cell_to_local(x, y, 0.12)
 		tile.material_override = mat
+		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		zone_root.add_child(tile)
 
 	var tw := create_tween()
@@ -1064,6 +1230,7 @@ func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> vo
 		tile.mesh = _hover_tile_mesh
 		tile.material_override = mat
 		tile.position = cell_to_local(x, y, hover_y)
+		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_hover_container.add_child(tile)
 
 		if with_drop_guides:
@@ -1072,12 +1239,14 @@ func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> vo
 			sh.mesh = _hover_shadow_mesh
 			sh.material_override = _hover_shadow_mat
 			sh.position = cell_to_local(x, y, 0.085)
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_hover_container.add_child(sh)
 
 			var beam := MeshInstance3D.new()
 			beam.mesh = _hover_beam_mesh
 			beam.material_override = guide_mat
 			beam.position = cell_to_local(x, y, 0.50)
+			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_hover_container.add_child(beam)
 
 func show_ghost_unit(

@@ -184,6 +184,7 @@ func _on_rematch() -> void:
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "MATCH_STARTED":
+		AudioManager.play_sfx("match_found", 1.0, -3.0)
 		var saved_room := GameState.online_room_code
 		var saved_idx := int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)

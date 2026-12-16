@@ -28,6 +28,26 @@ static var _vfx_torus_shock: TorusMesh
 static var _vfx_box_spark: BoxMesh
 static var _vfx_sphere_smoke: SphereMesh
 static var _vfx_torus_sonar: TorusMesh
+static var _vfx_unit_sphere: SphereMesh
+static var _vfx_water_plume_cyl: CylinderMesh
+static var _vfx_missile_body: CylinderMesh
+static var _vfx_missile_nose: CylinderMesh
+static var _vfx_missile_flame: SphereMesh
+static var _vfx_torp_body: CylinderMesh
+static var _vfx_torp_band: CylinderMesh
+static var _vfx_torp_nose: SphereMesh
+static var _vfx_torp_prop: SphereMesh
+static var _vfx_flare_canopy: SphereMesh
+static var _vfx_flare_line: CylinderMesh
+static var _vfx_flare_canister: CylinderMesh
+static var _vfx_sonar_tile: BoxMesh
+static var _vfx_sonar_pillar: CylinderMesh
+static var _vfx_missile_body_mat: StandardMaterial3D
+static var _vfx_missile_nose_mat: StandardMaterial3D
+static var _vfx_missile_flame_mat: StandardMaterial3D
+static var _vfx_torp_body_mat: StandardMaterial3D
+static var _vfx_torp_band_mat: StandardMaterial3D
+static var _vfx_torp_prop_mat: StandardMaterial3D
 
 static func _ensure_vfx_meshes() -> void:
 	if _vfx_meshes_ready:
@@ -36,20 +56,142 @@ static func _ensure_vfx_meshes() -> void:
 	_vfx_torus_ripple = TorusMesh.new()
 	_vfx_torus_ripple.inner_radius = 0.16
 	_vfx_torus_ripple.outer_radius = 0.24
+	_vfx_torus_ripple.rings = 16
+	_vfx_torus_ripple.ring_segments = 8
 	_vfx_sphere_blast = SphereMesh.new()
 	_vfx_sphere_blast.radius = 0.36
 	_vfx_sphere_blast.height = 0.72
+	_vfx_sphere_blast.radial_segments = 12
+	_vfx_sphere_blast.rings = 6
 	_vfx_torus_shock = TorusMesh.new()
 	_vfx_torus_shock.inner_radius = 0.18
 	_vfx_torus_shock.outer_radius = 0.30
+	_vfx_torus_shock.rings = 18
+	_vfx_torus_shock.ring_segments = 8
 	_vfx_box_spark = BoxMesh.new()
 	_vfx_box_spark.size = Vector3(0.08, 0.08, 0.16)
 	_vfx_sphere_smoke = SphereMesh.new()
 	_vfx_sphere_smoke.radius = 0.24
 	_vfx_sphere_smoke.height = 0.44
+	_vfx_sphere_smoke.radial_segments = 10
+	_vfx_sphere_smoke.rings = 6
 	_vfx_torus_sonar = TorusMesh.new()
 	_vfx_torus_sonar.inner_radius = 0.28
 	_vfx_torus_sonar.outer_radius = 0.38
+	_vfx_torus_sonar.rings = 20
+	_vfx_torus_sonar.ring_segments = 8
+	_vfx_unit_sphere = SphereMesh.new()
+	_vfx_unit_sphere.radius = 1.0
+	_vfx_unit_sphere.height = 2.0
+	_vfx_unit_sphere.radial_segments = 10
+	_vfx_unit_sphere.rings = 6
+	_vfx_water_plume_cyl = CylinderMesh.new()
+	_vfx_water_plume_cyl.top_radius = 0.26
+	_vfx_water_plume_cyl.bottom_radius = 0.12
+	_vfx_water_plume_cyl.height = 1.15
+	_vfx_water_plume_cyl.radial_segments = 12
+	_vfx_water_plume_cyl.rings = 1
+	_vfx_missile_body = CylinderMesh.new()
+	_vfx_missile_body.top_radius = 0.062
+	_vfx_missile_body.bottom_radius = 0.068
+	_vfx_missile_body.height = 0.54
+	_vfx_missile_body.radial_segments = 10
+	_vfx_missile_body.rings = 1
+	_vfx_missile_nose = CylinderMesh.new()
+	_vfx_missile_nose.top_radius = 0.005
+	_vfx_missile_nose.bottom_radius = 0.062
+	_vfx_missile_nose.height = 0.18
+	_vfx_missile_nose.radial_segments = 10
+	_vfx_missile_nose.rings = 1
+	_vfx_missile_flame = SphereMesh.new()
+	_vfx_missile_flame.radius = 0.095
+	_vfx_missile_flame.height = 0.24
+	_vfx_missile_flame.radial_segments = 8
+	_vfx_missile_flame.rings = 4
+	_vfx_torp_body = CylinderMesh.new()
+	_vfx_torp_body.top_radius = 0.072
+	_vfx_torp_body.bottom_radius = 0.072
+	_vfx_torp_body.height = 0.56
+	_vfx_torp_body.radial_segments = 10
+	_vfx_torp_body.rings = 1
+	_vfx_torp_band = CylinderMesh.new()
+	_vfx_torp_band.top_radius = 0.076
+	_vfx_torp_band.bottom_radius = 0.076
+	_vfx_torp_band.height = 0.10
+	_vfx_torp_band.radial_segments = 10
+	_vfx_torp_band.rings = 1
+	_vfx_torp_nose = SphereMesh.new()
+	_vfx_torp_nose.radius = 0.072
+	_vfx_torp_nose.height = 0.18
+	_vfx_torp_nose.radial_segments = 10
+	_vfx_torp_nose.rings = 5
+	_vfx_torp_prop = SphereMesh.new()
+	_vfx_torp_prop.radius = 0.08
+	_vfx_torp_prop.height = 0.16
+	_vfx_torp_prop.radial_segments = 8
+	_vfx_torp_prop.rings = 4
+	_vfx_flare_canopy = SphereMesh.new()
+	_vfx_flare_canopy.radius = 0.44
+	_vfx_flare_canopy.height = 0.34
+	_vfx_flare_canopy.is_hemisphere = true
+	_vfx_flare_canopy.radial_segments = 14
+	_vfx_flare_canopy.rings = 6
+	_vfx_flare_line = CylinderMesh.new()
+	_vfx_flare_line.top_radius = 0.01
+	_vfx_flare_line.bottom_radius = 0.01
+	_vfx_flare_line.height = 0.68
+	_vfx_flare_line.radial_segments = 6
+	_vfx_flare_line.rings = 1
+	_vfx_flare_canister = CylinderMesh.new()
+	_vfx_flare_canister.top_radius = 0.06
+	_vfx_flare_canister.bottom_radius = 0.06
+	_vfx_flare_canister.height = 0.24
+	_vfx_flare_canister.radial_segments = 10
+	_vfx_flare_canister.rings = 1
+	_vfx_sonar_tile = BoxMesh.new()
+	_vfx_sonar_tile.size = Vector3(0.88, 0.06, 0.88)
+	_vfx_sonar_pillar = CylinderMesh.new()
+	_vfx_sonar_pillar.top_radius = 0.18
+	_vfx_sonar_pillar.bottom_radius = 0.24
+	_vfx_sonar_pillar.height = 1.65
+	_vfx_sonar_pillar.radial_segments = 12
+	_vfx_sonar_pillar.rings = 1
+
+	_vfx_missile_body_mat = StandardMaterial3D.new()
+	_vfx_missile_body_mat.albedo_color = Color("#DCE4EC")
+	_vfx_missile_body_mat.metallic = 0.55
+	_vfx_missile_body_mat.roughness = 0.35
+
+	_vfx_missile_nose_mat = StandardMaterial3D.new()
+	_vfx_missile_nose_mat.albedo_color = Color("#D94538")
+	_vfx_missile_nose_mat.emission_enabled = true
+	_vfx_missile_nose_mat.emission = Color("#FF5A2C")
+	_vfx_missile_nose_mat.emission_energy_multiplier = 0.9
+
+	_vfx_missile_flame_mat = StandardMaterial3D.new()
+	_vfx_missile_flame_mat.albedo_color = Color("#FFF0B8")
+	_vfx_missile_flame_mat.emission_enabled = true
+	_vfx_missile_flame_mat.emission = Color("#FF7A1A")
+	_vfx_missile_flame_mat.emission_energy_multiplier = 3.8
+
+	_vfx_torp_body_mat = StandardMaterial3D.new()
+	_vfx_torp_body_mat.albedo_color = Color("#2C3B48")
+	_vfx_torp_body_mat.metallic = 0.72
+	_vfx_torp_body_mat.roughness = 0.32
+
+	_vfx_torp_band_mat = StandardMaterial3D.new()
+	_vfx_torp_band_mat.albedo_color = Color("#D6A24C")
+	_vfx_torp_band_mat.metallic = 0.85
+	_vfx_torp_band_mat.roughness = 0.28
+	_vfx_torp_band_mat.emission_enabled = true
+	_vfx_torp_band_mat.emission = Color("#D69132")
+	_vfx_torp_band_mat.emission_energy_multiplier = 0.65
+
+	_vfx_torp_prop_mat = StandardMaterial3D.new()
+	_vfx_torp_prop_mat.albedo_color = Color("#DDF6FF")
+	_vfx_torp_prop_mat.emission_enabled = true
+	_vfx_torp_prop_mat.emission = Color("#6BD6E8")
+	_vfx_torp_prop_mat.emission_energy_multiplier = 2.2
 
 func _ready() -> void:
 	_setup_environment()
@@ -61,10 +203,23 @@ func _ready() -> void:
 
 func setup_layout(new_layout: StageLayout) -> void:
 	layout = new_layout
+	if _turn_spot_tween != null and _turn_spot_tween.is_valid():
+		_turn_spot_tween.kill()
+	_turn_spot_tween = null
+	_turn_spotlight = null
+	_turn_focus_state = -1
+	if _props_container != null:
+		remove_child(_props_container)
+		_props_container.queue_free()
+		_props_container = null
+	_dust_motes.clear()
+	_compass_needle = null
 	if allied_board != null:
+		remove_child(allied_board)
 		allied_board.queue_free()
 		allied_board = null
 	if enemy_board != null:
+		remove_child(enemy_board)
 		enemy_board.queue_free()
 		enemy_board = null
 
@@ -80,6 +235,7 @@ func setup_layout(new_layout: StageLayout) -> void:
 		_base_cam_pos = Vector3(12.2, 10.8, 12.2)
 		_base_cam_look = Vector3(0, 0.25, 0)
 		camera.fov = 35.0
+		camera.look_at_from_position(Vector3(15.8, 10.7, 0.0), _base_cam_look, Vector3.UP)
 
 	elif layout == StageLayout.SINGLE_DEPLOY:
 		allied_board = DioramaBoard3D.new()
@@ -118,14 +274,20 @@ func _setup_environment() -> void:
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
+	var is_web := OS.has_feature("web")
+	var vp := get_viewport()
+	if is_web and vp != null:
+		vp.msaa_3d = Viewport.MSAA_2X
+
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#8EB4D6")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = 0.96 if is_web else 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
+	# Disable multi-pass HDR glow on WebGL 2 to dramatically reduce fillrate cost
+	env.glow_enabled = not is_web
 	env.glow_intensity = 0.38
 	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 1.1
@@ -135,26 +297,31 @@ func _setup_environment() -> void:
 	add_child(we)
 
 func _setup_lighting() -> void:
+	var is_web := OS.has_feature("web")
 	# Bright warm overhead studio lamp key light for crisp miniature readability
+	# Single orthogonal shadow pass (75% fewer shadow draw calls than default 4-split PSSM + sharper)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color("#FFF3E0")
 	key.light_energy = 1.75
 	key.shadow_enabled = true
-	key.shadow_blur = 1.5
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	key.directional_shadow_max_distance = 36.0
+	key.shadow_blur = 1.2 if is_web else 1.5
 	key.rotation_degrees = Vector3(-55, 30, 0)
 	add_child(key)
 
-	# Soft cool skylight fill so shaded sides of ships stay clearly legible
-	var fill := DirectionalLight3D.new()
-	fill.light_color = Color("#9AD4FF")
-	fill.light_energy = 0.78
-	fill.rotation_degrees = Vector3(-35, -135, 0)
-	add_child(fill)
+	# On WebGL 2, skylight fill is folded into ambient_light_energy to save a full PBR light loop
+	if not is_web:
+		var fill := DirectionalLight3D.new()
+		fill.light_color = Color("#9AD4FF")
+		fill.light_energy = 0.78
+		fill.rotation_degrees = Vector3(-35, -135, 0)
+		add_child(fill)
 
 	# Subtle warm rim backlight to pop ship silhouettes off the dark sapphire ocean
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Color("#FFD49E")
-	rim.light_energy = 0.45
+	rim.light_energy = 0.50 if is_web else 0.45
 	rim.rotation_degrees = Vector3(-25, 165, 0)
 	add_child(rim)
 
@@ -168,6 +335,7 @@ func _setup_camera() -> void:
 func _build_war_table_surface() -> void:
 	var old_table := get_node_or_null("WarTableBase")
 	if old_table != null:
+		remove_child(old_table)
 		old_table.queue_free()
 
 	var table_root := Node3D.new()
@@ -530,11 +698,15 @@ func _build_dust_motes() -> void:
 	var sph := SphereMesh.new()
 	sph.radius = 0.032
 	sph.height = 0.064
+	sph.radial_segments = 8
+	sph.rings = 4
 
-	for i in range(36):
+	var mote_count := 16 if OS.has_feature("web") else 36
+	for i in range(mote_count):
 		var mi := MeshInstance3D.new()
 		mi.mesh = sph
 		mi.material_override = mote_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var base_p := Vector3(randf_range(-9.5, 9.5), randf_range(0.5, 4.4), randf_range(-7.5, 7.5))
 		mi.position = base_p
 		var s := randf_range(0.55, 1.35)
@@ -692,14 +864,14 @@ func spawn_projectile_arc(
 	is_hit: bool = false,
 	auto_impact: bool = true
 ) -> void:
+	_ensure_vfx_meshes()
 	# Muzzle flash burst at firing origin
 	_spawn_muzzle_flash(from_world, color)
 
 	var shell := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.15
-	sph.height = 0.30
-	shell.mesh = sph
+	shell.mesh = _vfx_unit_sphere
+	shell.scale = Vector3.ONE * 0.15
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color.WHITE
 	mat.emission_enabled = true
@@ -739,6 +911,7 @@ func spawn_missile_arc(
 	is_hit: bool = false,
 	auto_impact: bool = true
 ) -> void:
+	_ensure_vfx_meshes()
 	# VLS-style naval missile launch: vertical climb -> high apex -> steep terminal dive with thick smoke trail
 	var launch_pos := from_world + Vector3(randf_range(-0.55, 0.55), 0.0, randf_range(-0.55, 0.55))
 	_spawn_muzzle_flash(launch_pos, Color("#FF7A29"))
@@ -749,48 +922,26 @@ func spawn_missile_arc(
 	_vfx_container.add_child(missile)
 
 	var body := MeshInstance3D.new()
-	var body_mesh := CylinderMesh.new()
-	body_mesh.top_radius = 0.062
-	body_mesh.bottom_radius = 0.068
-	body_mesh.height = 0.54
-	body.mesh = body_mesh
-	body.rotation_degrees = Vector3(90, 0, 0) # Align along -Z forward for look_at()
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color("#DCE4EC")
-	body_mat.metallic = 0.55
-	body_mat.roughness = 0.35
-	body.material_override = body_mat
+	body.mesh = _vfx_missile_body
+	body.rotation_degrees = Vector3(-90, 0, 0) # Align along -Z forward for look_at()
+	body.material_override = _vfx_missile_body_mat
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	missile.add_child(body)
 
 	var nose := MeshInstance3D.new()
-	var nose_mesh := CylinderMesh.new()
-	nose_mesh.top_radius = 0.005
-	nose_mesh.bottom_radius = 0.062
-	nose_mesh.height = 0.18
-	nose.mesh = nose_mesh
+	nose.mesh = _vfx_missile_nose
 	nose.rotation_degrees = Vector3(-90, 0, 0)
 	nose.position = Vector3(0, 0, -0.36)
-	var nose_mat := StandardMaterial3D.new()
-	nose_mat.albedo_color = Color("#D94538")
-	nose_mat.emission_enabled = true
-	nose_mat.emission = Color("#FF5A2C")
-	nose_mat.emission_energy_multiplier = 0.9
-	nose.material_override = nose_mat
+	nose.material_override = _vfx_missile_nose_mat
+	nose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	missile.add_child(nose)
 
 	var flame := MeshInstance3D.new()
-	var flame_mesh := SphereMesh.new()
-	flame_mesh.radius = 0.095
-	flame_mesh.height = 0.24
-	flame.mesh = flame_mesh
+	flame.mesh = _vfx_missile_flame
 	flame.rotation_degrees = Vector3(90, 0, 0)
 	flame.position = Vector3(0, 0, 0.34)
-	var flame_mat := StandardMaterial3D.new()
-	flame_mat.albedo_color = Color("#FFF0B8")
-	flame_mat.emission_enabled = true
-	flame_mat.emission = Color("#FF7A1A")
-	flame_mat.emission_energy_multiplier = 3.8
-	flame.material_override = flame_mat
+	flame.material_override = _vfx_missile_flame_mat
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	missile.add_child(flame)
 
 	var p0 := launch_pos
@@ -798,6 +949,7 @@ func spawn_missile_arc(
 	var p2 := to_world + Vector3(randf_range(-0.35, 0.35), randf_range(4.8, 5.6), randf_range(-0.35, 0.35))
 	var p3 := to_world
 
+	var smoke_step := 0.088 if OS.has_feature("web") else 0.048
 	var trail_state := {"last_t": 0.0}
 	var tw := create_tween()
 	tw.tween_method(func(t: float) -> void:
@@ -811,7 +963,7 @@ func spawn_missile_arc(
 			var dir := (next_pos - pos).normalized()
 			var up_v := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
 			missile.look_at(next_pos, up_v)
-		if t - float(trail_state["last_t"]) >= 0.048:
+		if t - float(trail_state["last_t"]) >= smoke_step:
 			trail_state["last_t"] = t
 			_spawn_missile_smoke_puff(pos, 0.14)
 	, 0.0, 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -828,11 +980,11 @@ func _cubic_bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float)
 	return (u * u * u) * p0 + (3.0 * u * u * t) * p1 + (3.0 * u * t * t) * p2 + (t * t * t) * p3
 
 func _spawn_missile_smoke_puff(pos: Vector3, base_scale: float = 0.15) -> void:
+	_ensure_vfx_meshes()
 	var puff := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = base_scale
-	sph.height = base_scale * 2.0
-	puff.mesh = sph
+	puff.mesh = _vfx_unit_sphere
+	puff.scale = Vector3.ONE * base_scale
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.86, 0.90, 0.94, 0.62)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -844,7 +996,7 @@ func _spawn_missile_smoke_puff(pos: Vector3, base_scale: float = 0.15) -> void:
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(puff, "scale", Vector3.ONE * 2.5, 0.42).set_ease(Tween.EASE_OUT)
+	tw.tween_property(puff, "scale", Vector3.ONE * (base_scale * 2.5), 0.42).set_ease(Tween.EASE_OUT)
 	tw.tween_property(puff, "position:y", puff.position.y + 0.25, 0.42)
 	tw.tween_method(func(a: float) -> void:
 		mat.albedo_color.a = a
@@ -938,76 +1090,51 @@ func spawn_torpedo_split_salvo(
 	)
 
 func _build_torpedo_node(scale_mult: float = 1.0) -> Node3D:
+	_ensure_vfx_meshes()
 	var root := Node3D.new()
 	root.scale = Vector3.ONE * scale_mult
 
 	var body := MeshInstance3D.new()
-	var body_mesh := CylinderMesh.new()
-	body_mesh.top_radius = 0.072
-	body_mesh.bottom_radius = 0.072
-	body_mesh.height = 0.56
-	body.mesh = body_mesh
+	body.mesh = _vfx_torp_body
 	body.rotation_degrees = Vector3(90, 0, 0)
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color("#2C3B48")
-	body_mat.metallic = 0.72
-	body_mat.roughness = 0.32
-	body.material_override = body_mat
+	body.material_override = _vfx_torp_body_mat
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(body)
 
 	# Brass warhead band
 	var band := MeshInstance3D.new()
-	var band_mesh := CylinderMesh.new()
-	band_mesh.top_radius = 0.076
-	band_mesh.bottom_radius = 0.076
-	band_mesh.height = 0.10
-	band.mesh = band_mesh
+	band.mesh = _vfx_torp_band
 	band.rotation_degrees = Vector3(90, 0, 0)
 	band.position = Vector3(0, 0, -0.18)
-	var band_mat := StandardMaterial3D.new()
-	band_mat.albedo_color = Color("#D6A24C")
-	band_mat.metallic = 0.85
-	band_mat.roughness = 0.28
-	band_mat.emission_enabled = true
-	band_mat.emission = Color("#D69132")
-	band_mat.emission_energy_multiplier = 0.65
-	band.material_override = band_mat
+	band.material_override = _vfx_torp_band_mat
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(band)
 
 	# Rounded torpedo warhead nose
 	var nose := MeshInstance3D.new()
-	var nose_mesh := SphereMesh.new()
-	nose_mesh.radius = 0.072
-	nose_mesh.height = 0.18
-	nose.mesh = nose_mesh
+	nose.mesh = _vfx_torp_nose
 	nose.rotation_degrees = Vector3(90, 0, 0)
 	nose.position = Vector3(0, 0, -0.28)
-	nose.material_override = body_mat
+	nose.material_override = _vfx_torp_body_mat
+	nose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(nose)
 
 	# Glowing white-cyan propeller wake bubble at tail
 	var prop := MeshInstance3D.new()
-	var prop_mesh := SphereMesh.new()
-	prop_mesh.radius = 0.08
-	prop_mesh.height = 0.16
-	prop.mesh = prop_mesh
+	prop.mesh = _vfx_torp_prop
 	prop.position = Vector3(0, 0, 0.32)
-	var prop_mat := StandardMaterial3D.new()
-	prop_mat.albedo_color = Color("#DDF6FF")
-	prop_mat.emission_enabled = true
-	prop_mat.emission = Color("#6BD6E8")
-	prop_mat.emission_energy_multiplier = 2.2
-	prop.material_override = prop_mat
+	prop.material_override = _vfx_torp_prop_mat
+	prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(prop)
 
 	return root
 
 func _spawn_torpedo_wake_puff(pos: Vector3, base_scale: float = 0.14) -> void:
+	_ensure_vfx_meshes()
 	var puff := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = base_scale
-	sph.height = base_scale * 0.55
-	puff.mesh = sph
+	puff.mesh = _vfx_unit_sphere
+	puff.scale = Vector3(base_scale, base_scale * 0.275, base_scale)
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.84, 0.95, 1.0, 0.68)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1018,13 +1145,14 @@ func _spawn_torpedo_wake_puff(pos: Vector3, base_scale: float = 0.14) -> void:
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(puff, "scale", Vector3(2.4, 0.7, 2.4), 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(puff, "scale", Vector3(base_scale * 2.4, base_scale * 0.19, base_scale * 2.4), 0.45).set_ease(Tween.EASE_OUT)
 	tw.tween_method(func(a: float) -> void:
 		mat.albedo_color.a = a
 	, 0.68, 0.0, 0.45)
 	tw.chain().tween_callback(puff.queue_free)
 
 func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, duration: float = 0.92) -> void:
+	_ensure_vfx_meshes()
 	# Illumination parachute flare drifting down from the night sky onto the 3x3 recon zone
 	var flare_root := Node3D.new()
 	var start_pos := target_world + Vector3(0.45, 9.2, -0.35)
@@ -1034,11 +1162,8 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 
 	# Small military parachute canopy
 	var canopy := MeshInstance3D.new()
-	var c_mesh := SphereMesh.new()
-	c_mesh.radius = 0.44
-	c_mesh.height = 0.34
-	c_mesh.is_hemisphere = true
-	canopy.mesh = c_mesh
+	canopy.mesh = _vfx_flare_canopy
+	canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	canopy.position = Vector3(0.0, 0.72, 0.0)
 	var c_mat := StandardMaterial3D.new()
 	c_mat.albedo_color = Color("#E8E2D0")
@@ -1051,11 +1176,8 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 	line_mat.albedo_color = Color("#9BA8B4")
 	for side_x in [-0.18, 0.18]:
 		var line_mi := MeshInstance3D.new()
-		var l_mesh := CylinderMesh.new()
-		l_mesh.top_radius = 0.01
-		l_mesh.bottom_radius = 0.01
-		l_mesh.height = 0.68
-		line_mi.mesh = l_mesh
+		line_mi.mesh = _vfx_flare_line
+		line_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		line_mi.position = Vector3(side_x * 0.55, 0.38, 0.0)
 		line_mi.rotation_degrees = Vector3(0.0, 0.0, -14.0 if side_x > 0.0 else 14.0)
 		line_mi.material_override = line_mat
@@ -1063,11 +1185,8 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 
 	# Brass flare canister
 	var canister := MeshInstance3D.new()
-	var can_mesh := CylinderMesh.new()
-	can_mesh.top_radius = 0.06
-	can_mesh.bottom_radius = 0.06
-	can_mesh.height = 0.24
-	canister.mesh = can_mesh
+	canister.mesh = _vfx_flare_canister
+	canister.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var can_mat := StandardMaterial3D.new()
 	can_mat.albedo_color = Color("#C89B54")
 	can_mat.metallic = 0.75
@@ -1078,10 +1197,9 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 	# Brilliant burning flare starlight core
 	var glow_col := Color("#FF8855") if enemy_detected else Color("#FFE680")
 	var core := MeshInstance3D.new()
-	var core_mesh := SphereMesh.new()
-	core_mesh.radius = 0.16
-	core_mesh.height = 0.32
-	core.mesh = core_mesh
+	core.mesh = _vfx_unit_sphere
+	core.scale = Vector3.ONE * 0.16
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core.position = Vector3(0.0, -0.14, 0.0)
 	var core_mat := StandardMaterial3D.new()
 	core_mat.albedo_color = Color("#FFFBE6")
@@ -1109,7 +1227,7 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 		pos.x += sway
 		flare_root.position = pos
 		flare_root.rotation.z = sway * 0.45
-		core.scale = Vector3.ONE * (0.92 + 0.18 * sin(t * 42.0))
+		core.scale = Vector3.ONE * (0.16 * (0.92 + 0.18 * sin(t * 42.0)))
 		if t - float(trail_state["last_t"]) >= 0.08:
 			trail_state["last_t"] = t
 			_spawn_missile_smoke_puff(pos + Vector3(0.0, 0.12, 0.0), 0.12)
@@ -1123,7 +1241,7 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 		if is_instance_valid(core_mat):
 			core_mat.emission_energy_multiplier = 4.5 * a
 		if is_instance_valid(flare_root):
-			flare_root.position.y -= 0.008
+			flare_root.position.y = lerpf(end_pos.y - 0.25, end_pos.y, a)
 	, 1.0, 0.0, 0.45)
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(flare_root):
@@ -1131,46 +1249,48 @@ func play_flare_parachute_drop(target_world: Vector3, enemy_detected: bool, dura
 	)
 
 func _spawn_muzzle_flash(pos: Vector3, color: Color) -> void:
+	_ensure_vfx_meshes()
 	var flash := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.28
-	sph.height = 0.56
-	flash.mesh = sph
+	flash.mesh = _vfx_unit_sphere
+	flash.scale = Vector3.ONE * 0.28
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.92, 0.72, 0.9)
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = 3.2
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flash.material_override = mat
 	flash.position = pos
 	_vfx_container.add_child(flash)
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(flash, "scale", Vector3(2.2, 2.2, 2.2), 0.14).set_ease(Tween.EASE_OUT)
+	tw.tween_property(flash, "scale", Vector3.ONE * (0.28 * 2.2), 0.14).set_ease(Tween.EASE_OUT)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.14)
 	tw.chain().tween_callback(flash.queue_free)
 
 func _spawn_trail_puff(pos: Vector3, color: Color) -> void:
+	_ensure_vfx_meshes()
 	var puff := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.09
-	sph.height = 0.18
-	puff.mesh = sph
+	puff.mesh = _vfx_unit_sphere
+	puff.scale = Vector3.ONE * 0.09
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color.r, color.g, color.b, 0.55)
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = 1.2
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	puff.material_override = mat
 	puff.position = pos
 	_vfx_container.add_child(puff)
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(puff, "scale", Vector3(1.8, 1.8, 1.8), 0.28)
+	tw.tween_property(puff, "scale", Vector3.ONE * (0.09 * 1.8), 0.28)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.28)
 	tw.chain().tween_callback(puff.queue_free)
 
@@ -1181,19 +1301,18 @@ func spawn_impact_burst(world_pos: Vector3, is_hit: bool) -> void:
 		_spawn_water_plume(world_pos)
 
 func _spawn_water_plume(world_pos: Vector3) -> void:
+	_ensure_vfx_meshes()
 	# Stylized rising water splash column + double expanding water ripple rings
 	var plume := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.26
-	cyl.bottom_radius = 0.12
-	cyl.height = 1.15
-	plume.mesh = cyl
+	plume.mesh = _vfx_water_plume_cyl
+	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var pmat := StandardMaterial3D.new()
 	pmat.albedo_color = Color(0.82, 0.96, 1.0, 0.85)
 	pmat.emission_enabled = true
 	pmat.emission = Color("#7AD7F0")
 	pmat.emission_energy_multiplier = 0.65
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	plume.material_override = pmat
 	plume.position = world_pos + Vector3(0, 0.1, 0)
 	plume.scale = Vector3(0.4, 0.15, 0.4)
@@ -1208,16 +1327,17 @@ func _spawn_water_plume(world_pos: Vector3) -> void:
 	ptw.tween_callback(plume.queue_free)
 
 	# Double concentric water ripple rings
-	_ensure_vfx_meshes()
 	for delay in [0.0, 0.14]:
 		var ring := MeshInstance3D.new()
 		ring.mesh = _vfx_torus_ripple
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var rmat := StandardMaterial3D.new()
 		rmat.albedo_color = Color(0.75, 0.95, 1.0, 0.85)
 		rmat.emission_enabled = true
 		rmat.emission = Color("#80EDFF")
 		rmat.emission_energy_multiplier = 1.1
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		ring.material_override = rmat
 		ring.position = world_pos + Vector3(0, 0.08, 0)
 		_vfx_container.add_child(ring)
@@ -1235,12 +1355,14 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 	# 1. Bright fiery blast core
 	var core := MeshInstance3D.new()
 	core.mesh = _vfx_sphere_blast
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = Color(1.0, 0.85, 0.42, 0.95)
 	cmat.emission_enabled = true
 	cmat.emission = Color("#FF6B2B")
 	cmat.emission_energy_multiplier = 3.2
 	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core.material_override = cmat
 	core.position = world_pos + Vector3(0, 0.25, 0)
 	core.scale = Vector3(0.3, 0.3, 0.3)
@@ -1255,12 +1377,14 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 	# 2. Shockwave ring
 	var ring := MeshInstance3D.new()
 	ring.mesh = _vfx_torus_shock
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color(1.0, 0.55, 0.25, 0.9)
 	rmat.emission_enabled = true
 	rmat.emission = Color("#FF5A1F")
 	rmat.emission_energy_multiplier = 2.4
 	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = rmat
 	ring.position = world_pos + Vector3(0, 0.14, 0)
 	_vfx_container.add_child(ring)
@@ -1271,21 +1395,27 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 	rtw.tween_property(rmat, "albedo_color:a", 0.0, 0.42)
 	rtw.chain().tween_callback(ring.queue_free)
 
-	# 3. 7 flying golden-orange embers/sparks arcing outward
-	for i in range(7):
+	# 3. Flying golden-orange embers/sparks sharing 1 material per burst (5 on Web, 7 on Desktop)
+	var spark_count := 5 if OS.has_feature("web") else 7
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color("#FFE082")
+	smat.emission_enabled = true
+	smat.emission = Color("#FF9F1C")
+	smat.emission_energy_multiplier = 2.8
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var smat_tw := create_tween()
+	smat_tw.tween_property(smat, "albedo_color:a", 0.0, 0.48)
+
+	for i in range(spark_count):
 		var spark := MeshInstance3D.new()
 		spark.mesh = _vfx_box_spark
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color("#FFE082")
-		smat.emission_enabled = true
-		smat.emission = Color("#FF9F1C")
-		smat.emission_energy_multiplier = 2.8
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		spark.material_override = smat
 		spark.position = world_pos + Vector3(0, 0.24, 0)
 		_vfx_container.add_child(spark)
 
-		var ang := (float(i) / 7.0) * TAU + randf_range(-0.3, 0.3)
+		var ang := (float(i) / float(spark_count)) * TAU + randf_range(-0.3, 0.3)
 		var dist := randf_range(0.85, 1.65)
 		var peak_y := randf_range(0.95, 1.75)
 		var end_pos := world_pos + Vector3(cos(ang) * dist, 0.04, sin(ang) * dist)
@@ -1293,25 +1423,27 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 		var start_pos := spark.position
 
 		var stw := create_tween()
-		stw.set_parallel(true)
 		stw.tween_method(func(t: float) -> void:
 			if is_instance_valid(spark):
 				var a := start_pos.lerp(mid_pos, t)
 				var b := mid_pos.lerp(end_pos, t)
 				spark.position = a.lerp(b, t)
-				spark.rotate_x(0.22)
+				spark.rotation.x = t * 6.5
 		, 0.0, 1.0, 0.48)
-		stw.tween_property(smat, "albedo_color:a", 0.0, 0.48)
-		stw.chain().tween_callback(spark.queue_free)
+		stw.tween_callback(spark.queue_free)
 
-	# 4. 3 rising dark smoke puffs that dissolve cleanly
+	# 4. 3 rising dark smoke puffs sharing 1 material per burst
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.14, 0.16, 0.20, 0.72)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var sm_tw := create_tween()
+	sm_tw.tween_property(sm, "albedo_color:a", 0.0, 0.78)
+
 	for s_idx in range(3):
 		var smoke := MeshInstance3D.new()
 		smoke.mesh = _vfx_sphere_smoke
-		var sm := StandardMaterial3D.new()
-		sm.albedo_color = Color(0.14, 0.16, 0.20, 0.72)
-		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm.roughness = 0.95
+		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		smoke.material_override = sm
 		smoke.position = world_pos + Vector3(randf_range(-0.18, 0.18), 0.28 + float(s_idx) * 0.15, randf_range(-0.18, 0.18))
 		_vfx_container.add_child(smoke)
@@ -1320,7 +1452,6 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 		mtw.set_parallel(true)
 		mtw.tween_property(smoke, "position:y", smoke.position.y + randf_range(1.1, 1.7), 0.78).set_ease(Tween.EASE_OUT)
 		mtw.tween_property(smoke, "scale", Vector3(2.2, 2.2, 2.2), 0.78)
-		mtw.tween_property(sm, "albedo_color:a", 0.0, 0.78)
 		mtw.chain().tween_callback(smoke.queue_free)
 
 func spawn_sonar_wave(world_pos: Vector3) -> void:
@@ -1328,12 +1459,14 @@ func spawn_sonar_wave(world_pos: Vector3) -> void:
 	for delay in [0.0, 0.22]:
 		var ring := MeshInstance3D.new()
 		ring.mesh = _vfx_torus_sonar
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(1.0, 0.9, 0.4, 0.88)
 		mat.emission_enabled = true
 		mat.emission = Color("#FFE66D")
 		mat.emission_energy_multiplier = 2.2
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		ring.material_override = mat
 		ring.position = world_pos + Vector3(0, 0.16, 0)
 		_vfx_container.add_child(ring)
@@ -1482,8 +1615,10 @@ func _create_awacs_aircraft() -> Dictionary:
 	cmesh.top_radius = 0.14
 	cmesh.bottom_radius = 1.68
 	cmesh.height = 2.65
-	cmesh.radial_segments = 24
+	cmesh.radial_segments = 16
+	cmesh.rings = 1
 	cone.mesh = cmesh
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cone_mat := StandardMaterial3D.new()
 	cone_mat.albedo_color = Color(1.0, 0.90, 0.42, 0.0)
 	cone_mat.emission_enabled = true
@@ -1506,6 +1641,7 @@ func _vfx_box(size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3, pare
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
 func _vfx_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3, parent: Node3D) -> void:
@@ -1514,20 +1650,22 @@ func _vfx_cyl(top_r: float, bot_r: float, height: float, pos: Vector3, mat: Mate
 	c.top_radius = top_r
 	c.bottom_radius = bot_r
 	c.height = height
-	c.radial_segments = 16
+	c.radial_segments = 12
+	c.rings = 1
 	mi.mesh = c
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	mi.material_override = mat
 
 func _spawn_sonar_cell_flash(world_pos: Vector3, detected: bool) -> void:
+	_ensure_vfx_meshes()
 	# Flashes each scanned cell as the AWACS scanner cone passes over it
 	var col := Color("#FFE66D") if detected else Color("#4CE0F5")
 	var tile := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.88, 0.06, 0.88)
-	tile.mesh = box
+	tile.mesh = _vfx_sonar_tile
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(col.r, col.g, col.b, 0.72 if detected else 0.42)
 	mat.emission_enabled = true
@@ -1547,11 +1685,8 @@ func _spawn_sonar_cell_flash(world_pos: Vector3, detected: bool) -> void:
 	if detected:
 		# Tall golden lock-on light pillar bursting upward when enemy ship cell is detected!
 		var pillar := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.18
-		cyl.bottom_radius = 0.24
-		cyl.height = 1.65
-		pillar.mesh = cyl
+		pillar.mesh = _vfx_sonar_pillar
+		pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pmat := StandardMaterial3D.new()
 		pmat.albedo_color = Color(1.0, 0.90, 0.35, 0.82)
 		pmat.emission_enabled = true
@@ -1606,12 +1741,8 @@ func play_awacs_sonar_flyby(
 		if not is_instance_valid(plane):
 			return
 		# Cubic Bezier interpolation for silky-smooth aviation flight path
-		var u := 1.0 - t
-		var pos := (u * u * u) * p0 + (3.0 * u * u * t) * p1 + (3.0 * u * t * t) * p2 + (t * t * t) * p3
-		var dt := 0.015
-		var t2 := minf(1.0, t + dt)
-		var u2 := 1.0 - t2
-		var next_pos := (u2 * u2 * u2) * p0 + (3.0 * u2 * u2 * t2) * p1 + (3.0 * u2 * t2 * t2) * p2 + (t2 * t2 * t2) * p3
+		var pos := _cubic_bezier(p0, p1, p2, p3, t)
+		var next_pos := _cubic_bezier(p0, p1, p2, p3, minf(1.0, t + 0.015))
 
 		plane.position = pos
 		if next_pos.distance_squared_to(pos) > 0.0001:
@@ -1620,11 +1751,11 @@ func play_awacs_sonar_flyby(
 			var bank := sin(t * PI * 2.0) * 0.34 * dir_x
 			plane.rotate_object_local(Vector3.FORWARD, bank)
 
-		# Spin AWACS radar rotodome & twin propellers rapidly throughout the flyby!
-		rotodome.rotate_y(0.24)
+		# Frame-rate independent AWACS radar rotodome & twin propeller spin
+		rotodome.rotation.y = t * TAU * 5.0
 		for prop in props:
 			if is_instance_valid(prop):
-				prop.rotate_z(0.95)
+				prop.rotation.z = t * TAU * 20.0
 
 		# Power on downward golden-cyan scanner cone smoothly during the low-pass sweep (t = 0.25..0.75)
 		var scan_alpha := 0.0
@@ -1646,11 +1777,12 @@ func play_awacs_sonar_flyby(
 
 		if t >= 0.48 and not bool(state["cells_revealed"]):
 			state["cells_revealed"] = true
-			for cell_info in scanned_cells:
-				var sx := int(cell_info["x"])
-				var sy := int(cell_info["y"])
-				var det := bool(cell_info.get("detected", false))
-				_spawn_sonar_cell_flash(to_board.cell_to_world(sx, sy, 0.08), det)
+			if is_instance_valid(to_board):
+				for cell_info in scanned_cells:
+					var sx := int(cell_info["x"])
+					var sy := int(cell_info["y"])
+					var det := bool(cell_info.get("detected", false))
+					_spawn_sonar_cell_flash(to_board.cell_to_world(sx, sy, 0.08), det)
 	, 0.0, 1.0, total_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func() -> void:
 		if is_instance_valid(plane):

@@ -19,6 +19,7 @@ var _turn_stopwatch: StopwatchWidget
 var _enemy_dots_lbl: Label
 var _enemy_dots_timer: float = 0.0
 var _match_ended: bool = false
+var _exiting: bool = false
 var _ui_root: Control
 
 # UI refs
@@ -69,8 +70,15 @@ func _ready() -> void:
 		NetworkManager.message_received.connect(_on_net_message)
 
 func _exit_tree() -> void:
+	_exiting = true
 	if NetworkManager.message_received.is_connected(_on_net_message):
 		NetworkManager.message_received.disconnect(_on_net_message)
+
+func _wait_sec(sec: float) -> bool:
+	if _exiting or not is_inside_tree():
+		return false
+	await get_tree().create_timer(sec).timeout
+	return not _exiting and is_inside_tree()
 
 func _viewer_idx() -> int:
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
@@ -587,7 +595,10 @@ func _play_skill_restore_animation(skill_id: String, skill_label: String, is_min
 	tw_in.tween_property(pill, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw_in.tween_property(pill, "modulate:a", 1.0, 0.18)
 	await tw_in.finished
-	await get_tree().create_timer(0.82).timeout
+	if not await _wait_sec(0.82):
+		if is_instance_valid(pill):
+			pill.queue_free()
+		return
 
 	if not is_instance_valid(pill) or not is_instance_valid(target_btn):
 		return
@@ -825,7 +836,8 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 	if skill_type == "FOG":
 		AudioManager.play_sfx("smoke")
 		_show_event_banner("☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!", ThemeHelper.COL_PURPLE, 3.2)
-		await get_tree().create_timer(0.50).timeout
+		if not await _wait_sec(0.50):
+			return
 	elif skill_type == "FLARE":
 		AudioManager.play_sfx("cannon", 1.75, -7.0)
 		var cx := int(res.get("centerX", 4))
@@ -835,14 +847,16 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		var target_board := _stage.enemy_board if by_me else _stage.allied_board
 		var drop_world := target_board.cell_to_world(cx, cy, 0.15)
 		_stage.play_flare_parachute_drop(drop_world, detected, 0.90)
-		await get_tree().create_timer(0.78).timeout
+		if not await _wait_sec(0.78):
+			return
 		target_board.play_flare_zone_flash(scanned, detected)
 		if by_me:
 			if detected:
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
 			else:
 				_show_event_banner("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
-		await get_tree().create_timer(0.55).timeout
+		if not await _wait_sec(0.55):
+			return
 	elif skill_type == "SONAR":
 		AudioManager.play_sfx("cannon", 1.55, -7.0)
 		var cx := int(res.get("centerX", 4))
@@ -851,9 +865,11 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		var target_board := _stage.enemy_board if by_me else _stage.allied_board
 		var scanned: Array = res.get("scannedCells", [])
 		_stage.play_awacs_sonar_flyby(from_board, target_board, cx, cy, scanned)
-		await get_tree().create_timer(1.20).timeout
+		if not await _wait_sec(1.20):
+			return
 		AudioManager.play_sfx("splash", 1.85, -6.0)
-		await get_tree().create_timer(0.80).timeout
+		if not await _wait_sec(0.80):
+			return
 		var detected: Array = res.get("detectedCells", [])
 		var found: int = detected.size()
 		if by_me:
@@ -861,7 +877,8 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 	elif skill_type == "EVACUATOR":
 		AudioManager.play_sfx("splash", 1.2)
 		_show_event_banner("⚓ ĐÃ DI TẢN THÀNH CÔNG!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản!", ThemeHelper.COL_AMBER, 2.6)
-		await get_tree().create_timer(0.50).timeout
+		if not await _wait_sec(0.50):
+			return
 
 func _fire_player_shot(x: int, y: int) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
@@ -931,7 +948,8 @@ func _fire_player_shot(x: int, y: int) -> void:
 		_privacy_overlay.visible = true
 
 func _run_ai_turn() -> void:
-	await get_tree().create_timer(0.65).timeout
+	if not await _wait_sec(0.65):
+		return
 	var ai_board: Dictionary = GameState.boards[1]
 	var pl_board: Dictionary = GameState.boards[0]
 
@@ -940,8 +958,11 @@ func _run_ai_turn() -> void:
 		var sres := TacticalAI.execute_ai_skill(ai_board, pl_board, skill_dec)
 		if bool(sres.get("valid", false)):
 			await _play_skill_feedback(String(skill_dec["skillType"]), sres, false)
+			if _exiting or not is_inside_tree():
+				return
 			_sync_view()
-			await get_tree().create_timer(0.55).timeout
+			if not await _wait_sec(0.55):
+				return
 
 	var shot_dec := TacticalAI.choose_ai_shot(ai_board, pl_board)
 	var shot_res := AmmoSystem.resolve_fire_shot(
@@ -993,14 +1014,14 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 				"is_hit": bool(imp.get("isHit", false))
 			})
 		_stage.spawn_torpedo_split_salvo(from_board.global_position, to_board.global_position, torpedo_targets)
-		await get_tree().create_timer(0.88).timeout
+		if not await _wait_sec(0.88):
+			return
 	elif used_optimistic:
-		# Primary shell was already launched at click time — wait only the remaining flight time!
+		# Primary shell was already launched at click time — wait only the remaining flight time
 		var elapsed := float(Time.get_ticks_msec() - _optimistic_sent_ms) / 1000.0
-		var rem := maxf(0.0, 0.34 - elapsed)
-		if rem > 0.01:
-			await get_tree().create_timer(rem).timeout
-		var prev_world := origin_world
+		var rem := maxf(0.0, (0.52 if ammo_type == GameConstants.AMMO_CLUSTER else 0.34) - elapsed)
+		if rem > 0.01 and not await _wait_sec(rem):
+			return
 		for i in range(impacts.size()):
 			var imp: Dictionary = impacts[i]
 			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
@@ -1009,56 +1030,47 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 				_stage.spawn_impact_burst(target_world, is_hit)
 				if is_hit:
 					_stage.add_camera_shake(0.36)
-				prev_world = target_world
-			else:
-				var launch_from := prev_world if ammo_type == GameConstants.AMMO_RICOCHET else origin_world
-				if ammo_type == GameConstants.AMMO_CLUSTER:
-					AudioManager.play_sfx("cannon", 1.32 + float(i) * 0.04, -7.0)
-					_stage.spawn_missile_arc(origin_world, target_world, 0.52, is_hit)
-				else:
-					var dur := 0.26 if ammo_type == GameConstants.AMMO_RICOCHET else 0.24
-					_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
-				prev_world = target_world
-				if ammo_type == GameConstants.AMMO_RICOCHET:
-					await get_tree().create_timer(0.22).timeout
-				elif ammo_type == GameConstants.AMMO_CLUSTER and i < impacts.size() - 1:
-					await get_tree().create_timer(0.06).timeout
-		if impacts.size() > 1:
-			await get_tree().create_timer(0.56 if ammo_type == GameConstants.AMMO_CLUSTER else 0.26).timeout
-	else:
-		if ammo_type == GameConstants.AMMO_CLUSTER:
-			for i in range(impacts.size()):
-				var imp: Dictionary = impacts[i]
-				var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
-				var is_hit := bool(imp.get("isHit", false))
+			elif ammo_type == GameConstants.AMMO_CLUSTER:
 				AudioManager.play_sfx("cannon", 1.32 + float(i) * 0.04, -7.0)
-				_stage.spawn_missile_arc(origin_world, target_world, 0.58, is_hit)
-				if i < impacts.size() - 1:
-					await get_tree().create_timer(0.065).timeout
-			await get_tree().create_timer(0.62).timeout
-		else:
-			AudioManager.play_sfx("cannon")
-			var prev_world := origin_world
-			for i in range(impacts.size()):
-				var imp: Dictionary = impacts[i]
-				var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
-				var is_hit := bool(imp.get("isHit", false))
-				var launch_from := prev_world if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else origin_world
-				var dur := 0.28 if (ammo_type == GameConstants.AMMO_RICOCHET and i > 0) else 0.36
-				_stage.spawn_projectile_arc(launch_from, target_world, shell_col, dur, is_hit)
-				prev_world = target_world
-				if ammo_type == GameConstants.AMMO_RICOCHET:
-					await get_tree().create_timer(0.24).timeout
-
-			await get_tree().create_timer(0.42).timeout
+				_stage.spawn_missile_arc(origin_world, target_world, 0.52, is_hit)
+				if i < impacts.size() - 1 and not await _wait_sec(0.06):
+					return
+			else:
+				_stage.spawn_projectile_arc(origin_world, target_world, shell_col, 0.24, is_hit)
+		if impacts.size() > 1:
+			if not await _wait_sec(0.56 if ammo_type == GameConstants.AMMO_CLUSTER else 0.26):
+				return
+	elif ammo_type == GameConstants.AMMO_CLUSTER:
+		for i in range(impacts.size()):
+			var imp: Dictionary = impacts[i]
+			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+			var is_hit := bool(imp.get("isHit", false))
+			AudioManager.play_sfx("cannon", 1.32 + float(i) * 0.04, -7.0)
+			_stage.spawn_missile_arc(origin_world, target_world, 0.58, is_hit)
+			if i < impacts.size() - 1 and not await _wait_sec(0.065):
+				return
+		if not await _wait_sec(0.62):
+			return
+	else:
+		AudioManager.play_sfx("cannon")
+		for imp in impacts:
+			var target_world := to_board.cell_to_world(int(imp["x"]), int(imp["y"]), 0.1)
+			var is_hit := bool(imp.get("isHit", false))
+			_stage.spawn_projectile_arc(origin_world, target_world, shell_col, 0.36, is_hit)
+		if not await _wait_sec(0.42):
+			return
 
 	var sunk_units: Array = shot_res.get("sunkUnits", [])
 	var decoys: Array = shot_res.get("revealedDecoys", [])
 
-	# Ship hit recoil feedback on visible ships
+	# Ship hit recoil feedback on visible ships (deduplicated per unit)
+	var recoiled_units: Dictionary = {}
 	for imp in impacts:
 		if bool(imp.get("isHit", false)) and imp.get("unitId", null) != null:
-			to_board.play_unit_hit_recoil(String(imp["unitId"]))
+			var uid := String(imp["unitId"])
+			if not recoiled_units.has(uid):
+				recoiled_units[uid] = true
+				to_board.play_unit_hit_recoil(uid)
 
 	if not sunk_units.is_empty():
 		AudioManager.play_sfx("sunk")
@@ -1078,7 +1090,8 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 			for pt in su.get("cells", []):
 				var wpos := to_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.15)
 				_stage.spawn_impact_burst(wpos, true)
-		await get_tree().create_timer(0.98).timeout
+		if not await _wait_sec(0.98):
+			return
 		var restored = shot_res.get("restoredSkill", null)
 		if restored is Dictionary and not restored.is_empty():
 			var rid := String(restored.get("skillId", ""))
@@ -1161,7 +1174,8 @@ func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: b
 func _finish_match(winner_idx: int) -> void:
 	_match_ended = true
 	GameState.winner_index = winner_idx
-	await get_tree().create_timer(0.75).timeout
+	if not await _wait_sec(0.75):
+		return
 	GameState.go_to_scene("res://scenes/result_scene.tscn")
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:

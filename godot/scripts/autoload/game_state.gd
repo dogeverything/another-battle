@@ -48,6 +48,10 @@ func reset_match(mode: String) -> void:
 
 var _scene_cache: Dictionary = {}
 
+func precache_scene(path: String, packed: PackedScene) -> void:
+	if packed != null:
+		_scene_cache[path] = packed
+
 func go_to_scene(path: String) -> void:
 	if not _scene_cache.has(path):
 		var packed := load(path)
@@ -63,6 +67,3 @@ func get_my_index() -> int:
 	if game_mode == GameConstants.MODE_ONLINE_PVP:
 		return online_player_index
 	return 0
-
-func get_enemy_index() -> int:
-	return 1 - get_my_index()

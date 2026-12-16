@@ -25,7 +25,8 @@ const SFX_PATHS := {
 	"splash": "res://assets/sound/water_splash.mp3",
 	"sunk": "res://assets/sound/ship_sunk.mp3",
 	"smoke": "res://assets/sound/smoke_bomb.mp3",
-	"victory": "res://assets/sound/victory.mp3"
+	"victory": "res://assets/sound/victory.mp3",
+	"match_found": "res://assets/sound/match_found.wav"
 }
 
 func _ready() -> void:
@@ -54,13 +55,20 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			_sfx_cache[key] = load(path)
 
-	for key in BGM_PATHS.keys():
-		var path: String = BGM_PATHS[key]
-		if ResourceLoader.exists(path):
-			var stream = load(path)
-			if stream is AudioStreamMP3:
-				stream.loop = false
-			_bgm_cache[key] = stream
+func _get_bgm_stream(track_key: String) -> AudioStream:
+	if _bgm_cache.has(track_key):
+		return _bgm_cache[track_key]
+	if not BGM_PATHS.has(track_key):
+		return null
+	var path: String = BGM_PATHS[track_key]
+	if not ResourceLoader.exists(path):
+		return null
+	var stream = load(path)
+	if stream is AudioStreamMP3:
+		stream.loop = false
+	if stream != null:
+		_bgm_cache[track_key] = stream
+	return stream
 
 func _process(_delta: float) -> void:
 	if muted or _crossfading or _current_bgm_key == "":
@@ -112,8 +120,9 @@ func _crossfade_to_stream(next_stream: AudioStream, duration: float) -> void:
 	)
 
 func play_bgm(track_key: String = "menu") -> void:
-	var target_key := track_key if _bgm_cache.has(track_key) else "menu"
-	if not _bgm_cache.has(target_key):
+	var target_key := track_key if BGM_PATHS.has(track_key) else "menu"
+	var next_stream := _get_bgm_stream(target_key)
+	if next_stream == null:
 		return
 
 	var cur := _bgm_decks[_active_deck]
@@ -121,10 +130,13 @@ func play_bgm(track_key: String = "menu") -> void:
 		return
 
 	_current_bgm_key = target_key
-	var next_stream: AudioStream = _bgm_cache[target_key]
 
 	if muted:
-		cur.stop()
+		if _bgm_tween != null and _bgm_tween.is_valid():
+			_bgm_tween.kill()
+		_crossfading = false
+		for d in _bgm_decks:
+			d.stop()
 		cur.stream = next_stream
 		return
 

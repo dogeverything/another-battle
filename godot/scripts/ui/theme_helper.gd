@@ -340,6 +340,9 @@ static func get_arsenal_icon(slot_index: int) -> Texture2D:
 		if flare != null:
 			_arsenal_icon_cache[slot_index] = flare
 			return flare
+		return null
+	if slot_index < 0 or slot_index > 3:
+		return null
 	var sheet := load_texture_safe("res://assets/icons/icons_arsenal_2x2.jpg")
 	if sheet == null:
 		return null
@@ -347,7 +350,7 @@ static func get_arsenal_icon(slot_index: int) -> Texture2D:
 	var hw := sz.x * 0.5
 	var hh := sz.y * 0.5
 	var col := slot_index % 2
-	var row := int(slot_index / 2)
+	var row := slot_index >> 1
 	var pad_x := hw * 0.10
 	var pad_y := hh * 0.10
 	var atlas := AtlasTexture.new()

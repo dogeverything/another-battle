@@ -16,6 +16,10 @@ func _ready() -> void:
 
 	_build_ui()
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		AudioManager.ensure_bgm_playing()
+
 func _process(delta: float) -> void:
 	_fx_timer -= delta
 	if _fx_timer <= 0.0 and _stage != null and _stage.allied_board != null:

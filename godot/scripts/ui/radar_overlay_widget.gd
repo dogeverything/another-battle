@@ -2,7 +2,6 @@ class_name RadarOverlayWidget
 extends Control
 
 var _angle: float = 0.0
-var _time: float = 0.0
 var _blips: Array[Vector2] = [
 	Vector2(0.42, -0.35),
 	Vector2(-0.52, 0.24),
@@ -11,17 +10,23 @@ var _blips: Array[Vector2] = [
 	Vector2(0.62, 0.14)
 ]
 
+func _init() -> void:
+	custom_minimum_size = Vector2(96, 96)
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_angle = fmod(_angle + delta * 1.35, TAU)
-	_time += delta
 	queue_redraw()
 
 func _draw() -> void:
 	var c := size * 0.5
-	var r := minf(size.x, size.y) * 0.45
+	var r := minf(size.x, size.y) * 0.5 - 6.0
+	if r <= 2.0:
+		return
 
 	# Translucent dark radar disc
 	draw_circle(c, r + 4.0, Color(0.03, 0.07, 0.13, 0.72))

@@ -24,6 +24,7 @@ var _pass_modal_room_code: String = ""
 var _pending_msg_type: String = ""
 var _pending_payload: Dictionary = {}
 var _list_refresh_timer: float = 0.0
+var _last_room_players_count: int = 0
 
 func _process(delta: float) -> void:
 	if _main_columns != null and _main_columns.visible and NetworkManager.is_connected_to_server():
@@ -431,7 +432,9 @@ func _send_or_queue(msg_type: String, payload: Dictionary) -> void:
 	_pending_payload = payload
 	_status_label.text = "⏳ Đang kết nối máy chủ (Render có thể mất 15–30s đánh thức)..."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
-	NetworkManager.connect_to_server(_server_input.text.strip_edges())
+	var target_url := _server_input.text.strip_edges()
+	if not NetworkManager.is_connecting() or target_url != NetworkManager.server_url:
+		NetworkManager.connect_to_server(target_url)
 
 func _connect_now() -> void:
 	_status_label.text = "Đang kết nối tới %s..." % _server_input.text.strip_edges()
@@ -451,6 +454,8 @@ func _on_connected() -> void:
 		NetworkManager.send_message(t, p)
 
 func _on_disconnected() -> void:
+	_pending_msg_type = ""
+	_pending_payload = {}
 	_status_label.text = "Đã ngắt kết nối khỏi máy chủ."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 	_room_panel.visible = false
@@ -459,6 +464,8 @@ func _on_disconnected() -> void:
 	_main_columns.visible = true
 
 func _on_connection_error(reason: String) -> void:
+	_pending_msg_type = ""
+	_pending_payload = {}
 	_status_label.text = "⚠ " + reason
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
@@ -481,6 +488,9 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 
 	elif msg_type == "ROOM_UPDATED":
 		var count := int(payload.get("playersCount", 1))
+		if GameState.online_is_host and _last_room_players_count < 2 and count >= 2:
+			AudioManager.play_sfx("match_found", 1.0, -3.0)
+		_last_room_players_count = count
 		var players: Array = payload.get("players", [])
 		GameState.online_players = players
 		var p1 := String(players[0]["name"]) if players.size() > 0 and players[0] != null else "Trống"
@@ -496,6 +506,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 			_start_btn.text = "Đang chờ Chủ phòng bấm Bắt đầu..."
 
 	elif msg_type == "ROOM_LEFT":
+		_last_room_players_count = 0
 		_room_panel.visible = false
 		_quick_panel.visible = false
 		_main_columns.visible = true
@@ -521,11 +532,13 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 
 	elif msg_type == "MATCH_STARTED":
+		AudioManager.play_sfx("match_found", 1.0, -3.0)
 		GameState.online_room_code = String(payload.get("roomCode", GameState.online_room_code))
 		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.go_to_scene("res://scenes/commander_scene.tscn")
 
 	elif msg_type == "OPPONENT_LEFT":
+		_last_room_players_count = 0
 		_status_label.text = "⚠ " + String(payload.get("message", "Đối phương đã rời phòng."))
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 		_room_panel.visible = false

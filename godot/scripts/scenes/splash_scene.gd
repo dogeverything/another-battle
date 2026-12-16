@@ -1,7 +1,7 @@
 extends Node
 
-const MIN_SPLASH_TIME := 2.0
-const FADE_OUT_TIME := 0.35
+const MIN_SPLASH_TIME := 1.15
+const FADE_OUT_TIME := 0.25
 const BG_COLOR := Color(0.0235, 0.0588, 0.0941, 1.0)
 
 var _progress_bar: ProgressBar
@@ -82,8 +82,26 @@ func _ready() -> void:
 	ThemeHelper.get_arsenal_icon(0)
 	await get_tree().process_frame
 
-	# Stage 2: Pre-warm core scenes into GameState._scene_cache
-	_status_lbl.text = "ĐANG KHỞI TẠO SA BÀN HẢI CHIẾN 3D..."
+	# Stage 2: Pre-warm 3D shaders, shared meshes & procedural noise across frames
+	_status_lbl.text = "ĐANG KHỞI TẠO SHADER & SA BÀN 3D..."
+	DioramaBoard3D.prewarm_shared_resources()
+	DioramaStage3D._ensure_vfx_meshes()
+	await get_tree().process_frame
+
+	for res_path in [
+		"res://shaders/ocean_diorama.gdshader",
+		"res://shaders/naval_steel.gdshader",
+		"res://shaders/weathered_prop.gdshader",
+		"res://shaders/fog_cloud.gdshader",
+		"res://shaders/phantom_spectral.gdshader",
+		"res://assets/textures/tex_walnut_wood.jpg"
+	]:
+		if ResourceLoader.exists(res_path):
+			load(res_path)
+		await get_tree().process_frame
+
+	# Stage 3: Pre-warm core scenes into GameState._scene_cache
+	_status_lbl.text = "ĐANG NẠP CÁC MÀN CHƠI..."
 	for spath in [
 		"res://scenes/menu_scene.tscn",
 		"res://scenes/commander_scene.tscn",
@@ -92,7 +110,7 @@ func _ready() -> void:
 	]:
 		var ps := load(spath)
 		if ps is PackedScene:
-			GameState._scene_cache[spath] = ps
+			GameState.precache_scene(spath, ps)
 		await get_tree().process_frame
 
 	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
@@ -102,6 +120,8 @@ func _ready() -> void:
 	if wait_time > 0.0:
 		await get_tree().create_timer(wait_time).timeout
 
+	if tw_bar.is_valid():
+		tw_bar.kill()
 	_set_progress(100.0)
 	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
 

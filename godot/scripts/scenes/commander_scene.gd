@@ -30,6 +30,7 @@ var _return_btn: Button
 
 var _origin_card: PanelContainer = null
 var _origin_rect: Rect2 = Rect2()
+var _hover_tweens: Dictionary = {}
 
 func _ready() -> void:
 	_selecting_player = 0
@@ -131,50 +132,6 @@ func _build_ui() -> void:
 
 func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer:
 	var cmd := GameConstants.get_commander(cmd_id)
-	var accent: Color = cmd["accentColor"]
-
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(228, 420)
-	card.clip_contents = true
-	card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
-
-	var outer_v := VBoxContainer.new()
-	outer_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	outer_v.add_theme_constant_override("separation", 0)
-	card.add_child(outer_v)
-
-	var inner_margin := MarginContainer.new()
-	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inner_margin.add_theme_constant_override("margin_left", 14)
-	inner_margin.add_theme_constant_override("margin_right", 14)
-	inner_margin.add_theme_constant_override("margin_top", 14)
-	inner_margin.add_theme_constant_override("margin_bottom", 14)
-	outer_v.add_child(inner_margin)
-
-	var cv := VBoxContainer.new()
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cv.add_theme_constant_override("separation", 10)
-	inner_margin.add_child(cv)
-
-	# Framed Avatar Portrait
-	var portrait_frame := PanelContainer.new()
-	portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	portrait_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var p_sb := StyleBoxFlat.new()
-	p_sb.bg_color = Color("#0E151D")
-	p_sb.border_color = Color(0.45, 0.54, 0.62, 0.55)
-	p_sb.set_border_width_all(1)
-	p_sb.set_corner_radius_all(3)
-	p_sb.content_margin_left = 2
-	p_sb.content_margin_right = 2
-	p_sb.content_margin_top = 2
-	p_sb.content_margin_bottom = 2
-	portrait_frame.add_theme_stylebox_override("panel", p_sb)
-	cv.add_child(portrait_frame)
-
 	var tex_rect := TextureRect.new()
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -182,99 +139,25 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 	tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tex_rect.texture = ThemeHelper.load_portrait_card_texture(cmd_id)
-	portrait_frame.add_child(tex_rect)
 
-	# Sleek Nameplate: ONLY Tên + Chức danh/Danh hiệu
-	var plate := VBoxContainer.new()
-	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.alignment = BoxContainer.ALIGNMENT_CENTER
-	plate.add_theme_constant_override("separation", 4)
-	cv.add_child(plate)
-
-	var divider := ColorRect.new()
-	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.color = Color(ThemeHelper.COL_BRASS.r, ThemeHelper.COL_BRASS.g, ThemeHelper.COL_BRASS.b, 0.55)
-	divider.custom_minimum_size = Vector2(96, 2)
-	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	plate.add_child(divider)
-
-	var cname := ThemeHelper.make_label(String(cmd["name"]), 18, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	cname.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_child(cname)
-
-	var ctitle := ThemeHelper.make_label(String(cmd["title"]), 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	ctitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ctitle.autowrap_mode = TextServer.AUTOWRAP_WORD
-	plate.add_child(ctitle)
-
-	if interactive:
-		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		card.mouse_entered.connect(func() -> void:
-			if _animating or (_overlay_root != null and _overlay_root.visible):
-				return
-			card.pivot_offset = card.size * 0.5
-			card.add_theme_stylebox_override("panel", _make_card_style(accent, true))
-			var tw := create_tween()
-			tw.tween_property(card, "scale", Vector2(1.03, 1.03), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		)
-		card.mouse_exited.connect(func() -> void:
-			card.pivot_offset = card.size * 0.5
-			card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
-			var tw := create_tween()
-			tw.tween_property(card, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		)
-		card.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				if not _animating and not _overlay_root.visible:
-					_open_detail_view(cmd_id, card)
-		)
-
-	return card
+	return _build_card_shell(
+		cmd["accentColor"],
+		tex_rect,
+		String(cmd["name"]),
+		String(cmd["title"]),
+		cmd_id,
+		interactive,
+		Color("#0E151D"),
+		Color(0.45, 0.54, 0.62, 0.55),
+		Color(ThemeHelper.COL_BRASS.r, ThemeHelper.COL_BRASS.g, ThemeHelper.COL_BRASS.b, 0.55)
+	)
 
 func _create_random_card(interactive: bool = true) -> PanelContainer:
 	var accent := ThemeHelper.COL_BRASS
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(228, 420)
-	card.clip_contents = true
-	card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
-
-	var inner_margin := MarginContainer.new()
-	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inner_margin.add_theme_constant_override("margin_left", 14)
-	inner_margin.add_theme_constant_override("margin_right", 14)
-	inner_margin.add_theme_constant_override("margin_top", 14)
-	inner_margin.add_theme_constant_override("margin_bottom", 14)
-	card.add_child(inner_margin)
-
-	var cv := VBoxContainer.new()
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cv.add_theme_constant_override("separation", 10)
-	inner_margin.add_child(cv)
-
-	var emblem_frame := PanelContainer.new()
-	emblem_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	emblem_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	emblem_frame.clip_contents = true
-	var p_sb := StyleBoxFlat.new()
-	p_sb.bg_color = Color("#0B1118")
-	p_sb.border_color = Color(0.78, 0.61, 0.33, 0.55)
-	p_sb.set_border_width_all(1)
-	p_sb.set_corner_radius_all(3)
-	p_sb.content_margin_left = 2
-	p_sb.content_margin_right = 2
-	p_sb.content_margin_top = 2
-	p_sb.content_margin_bottom = 2
-	emblem_frame.add_theme_stylebox_override("panel", p_sb)
-	cv.add_child(emblem_frame)
-
 	var art_wrap := Control.new()
 	art_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	emblem_frame.add_child(art_wrap)
 
 	var tex_rect := TextureRect.new()
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -292,6 +175,70 @@ func _create_random_card(interactive: bool = true) -> PanelContainer:
 	qmark.offset_top = -14
 	art_wrap.add_child(qmark)
 
+	return _build_card_shell(
+		accent,
+		art_wrap,
+		"NGẪU NHIÊN",
+		"Chỉ Huy Bí Ẩn",
+		"__RANDOM__",
+		interactive,
+		Color("#0B1118"),
+		Color(0.78, 0.61, 0.33, 0.55),
+		Color(accent.r, accent.g, accent.b, 0.65)
+	)
+
+func _build_card_shell(
+	accent: Color,
+	art_content: Control,
+	title_text: String,
+	subtitle_text: String,
+	click_id: String,
+	interactive: bool,
+	frame_bg: Color,
+	frame_border: Color,
+	divider_col: Color
+) -> PanelContainer:
+	var normal_style := _make_card_style(accent, false)
+	var hover_style := _make_card_style(accent, true) if interactive else normal_style
+
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(228, 420)
+	card.clip_contents = true
+	card.add_theme_stylebox_override("panel", normal_style)
+
+	var inner_margin := MarginContainer.new()
+	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inner_margin.add_theme_constant_override("margin_left", 14)
+	inner_margin.add_theme_constant_override("margin_right", 14)
+	inner_margin.add_theme_constant_override("margin_top", 14)
+	inner_margin.add_theme_constant_override("margin_bottom", 14)
+	card.add_child(inner_margin)
+
+	var cv := VBoxContainer.new()
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cv.add_theme_constant_override("separation", 10)
+	inner_margin.add_child(cv)
+
+	var art_frame := PanelContainer.new()
+	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	art_frame.clip_contents = true
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = frame_bg
+	p_sb.border_color = frame_border
+	p_sb.set_border_width_all(1)
+	p_sb.set_corner_radius_all(3)
+	p_sb.content_margin_left = 2
+	p_sb.content_margin_right = 2
+	p_sb.content_margin_top = 2
+	p_sb.content_margin_bottom = 2
+	art_frame.add_theme_stylebox_override("panel", p_sb)
+	cv.add_child(art_frame)
+	art_frame.add_child(art_content)
+
 	var plate := VBoxContainer.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -300,17 +247,18 @@ func _create_random_card(interactive: bool = true) -> PanelContainer:
 
 	var divider := ColorRect.new()
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.color = Color(accent.r, accent.g, accent.b, 0.65)
+	divider.color = divider_col
 	divider.custom_minimum_size = Vector2(96, 2)
 	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	plate.add_child(divider)
 
-	var cname := ThemeHelper.make_label("NGẪU NHIÊN", 18, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var cname := ThemeHelper.make_label(title_text, 18, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	cname.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(cname)
 
-	var ctitle := ThemeHelper.make_label("Chỉ Huy Bí Ẩn", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var ctitle := ThemeHelper.make_label(subtitle_text, 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	ctitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctitle.autowrap_mode = TextServer.AUTOWRAP_WORD
 	plate.add_child(ctitle)
 
 	if interactive:
@@ -318,23 +266,30 @@ func _create_random_card(interactive: bool = true) -> PanelContainer:
 		card.mouse_entered.connect(func() -> void:
 			if _animating or (_overlay_root != null and _overlay_root.visible):
 				return
-			card.pivot_offset = card.size * 0.5
-			card.add_theme_stylebox_override("panel", _make_card_style(accent, true))
-			var tw := create_tween()
-			tw.tween_property(card, "scale", Vector2(1.03, 1.03), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_animate_card_hover(card, hover_style, Vector2(1.03, 1.03))
 		)
 		card.mouse_exited.connect(func() -> void:
-			card.pivot_offset = card.size * 0.5
-			card.add_theme_stylebox_override("panel", _make_card_style(accent, false))
-			var tw := create_tween()
-			tw.tween_property(card, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if _animating or (_overlay_root != null and _overlay_root.visible):
+				return
+			_animate_card_hover(card, normal_style, Vector2.ONE)
 		)
-		card.gui_input.connect(func(ev_in: InputEvent) -> void:
-			if ev_in is InputEventMouseButton and ev_in.pressed and ev_in.button_index == MOUSE_BUTTON_LEFT:
+		card.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 				if not _animating and not _overlay_root.visible:
-					_open_detail_view("__RANDOM__", card)
+					_open_detail_view(click_id, card)
 		)
+
 	return card
+
+func _animate_card_hover(card: PanelContainer, style: StyleBox, target_scale: Vector2) -> void:
+	card.pivot_offset = card.size * 0.5
+	card.add_theme_stylebox_override("panel", style)
+	var prev: Tween = _hover_tweens.get(card, null)
+	if prev != null and prev.is_valid():
+		prev.kill()
+	var tw := create_tween()
+	_hover_tweens[card] = tw
+	tw.tween_property(card, "scale", target_scale, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _make_card_style(accent: Color, highlighted: bool) -> StyleBox:
 	var panel_tex := ThemeHelper.load_texture_safe(ThemeHelper.PANEL_STEEL_TEX_PATH)

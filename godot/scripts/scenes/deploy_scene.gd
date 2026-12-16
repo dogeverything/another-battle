@@ -527,6 +527,7 @@ func _on_ready_pressed() -> void:
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "BATTLE_START":
+		AudioManager.play_sfx("match_found", 1.0, -3.0)
 		var my_idx := int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.online_player_index = my_idx
 		GameState.current_turn = int(payload.get("currentTurn", 0))

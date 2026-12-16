@@ -78,7 +78,7 @@ export function applyCellImpact(targetBoard, x, y) {
     y,
     outcome: 'HIT',
     isHit: true,
-    unitId: unit.id,
+    unitId: unit ? unit.id : cell.unitId,
     unitSunk,
     decoyRevealed,
     revealedHiddenHits

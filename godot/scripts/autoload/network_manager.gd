@@ -25,6 +25,9 @@ func _ready() -> void:
 func is_connected_to_server() -> bool:
 	return _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN
 
+func is_connecting() -> bool:
+	return _connecting and _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING
+
 func connect_to_server(url: String = "") -> void:
 	if url.strip_edges() != "":
 		server_url = url.strip_edges()
@@ -82,7 +85,7 @@ func _process(delta: float) -> void:
 		if _ping_timer >= 15.0:
 			_ping_timer = 0.0
 			send_message("PING", {})
-		while _socket.get_available_packet_count() > 0:
+		while _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN and _socket.get_available_packet_count() > 0:
 			var raw := _socket.get_packet().get_string_from_utf8()
 			var parsed = JSON.parse_string(raw)
 			if parsed is Dictionary:
@@ -101,6 +104,9 @@ func _process(delta: float) -> void:
 		_was_connected = false
 		_connecting = false
 		if was_trying:
-			connection_error.emit("Không thể kết nối tới %s. Hãy chạy `npm run dev:server`!" % server_url)
+			if OS.has_feature("web"):
+				connection_error.emit("Không thể kết nối tới %s (máy chủ có thể đang khởi động, hãy thử Kết nối lại)." % server_url)
+			else:
+				connection_error.emit("Không thể kết nối tới %s. Hãy chạy `npm run dev:server`!" % server_url)
 		elif was_conn:
 			disconnected.emit()

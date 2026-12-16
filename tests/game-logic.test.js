@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TOTAL_BASE_CELLS, UNIT_TEMPLATES, COMMANDERS } from '../src/shared/constants.js';
+import { TOTAL_BASE_CELLS, UNIT_TEMPLATES } from '../src/shared/constants.js';
 import {
   createPlayerBoard,
   canPlaceUnit,
