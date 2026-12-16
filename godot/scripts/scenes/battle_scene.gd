@@ -469,6 +469,10 @@ func _sync_hud() -> void:
 	if _enemy_dots_lbl != null:
 		_enemy_dots_lbl.visible = enemy_turn_vis
 
+	if _stage != null:
+		var focus_enemy := (not enemy_turn_vis) and _skill_mode != "EVAC_PICK" and _skill_mode != "EVAC_PLACE"
+		_stage.set_turn_focus(focus_enemy, viewer_changed)
+
 	# Auto-fallback to STANDARD if current special ammo is 0
 	if _selected_ammo != GameConstants.AMMO_STANDARD and int(my_board["ammo"].get(_selected_ammo, 0)) <= 0:
 		_selected_ammo = GameConstants.AMMO_STANDARD

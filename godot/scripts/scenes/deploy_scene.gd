@@ -384,7 +384,7 @@ func _update_hover_preview(animate_lift: bool = false) -> void:
 		return
 
 	if _trap_mode:
-		_stage.allied_board.show_hover_cells([{"x": _hover_cell.x, "y": _hover_cell.y}], Color("#FACC15"))
+		_stage.allied_board.show_hover_cells([ {"x": _hover_cell.x, "y": _hover_cell.y}], Color("#FACC15"))
 		return
 
 	# Empty hand: highlight hovered placed ship on the 3D board so user knows they can click to lift it

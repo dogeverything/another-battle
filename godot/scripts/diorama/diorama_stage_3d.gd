@@ -17,6 +17,9 @@ var _shake_amount: float = 0.0
 var _parallax_offset: Vector3 = Vector3.ZERO
 var _base_cam_pos: Vector3 = Vector3(0, 17.5, 16.5)
 var _base_cam_look: Vector3 = Vector3(0, 0.0, 0.5)
+var _turn_spotlight: SpotLight3D = null
+var _turn_spot_tween: Tween = null
+var _turn_focus_state: int = -1 # -1 unset, 0 allied, 1 enemy
 
 static var _vfx_meshes_ready: bool = false
 static var _vfx_torus_ripple: TorusMesh
@@ -203,6 +206,17 @@ func _build_war_table_surface() -> void:
 	table_root.add_child(spot)
 
 	if layout == StageLayout.DUAL_BATTLE:
+		# Dynamic Turn Focus Spotlight that glides smoothly over whichever board is active
+		_turn_spotlight = SpotLight3D.new()
+		_turn_spotlight.light_color = Color("#FFE5B4")
+		_turn_spotlight.light_energy = 5.4
+		_turn_spotlight.spot_range = 28.0
+		_turn_spotlight.spot_angle = 26.0
+		_turn_spotlight.spot_attenuation = 0.72
+		_turn_spotlight.position = Vector3(6.2, 13.5, 1.4)
+		_turn_spotlight.rotation_degrees = Vector3(-84, 0, 0)
+		table_root.add_child(_turn_spotlight)
+
 		var div_mi := MeshInstance3D.new()
 		var div_box := BoxMesh.new()
 		div_box.size = Vector3(0.24, 0.12, 11.4)
@@ -629,6 +643,35 @@ func _process(delta: float) -> void:
 
 func add_camera_shake(intensity: float = 0.35) -> void:
 	_shake_amount = minf(0.85, _shake_amount + intensity)
+
+func set_turn_focus(focus_enemy: bool, immediate: bool = false) -> void:
+	if layout != StageLayout.DUAL_BATTLE or allied_board == null or enemy_board == null:
+		return
+	var desired := 1 if focus_enemy else 0
+	if _turn_focus_state == desired and not immediate:
+		return
+	_turn_focus_state = desired
+
+	enemy_board.set_focus_dimmed(not focus_enemy, immediate)
+	allied_board.set_focus_dimmed(focus_enemy, immediate)
+
+	if _turn_spotlight == null or not is_instance_valid(_turn_spotlight):
+		return
+	var target_x := enemy_board.position.x if focus_enemy else allied_board.position.x
+	var target_col := Color("#FFE5B4") if focus_enemy else Color("#FFB8A6")
+	var target_energy := 5.4 if focus_enemy else 4.8
+	if _turn_spot_tween != null and _turn_spot_tween.is_valid():
+		_turn_spot_tween.kill()
+	if immediate:
+		_turn_spotlight.position.x = target_x
+		_turn_spotlight.light_color = target_col
+		_turn_spotlight.light_energy = target_energy
+		return
+	_turn_spot_tween = create_tween()
+	_turn_spot_tween.set_parallel(true)
+	_turn_spot_tween.tween_property(_turn_spotlight, "position:x", target_x, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_turn_spot_tween.tween_property(_turn_spotlight, "light_color", target_col, 0.34)
+	_turn_spot_tween.tween_property(_turn_spotlight, "light_energy", target_energy, 0.34)
 
 func raycast_board_cell(screen_pos: Vector2, target_board: DioramaBoard3D) -> Vector2i:
 	if camera == null or target_board == null:

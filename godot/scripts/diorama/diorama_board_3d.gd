@@ -21,6 +21,15 @@ var _fog_materials: Array[ShaderMaterial] = []
 var _fog_light: OmniLight3D
 var _fog_active: bool = false
 var _fog_tween: Tween = null
+var _dim_veil: MeshInstance3D = null
+var _dim_mat: StandardMaterial3D = null
+var _dim_tween: Tween = null
+var _is_dimmed: bool = false
+var _frame_wood_mat: StandardMaterial3D = null
+var _frame_trim_mat: StandardMaterial3D = null
+var _wood_rails_root: Node3D = null
+var _bamboo_frame_root: Node3D = null
+var _applied_frame_cmd_id: String = ""
 var _title_label: Label3D
 var _ember_nodes: Array[Node3D] = []
 var _radar_ring_nodes: Array[Node3D] = []
@@ -252,8 +261,7 @@ func configure(enemy_mode: bool, title_text: String, show_ships: bool = true) ->
 		var sm: ShaderMaterial = _water_mesh.material_override
 		sm.set_shader_parameter("is_enemy_tint", 1.0 if enemy_mode else 0.0)
 	if _title_label != null:
-		_title_label.text = title_text
-		_title_label.modulate = Color("#FF7B6B") if enemy_mode else Color("#00F5D4")
+		_title_label.visible = false
 
 func _build_table_basin() -> void:
 	var wood_mat := StandardMaterial3D.new()
@@ -265,13 +273,17 @@ func _build_table_basin() -> void:
 		wood_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
 	else:
 		wood_mat.albedo_color = Color("#241914")
-	wood_mat.roughness = 0.46
-	wood_mat.metallic = 0.06
+	wood_mat.roughness = 0.66
+	wood_mat.metallic = 0.02
+	wood_mat.metallic_specular = 0.25
+	_frame_wood_mat = wood_mat
 
 	var brass_mat := StandardMaterial3D.new()
 	brass_mat.albedo_color = Color("#C89B52")
-	brass_mat.metallic = 0.82
-	brass_mat.roughness = 0.28
+	brass_mat.metallic = 0.68
+	brass_mat.roughness = 0.44
+	brass_mat.metallic_specular = 0.38
+	_frame_trim_mat = brass_mat
 
 	# Sunken basin floor under water
 	var floor_mi := MeshInstance3D.new()
@@ -300,6 +312,10 @@ func _build_table_basin() -> void:
 	add_child(_water_mesh)
 
 	# Raised wooden war-table frame rails around the 10x10 basin
+	_wood_rails_root = Node3D.new()
+	_wood_rails_root.name = "WoodRails"
+	add_child(_wood_rails_root)
+
 	var rail_h := 0.42
 	var rail_w := 0.58
 	var span_outer := BOARD_SPAN + rail_w * 2.0
@@ -316,7 +332,10 @@ func _build_table_basin() -> void:
 		mi.mesh = b
 		mi.position = r[1]
 		mi.material_override = wood_mat
-		add_child(mi)
+		_wood_rails_root.add_child(mi)
+
+	# Vietnamese 3D Bamboo Culm Frame (hidden unless commander has frameStyle == "bamboo")
+	_build_bamboo_frame(rail_w, span_outer)
 
 	# Inner brass trim strips
 	var trim_h := 0.06
@@ -358,16 +377,196 @@ func _build_table_basin() -> void:
 		row_lbl.position = Vector3(-BOARD_SPAN * 0.5 - 0.31, 0.28, (float(i) - 4.5) * CELL_SIZE)
 		add_child(row_lbl)
 
-	# Board Title plaque along front rim
-	_title_label = Label3D.new()
-	_title_label.text = "HẠM ĐỘI TA"
-	_title_label.pixel_size = 0.009
-	_title_label.font_size = 42
-	_title_label.modulate = Color("#00F5D4")
-	_title_label.outline_size = 6
-	_title_label.rotation_degrees = Vector3(-90, 0, 0)
-	_title_label.position = Vector3(0, 0.29, BOARD_SPAN * 0.5 + 0.30)
-	add_child(_title_label)
+	# Board title plaque hidden for a cleaner 3D war-table look
+	_title_label = null
+
+	# Soft focus-dimming veil seated flush on top of the wooden frame (y=0.275) so there is zero perspective parallax
+	_dim_veil = MeshInstance3D.new()
+	var dv_plane := PlaneMesh.new()
+	var dv_span := BOARD_SPAN + 1.16
+	dv_plane.size = Vector2(dv_span, dv_span)
+	_dim_veil.mesh = dv_plane
+	_dim_veil.position = Vector3(0.0, 0.275, 0.0)
+	_dim_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dim_mat = StandardMaterial3D.new()
+	_dim_mat.albedo_color = Color(0.02, 0.04, 0.07, 0.0)
+	_dim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dim_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_dim_mat.render_priority = 4
+	_dim_veil.material_override = _dim_mat
+	_dim_veil.visible = false
+	add_child(_dim_veil)
+
+func set_focus_dimmed(dimmed: bool, immediate: bool = false) -> void:
+	if _dim_veil == null or _dim_mat == null:
+		return
+	if _is_dimmed == dimmed and not immediate:
+		return
+	_is_dimmed = dimmed
+	if _dim_tween != null and _dim_tween.is_valid():
+		_dim_tween.kill()
+	var target_a := 0.34 if dimmed else 0.0
+	if immediate:
+		_dim_mat.albedo_color.a = target_a
+		_dim_veil.visible = target_a > 0.005
+		return
+	if dimmed:
+		_dim_veil.visible = true
+	var start_a := _dim_mat.albedo_color.a
+	_dim_tween = create_tween()
+	_dim_tween.tween_method(func(a: float) -> void:
+		if _dim_mat != null:
+			_dim_mat.albedo_color.a = a
+	, start_a, target_a, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not dimmed:
+		_dim_tween.tween_callback(func() -> void:
+			if is_instance_valid(_dim_veil) and not _is_dimmed:
+				_dim_veil.visible = false
+		)
+
+func _create_mitered_bamboo_pole_mesh(half_offset: float, culm_r: float, segments: int = 36) -> ArrayMesh:
+	# Smooth cylindrical bamboo pole along X with exact 45-degree miter cuts at both ends
+	# Local +Z faces outward from the board center so 4 rotated instances meet at sharp 90-degree corners.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(segments):
+		var t0 := TAU * float(i) / float(segments)
+		var t1 := TAU * float(i + 1) / float(segments)
+		var n0 := Vector3(0.0, sin(t0), cos(t0))
+		var n1 := Vector3(0.0, sin(t1), cos(t1))
+		var y0 := culm_r * n0.y
+		var z0 := culm_r * n0.z
+		var y1 := culm_r * n1.y
+		var z1 := culm_r * n1.z
+		var x0 := half_offset + z0
+		var x1 := half_offset + z1
+
+		var p00 := Vector3(-x0, y0, z0)
+		var p10 := Vector3(x0, y0, z0)
+		var p01 := Vector3(-x1, y1, z1)
+		var p11 := Vector3(x1, y1, z1)
+
+		var v0 := float(i) / float(segments)
+		var v1 := float(i + 1) / float(segments)
+
+		# CW winding viewed from outside (+Z at t=0, +Y at t=PI/2)
+		st.set_normal(n0)
+		st.set_uv(Vector2(0.0, v0))
+		st.add_vertex(p00)
+		st.set_normal(n1)
+		st.set_uv(Vector2(0.0, v1))
+		st.add_vertex(p01)
+		st.set_normal(n1)
+		st.set_uv(Vector2(1.0, v1))
+		st.add_vertex(p11)
+
+		st.set_normal(n0)
+		st.set_uv(Vector2(0.0, v0))
+		st.add_vertex(p00)
+		st.set_normal(n1)
+		st.set_uv(Vector2(1.0, v1))
+		st.add_vertex(p11)
+		st.set_normal(n0)
+		st.set_uv(Vector2(1.0, v0))
+		st.add_vertex(p10)
+	return st.commit()
+
+func _build_bamboo_frame(rail_w: float, _span_outer: float) -> void:
+	_bamboo_frame_root = Node3D.new()
+	_bamboo_frame_root.name = "BambooFrame"
+	_bamboo_frame_root.visible = false
+	add_child(_bamboo_frame_root)
+
+	# Aged smoked Vietnamese bamboo (tre già) harmonized with the darker war-table woods
+	var culm_mat := StandardMaterial3D.new()
+	var grain_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_walnut_wood.jpg")
+	if grain_tex != null:
+		culm_mat.albedo_texture = grain_tex
+		culm_mat.albedo_color = Color("#8A6E3E")
+		culm_mat.uv1_triplanar = true
+		culm_mat.uv1_scale = Vector3(0.32, 0.32, 0.32)
+	else:
+		culm_mat.albedo_color = Color("#544021")
+	culm_mat.roughness = 0.60
+	culm_mat.metallic = 0.02
+	culm_mat.metallic_specular = 0.26
+
+	# Darker aged bamboo internode ridge
+	var node_mat := StandardMaterial3D.new()
+	node_mat.albedo_color = Color("#342512")
+	node_mat.roughness = 0.68
+	node_mat.metallic = 0.02
+	node_mat.metallic_specular = 0.22
+
+	var half_offset := BOARD_SPAN * 0.5 + rail_w * 0.5
+	var culm_r := 0.275
+	var culm_y := -0.01
+
+	# Smooth 45-degree miter-cut bamboo pole mesh (forms crisp sharp 90-degree corners)
+	var pole_mesh := _create_mitered_bamboo_pole_mesh(half_offset, culm_r, 36)
+
+	# Smooth organic rounded bamboo node ring (TorusMesh instead of hard-edged cylinder)
+	var node_mesh := TorusMesh.new()
+	node_mesh.inner_radius = culm_r - 0.018
+	node_mesh.outer_radius = culm_r + 0.018
+	node_mesh.rings = 32
+	node_mesh.ring_segments = 16
+
+	# Place bamboo joints cleanly between coordinate labels A-J / 1-10
+	var joint_offsets := [-4.0, -2.0, 0.0, 2.0, 4.0]
+
+	# Four mitered sides: South (+Z), North (-Z), East (+X), West (-X)
+	var sides := [
+		{"pos": Vector3(0.0, culm_y, half_offset), "rot_y": 0.0},
+		{"pos": Vector3(0.0, culm_y, -half_offset), "rot_y": 180.0},
+		{"pos": Vector3(half_offset, culm_y, 0.0), "rot_y": 90.0},
+		{"pos": Vector3(-half_offset, culm_y, 0.0), "rot_y": -90.0}
+	]
+	for s in sides:
+		var side_root := Node3D.new()
+		side_root.position = s["pos"]
+		side_root.rotation_degrees = Vector3(0.0, float(s["rot_y"]), 0.0)
+		_bamboo_frame_root.add_child(side_root)
+
+		var pole := MeshInstance3D.new()
+		pole.mesh = pole_mesh
+		pole.material_override = culm_mat
+		side_root.add_child(pole)
+
+		for jx in joint_offsets:
+			var ring := MeshInstance3D.new()
+			ring.mesh = node_mesh
+			ring.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+			ring.position = Vector3(jx, 0.0, 0.0)
+			ring.material_override = node_mat
+			side_root.add_child(ring)
+
+func apply_commander_frame(commander_id: String) -> void:
+	if commander_id == "" or commander_id == _applied_frame_cmd_id:
+		return
+	_applied_frame_cmd_id = commander_id
+	var cmd := GameConstants.get_commander(commander_id)
+	var style := String(cmd.get("frameStyle", "wood"))
+	var wood_col: Color = cmd.get("frameWoodColor", Color("#A98465"))
+	var wood_rough := float(cmd.get("frameWoodRoughness", 0.46))
+	var trim_col: Color = cmd.get("frameTrimColor", Color("#C89B52"))
+
+	if _frame_trim_mat != null:
+		_frame_trim_mat.albedo_color = trim_col
+	if style == "bamboo":
+		if _wood_rails_root != null:
+			_wood_rails_root.visible = false
+		if _bamboo_frame_root != null:
+			_bamboo_frame_root.visible = true
+	else:
+		if _wood_rails_root != null:
+			_wood_rails_root.visible = true
+		if _bamboo_frame_root != null:
+			_bamboo_frame_root.visible = false
+		if _frame_wood_mat != null:
+			_frame_wood_mat.albedo_color = wood_col
+			_frame_wood_mat.roughness = wood_rough
 
 func _build_fog_overlay() -> void:
 	_fog_root = Node3D.new()
@@ -529,6 +728,7 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 		return
 
 	var commander_id := String(board.get("commanderId", "SPLITTER"))
+	apply_commander_frame(commander_id)
 	var sunk_cell_keys: Dictionary = {}
 	var sunk_cmd_keys: Dictionary = {}
 	var should_draw_ships := show_hidden_ships or reveal_all_ships

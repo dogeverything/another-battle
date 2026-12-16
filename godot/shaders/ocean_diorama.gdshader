@@ -54,8 +54,8 @@ void fragment() {
 	vec3 base_col = mix(deep_color.rgb, shallow_color.rgb, depth_mix) * checker_tint;
 
 	// Subtle Fresnel sky/lamp reflection at grazing angles
-	float fresnel = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.2);
-	base_col = mix(base_col, fresnel_color.rgb, fresnel * 0.34);
+	float fresnel = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.4);
+	base_col = mix(base_col, fresnel_color.rgb, fresnel * 0.20);
 
 	// Crisp, understated 10x10 coordinate grid lines
 	vec2 g = fract(v_uv * 10.0);
@@ -66,8 +66,8 @@ void fragment() {
 	vec3 final_col = mix(base_col, grid_color.rgb, grid_mask * grid_opacity);
 
 	ALBEDO = final_col;
-	METALLIC = 0.08;
-	ROUGHNESS = 0.16;
-	SPECULAR = 0.62;
+	METALLIC = 0.03;
+	ROUGHNESS = 0.34;
+	SPECULAR = 0.34;
 	EMISSION = grid_color.rgb * (grid_mask * grid_opacity * 0.16);
 }
