@@ -56,30 +56,30 @@ static func _ensure_vfx_meshes() -> void:
 	_vfx_torus_ripple = TorusMesh.new()
 	_vfx_torus_ripple.inner_radius = 0.16
 	_vfx_torus_ripple.outer_radius = 0.24
-	_vfx_torus_ripple.rings = 16
-	_vfx_torus_ripple.ring_segments = 8
+	_vfx_torus_ripple.rings = 24
+	_vfx_torus_ripple.ring_segments = 10
 	_vfx_sphere_blast = SphereMesh.new()
 	_vfx_sphere_blast.radius = 0.36
 	_vfx_sphere_blast.height = 0.72
-	_vfx_sphere_blast.radial_segments = 12
-	_vfx_sphere_blast.rings = 6
+	_vfx_sphere_blast.radial_segments = 16
+	_vfx_sphere_blast.rings = 8
 	_vfx_torus_shock = TorusMesh.new()
 	_vfx_torus_shock.inner_radius = 0.18
 	_vfx_torus_shock.outer_radius = 0.30
-	_vfx_torus_shock.rings = 18
-	_vfx_torus_shock.ring_segments = 8
+	_vfx_torus_shock.rings = 24
+	_vfx_torus_shock.ring_segments = 10
 	_vfx_box_spark = BoxMesh.new()
 	_vfx_box_spark.size = Vector3(0.08, 0.08, 0.16)
 	_vfx_sphere_smoke = SphereMesh.new()
 	_vfx_sphere_smoke.radius = 0.24
 	_vfx_sphere_smoke.height = 0.44
-	_vfx_sphere_smoke.radial_segments = 10
+	_vfx_sphere_smoke.radial_segments = 12
 	_vfx_sphere_smoke.rings = 6
 	_vfx_torus_sonar = TorusMesh.new()
 	_vfx_torus_sonar.inner_radius = 0.28
 	_vfx_torus_sonar.outer_radius = 0.38
-	_vfx_torus_sonar.rings = 20
-	_vfx_torus_sonar.ring_segments = 8
+	_vfx_torus_sonar.rings = 24
+	_vfx_torus_sonar.ring_segments = 10
 	_vfx_unit_sphere = SphereMesh.new()
 	_vfx_unit_sphere.radius = 1.0
 	_vfx_unit_sphere.height = 2.0
@@ -283,14 +283,18 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#8EB4D6")
-	env.ambient_light_energy = 0.96 if is_web else 0.72
+	env.ambient_light_color = Color("#9AC0E0")
+	env.ambient_light_energy = 0.84 if is_web else 0.78
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	# Disable multi-pass HDR glow on WebGL 2 to dramatically reduce fillrate cost
-	env.glow_enabled = not is_web
-	env.glow_intensity = 0.38
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.1
+	# Keep crisp HDR glow enabled on Web, trimming only the widest blur mips for smooth WebGL 2 fillrate
+	env.glow_enabled = true
+	env.glow_intensity = 0.36
+	env.glow_bloom = 0.11
+	env.glow_hdr_threshold = 1.05
+	if is_web:
+		env.set_glow_level(4, 0.0)
+		env.set_glow_level(5, 0.0)
+		env.set_glow_level(6, 0.0)
 
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -299,29 +303,28 @@ func _setup_environment() -> void:
 func _setup_lighting() -> void:
 	var is_web := OS.has_feature("web")
 	# Bright warm overhead studio lamp key light for crisp miniature readability
-	# Single orthogonal shadow pass (75% fewer shadow draw calls than default 4-split PSSM + sharper)
+	# 2-split PSSM (2x fewer shadow passes than default 4-split, while keeping sharp ship shadows)
 	var key := DirectionalLight3D.new()
-	key.light_color = Color("#FFF3E0")
-	key.light_energy = 1.75
+	key.light_color = Color("#FFF4E2")
+	key.light_energy = 1.90
 	key.shadow_enabled = true
-	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	key.directional_shadow_max_distance = 36.0
-	key.shadow_blur = 1.2 if is_web else 1.5
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key.directional_shadow_max_distance = 34.0
+	key.shadow_blur = 1.4
 	key.rotation_degrees = Vector3(-55, 30, 0)
 	add_child(key)
 
-	# On WebGL 2, skylight fill is folded into ambient_light_energy to save a full PBR light loop
-	if not is_web:
-		var fill := DirectionalLight3D.new()
-		fill.light_color = Color("#9AD4FF")
-		fill.light_energy = 0.78
-		fill.rotation_degrees = Vector3(-35, -135, 0)
-		add_child(fill)
+	# Soft cool skylight fill (unshadowed -> very cheap even on WebGL 2, keeps shaded hulls bright & legible)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color("#A4DAFF")
+	fill.light_energy = 0.86 if is_web else 0.82
+	fill.rotation_degrees = Vector3(-35, -135, 0)
+	add_child(fill)
 
-	# Subtle warm rim backlight to pop ship silhouettes off the dark sapphire ocean
+	# Subtle warm rim backlight to pop ship silhouettes off the sapphire ocean
 	var rim := DirectionalLight3D.new()
-	rim.light_color = Color("#FFD49E")
-	rim.light_energy = 0.50 if is_web else 0.45
+	rim.light_color = Color("#FFD8A6")
+	rim.light_energy = 0.52
 	rim.rotation_degrees = Vector3(-25, 165, 0)
 	add_child(rim)
 

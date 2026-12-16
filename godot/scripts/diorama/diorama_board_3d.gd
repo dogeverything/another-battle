@@ -86,19 +86,19 @@ static func _ensure_shared_meshes() -> void:
 	_miss_ring_mesh = TorusMesh.new()
 	_miss_ring_mesh.inner_radius = 0.22
 	_miss_ring_mesh.outer_radius = 0.30
-	_miss_ring_mesh.rings = 16
-	_miss_ring_mesh.ring_segments = 8
+	_miss_ring_mesh.rings = 24
+	_miss_ring_mesh.ring_segments = 10
 	_miss_peg_mesh = CylinderMesh.new()
 	_miss_peg_mesh.top_radius = 0.09
 	_miss_peg_mesh.bottom_radius = 0.13
 	_miss_peg_mesh.height = 0.22
-	_miss_peg_mesh.radial_segments = 12
+	_miss_peg_mesh.radial_segments = 16
 	_miss_peg_mesh.rings = 1
 	_hit_ring_mesh = TorusMesh.new()
 	_hit_ring_mesh.inner_radius = 0.34
 	_hit_ring_mesh.outer_radius = 0.39
-	_hit_ring_mesh.rings = 18
-	_hit_ring_mesh.ring_segments = 8
+	_hit_ring_mesh.rings = 24
+	_hit_ring_mesh.ring_segments = 10
 	_hit_tick_h_mesh = BoxMesh.new()
 	_hit_tick_h_mesh.size = Vector3(0.14, 0.03, 0.045)
 	_hit_tick_v_mesh = BoxMesh.new()
@@ -107,13 +107,13 @@ static func _ensure_shared_meshes() -> void:
 	_char_disc_mesh.top_radius = 0.24
 	_char_disc_mesh.bottom_radius = 0.26
 	_char_disc_mesh.height = 0.03
-	_char_disc_mesh.radial_segments = 12
+	_char_disc_mesh.radial_segments = 16
 	_char_disc_mesh.rings = 1
 	_ember_mesh = SphereMesh.new()
 	_ember_mesh.radius = 0.16
 	_ember_mesh.height = 0.32
-	_ember_mesh.radial_segments = 12
-	_ember_mesh.rings = 6
+	_ember_mesh.radial_segments = 14
+	_ember_mesh.rings = 8
 	_sunk_tile_mesh = BoxMesh.new()
 	_sunk_tile_mesh.size = Vector3(0.84, 0.05, 0.84)
 	_sunk_bar_mesh = BoxMesh.new()
@@ -121,37 +121,37 @@ static func _ensure_shared_meshes() -> void:
 	_sunk_cmd_ring_mesh = TorusMesh.new()
 	_sunk_cmd_ring_mesh.inner_radius = 0.25
 	_sunk_cmd_ring_mesh.outer_radius = 0.32
-	_sunk_cmd_ring_mesh.rings = 16
-	_sunk_cmd_ring_mesh.ring_segments = 8
+	_sunk_cmd_ring_mesh.rings = 24
+	_sunk_cmd_ring_mesh.ring_segments = 10
 	_sunk_cmd_diamond_mesh = BoxMesh.new()
 	_sunk_cmd_diamond_mesh.size = Vector3(0.30, 0.05, 0.30)
 	_sonar_ring_mesh = TorusMesh.new()
 	_sonar_ring_mesh.inner_radius = 0.28
 	_sonar_ring_mesh.outer_radius = 0.34
-	_sonar_ring_mesh.rings = 16
-	_sonar_ring_mesh.ring_segments = 8
+	_sonar_ring_mesh.rings = 24
+	_sonar_ring_mesh.ring_segments = 10
 	_sonar_prism_mesh = BoxMesh.new()
 	_sonar_prism_mesh.size = Vector3(0.28, 0.28, 0.28)
 	_trap_armed_ring_mesh = TorusMesh.new()
 	_trap_armed_ring_mesh.inner_radius = 0.24
 	_trap_armed_ring_mesh.outer_radius = 0.30
-	_trap_armed_ring_mesh.rings = 16
-	_trap_armed_ring_mesh.ring_segments = 8
+	_trap_armed_ring_mesh.rings = 24
+	_trap_armed_ring_mesh.ring_segments = 10
 	_trap_armed_core_mesh = SphereMesh.new()
 	_trap_armed_core_mesh.radius = 0.09
 	_trap_armed_core_mesh.height = 0.18
-	_trap_armed_core_mesh.radial_segments = 10
-	_trap_armed_core_mesh.rings = 5
+	_trap_armed_core_mesh.radial_segments = 12
+	_trap_armed_core_mesh.rings = 6
 	_trap_trig_ring_mesh = TorusMesh.new()
 	_trap_trig_ring_mesh.inner_radius = 0.30
 	_trap_trig_ring_mesh.outer_radius = 0.37
-	_trap_trig_ring_mesh.rings = 16
-	_trap_trig_ring_mesh.ring_segments = 8
+	_trap_trig_ring_mesh.rings = 24
+	_trap_trig_ring_mesh.ring_segments = 10
 	_trap_trig_buoy_mesh = SphereMesh.new()
 	_trap_trig_buoy_mesh.radius = 0.18
 	_trap_trig_buoy_mesh.height = 0.36
-	_trap_trig_buoy_mesh.radial_segments = 12
-	_trap_trig_buoy_mesh.rings = 6
+	_trap_trig_buoy_mesh.radial_segments = 14
+	_trap_trig_buoy_mesh.rings = 8
 	_hover_tile_mesh = BoxMesh.new()
 	_hover_tile_mesh.size = Vector3(0.92, 0.04, 0.92)
 	_hover_shadow_mesh = BoxMesh.new()
@@ -347,13 +347,12 @@ func _build_table_basin() -> void:
 	floor_mi.material_override = floor_mat
 	add_child(floor_mi)
 
-	# Stylized ocean plane (subdivided for smooth wave vertices; lighter on WebGL 2)
+	# Stylized ocean plane (24x24 keeps waves smooth while staying light on WebGL 2)
 	_water_mesh = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(BOARD_SPAN, BOARD_SPAN)
-	var water_sub := 16 if OS.has_feature("web") else 24
-	plane.subdivide_width = water_sub
-	plane.subdivide_depth = water_sub
+	plane.subdivide_width = 24
+	plane.subdivide_depth = 24
 	_water_mesh.mesh = plane
 	_water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var water_shader: Shader = load("res://shaders/ocean_diorama.gdshader")
@@ -670,14 +669,13 @@ func _build_fog_overlay() -> void:
 		_fog_root.add_child(mi)
 		_fog_materials.append(sm)
 
-	# Soft icy-blue glow pooled right inside the basin (skip extra OmniLight on WebGL 2)
-	if not OS.has_feature("web"):
-		_fog_light = OmniLight3D.new()
-		_fog_light.light_color = Color("#8BD8F2")
-		_fog_light.light_energy = 0.0
-		_fog_light.omni_range = 7.5
-		_fog_light.position = Vector3(0, 0.85, 0)
-		_fog_root.add_child(_fog_light)
+	# Soft icy-blue glow pooled right inside the basin
+	_fog_light = OmniLight3D.new()
+	_fog_light.light_color = Color("#8BD8F2")
+	_fog_light.light_energy = 0.0
+	_fog_light.omni_range = 7.5
+	_fog_light.position = Vector3(0, 0.85, 0)
+	_fog_root.add_child(_fog_light)
 
 func _set_fog_visible(active: bool) -> void:
 	if _fog_active == active and (_fog_root.visible == active or _fog_tween != null):

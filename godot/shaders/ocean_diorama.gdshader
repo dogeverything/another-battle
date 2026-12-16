@@ -46,29 +46,32 @@ void fragment() {
 	float checker = mod(cell_idx.x + cell_idx.y, 2.0);
 	float checker_tint = mix(0.94, 1.04, checker);
 
-	// Basin depth vignette: richer deep navy in the center, slight teal clarity near walls
+	// Basin depth vignette: vibrant deep sapphire in the center, clear teal near walls
 	float edge_d = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
-	float depth_mix = clamp(v_wave * 8.5 + 0.40 + (1.0 - smoothstep(0.0, 0.22, edge_d)) * 0.24, 0.0, 1.0);
-	vec3 deep = mix(deep_color.rgb, vec3(0.035, 0.052, 0.145), is_enemy_tint * 0.45);
-	vec3 shallow = mix(shallow_color.rgb, vec3(0.075, 0.125, 0.255), is_enemy_tint * 0.42);
+	float depth_mix = clamp(v_wave * 8.5 + 0.44 + (1.0 - smoothstep(0.0, 0.22, edge_d)) * 0.24, 0.0, 1.0);
+	vec3 deep = mix(deep_color.rgb, vec3(0.042, 0.072, 0.195), is_enemy_tint * 0.35);
+	vec3 shallow = mix(shallow_color.rgb, vec3(0.088, 0.165, 0.310), is_enemy_tint * 0.35);
 	vec3 base_col = mix(deep, shallow, depth_mix) * checker_tint;
 
 	// Subtle Fresnel sky/lamp reflection at grazing angles
-	float fresnel = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.4);
-	base_col = mix(base_col, fresnel_color.rgb, fresnel * 0.20);
+	float fresnel = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.2);
+	base_col = mix(base_col, fresnel_color.rgb, fresnel * 0.24);
 
-	// Crisp, understated 10x10 coordinate grid lines
-	vec2 g = fract(UV * 10.0);
-	float line_x = 1.0 - smoothstep(0.0, 0.021, min(g.x, 1.0 - g.x));
-	float line_y = 1.0 - smoothstep(0.0, 0.021, min(g.y, 1.0 - g.y));
+	// Crisp screen-space anti-aliased 10x10 coordinate grid lines (zero shimmering even at 2x MSAA)
+	vec2 grid_uv = UV * 10.0;
+	vec2 g = fract(grid_uv);
+	vec2 g_edge = min(g, 1.0 - g);
+	vec2 fw = max(fwidth(grid_uv) * 1.15, vec2(0.016));
+	float line_x = 1.0 - smoothstep(0.0, fw.x, g_edge.x);
+	float line_y = 1.0 - smoothstep(0.0, fw.y, g_edge.y);
 	float grid_mask = max(line_x, line_y);
-	vec3 eff_grid = mix(grid_color.rgb, vec3(0.95, 0.48, 0.42), is_enemy_tint * 0.35);
+	vec3 eff_grid = mix(grid_color.rgb, vec3(0.96, 0.54, 0.46), is_enemy_tint * 0.32);
 
 	vec3 final_col = mix(base_col, eff_grid, grid_mask * grid_opacity);
 
 	ALBEDO = final_col;
 	METALLIC = 0.03;
-	ROUGHNESS = 0.34;
-	SPECULAR = 0.34;
-	EMISSION = eff_grid * (grid_mask * grid_opacity * 0.16);
+	ROUGHNESS = 0.32;
+	SPECULAR = 0.38;
+	EMISSION = eff_grid * (grid_mask * grid_opacity * 0.20);
 }
