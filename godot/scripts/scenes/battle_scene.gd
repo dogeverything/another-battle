@@ -20,7 +20,10 @@ const QUICK_CHAT_LINES := [
 	"😅 Hú hồn!",
 	"🎯 Trúng phóc!",
 	"😎 Quá dễ!",
-	"🏆 GG!"
+	"🏆 GG!",
+	"😤 Không phụt!",
+	"😏 Yếu vậy sao?",
+	"😱 Ôi bạn ơi!"
 ]
 var _turn_time_left: float = TURN_TIME_LIMIT
 var _last_tick_sec: int = 6
@@ -465,20 +468,20 @@ func _build_ui() -> void:
 	)
 	bh.add_child(chat_btn)
 
-	# Quick Chat Popup Menu (floats cleanly above bottom right of arsenal bar)
+	# Quick Chat Popup Menu (3x3 grid floating cleanly above bottom right of arsenal bar)
 	_chat_popup = PanelContainer.new()
 	_chat_popup.visible = false
 	_chat_popup.z_index = 25
 	_chat_popup.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.96), ThemeHelper.COL_BRASS, 10, 2))
 	_chat_popup.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_chat_popup.offset_left = 180
-	_chat_popup.offset_right = 530
-	_chat_popup.offset_top = -228
+	_chat_popup.offset_left = 70
+	_chat_popup.offset_right = 540
+	_chat_popup.offset_top = -234
 	_chat_popup.offset_bottom = -90
 	root.add_child(_chat_popup)
 
 	var chat_grid := GridContainer.new()
-	chat_grid.columns = 2
+	chat_grid.columns = 3
 	chat_grid.add_theme_constant_override("h_separation", 8)
 	chat_grid.add_theme_constant_override("v_separation", 8)
 	_chat_popup.add_child(chat_grid)
@@ -486,7 +489,7 @@ func _build_ui() -> void:
 	for line in QUICK_CHAT_LINES:
 		var qbtn := Button.new()
 		qbtn.text = line
-		qbtn.custom_minimum_size = Vector2(150, 36)
+		qbtn.custom_minimum_size = Vector2(142, 36)
 		qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		qbtn.add_theme_font_size_override("font_size", 13)
 		ThemeHelper.style_button(qbtn, ThemeHelper.COL_CYAN, false)
@@ -1476,7 +1479,7 @@ func _on_quick_chat_selected(text: String) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.send_message("QUICK_CHAT", {"text": text})
 	elif GameState.game_mode == GameConstants.MODE_PVE_AI and randf() < 0.55:
-		var replies := ["🫡 Hay lắm!", "🔥 Căng đấy!", "😎 Thử xem nào!", "🏆 GG!"]
+		var replies := ["🫡 Hay lắm!", "🔥 Căng đấy!", "😏 Yếu vậy sao?", "😱 Ôi bạn ơi!", "😤 Không phụt!", "🏆 GG!"]
 		var reply: String = replies[randi() % replies.size()]
 		if await _wait_sec(0.85):
 			_show_chat_bubble(reply, false)
