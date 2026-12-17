@@ -257,6 +257,7 @@ static func use_evacuator_skill(
 		"valid": true,
 		"skill": "EVACUATOR",
 		"unitId": String(unit["id"]),
+		"oldCells": old_cells,
 		"newCells": unit["cells"],
 		"preservedHits": new_hit_cells.size()
 	}

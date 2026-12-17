@@ -33,6 +33,9 @@ var _applied_frame_cmd_id: String = ""
 var _ember_nodes: Array[Node3D] = []
 var _radar_ring_nodes: Array[Node3D] = []
 var _sonar_nodes: Array[Node3D] = []
+var _sunk_smoke_nodes: Array[Node3D] = []
+var _reticle_spin_node: Node3D = null
+var _reticle_pulse_node: Node3D = null
 var _cell_marker_cache: Dictionary = {}
 var _pulse_time: float = 0.0
 var _bamboo_rail_w: float = 0.58
@@ -48,6 +51,7 @@ var _trap_triggered_mat: StandardMaterial3D
 var _sunk_tile_mat: StandardMaterial3D
 var _sunk_cmd_tile_mat: StandardMaterial3D
 var _sunk_cmd_gold_mat: StandardMaterial3D
+var _sunk_smoke_mat: StandardMaterial3D
 var _hover_shadow_mat: StandardMaterial3D
 var _hover_mat_cache: Dictionary = {}
 
@@ -74,6 +78,9 @@ static var _hover_tile_mesh: BoxMesh
 static var _hover_shadow_mesh: BoxMesh
 static var _hover_beam_mesh: CylinderMesh
 static var _flare_tile_mesh: BoxMesh
+static var _reticle_arm_h_mesh: BoxMesh
+static var _reticle_arm_v_mesh: BoxMesh
+static var _sunk_smoke_mesh: SphereMesh
 static var _bamboo_pole_mesh: ArrayMesh
 static var _bamboo_node_mesh: TorusMesh
 static var _fog_noise_tex: ImageTexture
@@ -164,6 +171,15 @@ static func _ensure_shared_meshes() -> void:
 	_hover_beam_mesh.rings = 1
 	_flare_tile_mesh = BoxMesh.new()
 	_flare_tile_mesh.size = Vector3(0.92, 0.05, 0.92)
+	_reticle_arm_h_mesh = BoxMesh.new()
+	_reticle_arm_h_mesh.size = Vector3(0.24, 0.032, 0.055)
+	_reticle_arm_v_mesh = BoxMesh.new()
+	_reticle_arm_v_mesh.size = Vector3(0.055, 0.032, 0.24)
+	_sunk_smoke_mesh = SphereMesh.new()
+	_sunk_smoke_mesh.radius = 0.14
+	_sunk_smoke_mesh.height = 0.24
+	_sunk_smoke_mesh.radial_segments = 10
+	_sunk_smoke_mesh.rings = 5
 
 static func _get_fog_noise_texture() -> ImageTexture:
 	if _fog_noise_tex != null:
@@ -221,6 +237,19 @@ func _process(delta: float) -> void:
 		if is_instance_valid(sn):
 			sn.rotate_y(delta * 2.4)
 			sn.position.y = 0.42 + sin(_pulse_time * 4.5 + float(i)) * 0.08
+	for i in range(_sunk_smoke_nodes.size()):
+		var sm := _sunk_smoke_nodes[i]
+		if is_instance_valid(sm):
+			var ph := fmod(_pulse_time * 0.48 + float(i) * 0.37, 1.0)
+			var env := sin(ph * PI)
+			sm.position = Vector3(sin(_pulse_time * 1.4 + float(i)) * 0.08 * ph, 0.10 + ph * 0.68, cos(_pulse_time * 1.1 + float(i)) * 0.06 * ph)
+			var sc := (0.45 + ph * 0.95) * env
+			sm.scale = Vector3(sc, sc * 0.85, sc)
+	if is_instance_valid(_reticle_spin_node):
+		_reticle_spin_node.rotate_y(delta * 1.65)
+	if is_instance_valid(_reticle_pulse_node):
+		var rp := 1.0 + sin(_pulse_time * 6.0) * 0.055
+		_reticle_pulse_node.scale = Vector3(rp, 1.0, rp)
 	if _lifted_active and is_instance_valid(_ghost_unit) and _ghost_unit.visible:
 		# Smoothly glide lifted ship in mid-air above the waves with gentle hover bobbing
 		var bob_y := sin(_pulse_time * 3.8) * 0.055
@@ -281,6 +310,11 @@ func _init_shared_materials() -> void:
 	_sunk_cmd_gold_mat.emission_enabled = true
 	_sunk_cmd_gold_mat.emission = Color("#F59E0B")
 	_sunk_cmd_gold_mat.emission_energy_multiplier = 1.35
+
+	_sunk_smoke_mat = StandardMaterial3D.new()
+	_sunk_smoke_mat.albedo_color = Color(0.08, 0.09, 0.12, 0.46)
+	_sunk_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_sunk_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	_hover_shadow_mat = StandardMaterial3D.new()
 	_hover_shadow_mat.albedo_color = Color(0.01, 0.03, 0.06, 0.45)
@@ -924,6 +958,7 @@ func _rebuild_animated_marker_lists() -> void:
 	_ember_nodes.clear()
 	_radar_ring_nodes.clear()
 	_sonar_nodes.clear()
+	_sunk_smoke_nodes.clear()
 	for entry in _cell_marker_cache.values():
 		var e = entry.get("ember", null)
 		if e != null and is_instance_valid(e):
@@ -934,6 +969,9 @@ func _rebuild_animated_marker_lists() -> void:
 		var s = entry.get("sonar", null)
 		if s != null and is_instance_valid(s):
 			_sonar_nodes.append(s)
+		var sm = entry.get("smoke", null)
+		if sm != null and is_instance_valid(sm):
+			_sunk_smoke_nodes.append(sm)
 
 func _clear_all_markers() -> void:
 	for child in _markers_container.get_children():
@@ -943,6 +981,7 @@ func _clear_all_markers() -> void:
 	_ember_nodes.clear()
 	_radar_ring_nodes.clear()
 	_sonar_nodes.clear()
+	_sunk_smoke_nodes.clear()
 
 func _spawn_miss_marker(x: int, y: int) -> Dictionary:
 	var root := Node3D.new()
@@ -1031,7 +1070,16 @@ func _spawn_sunk_cell_marker(x: int, y: int) -> Dictionary:
 		bar.material_override = _hit_mat
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
-	return {"node": root}
+	var out := {"node": root}
+	if (x + y) % 2 == 0:
+		var smoke := MeshInstance3D.new()
+		smoke.mesh = _sunk_smoke_mesh
+		smoke.material_override = _sunk_smoke_mat
+		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smoke.position = Vector3(0, 0.14, 0)
+		root.add_child(smoke)
+		out["smoke"] = smoke
+	return out
 
 func _spawn_sunk_command_base_marker(x: int, y: int) -> Dictionary:
 	# Distinctive golden-brass ring + diamond star crest for sunk Command Base cells (instead of X)
@@ -1059,7 +1107,16 @@ func _spawn_sunk_command_base_marker(x: int, y: int) -> Dictionary:
 	diamond.material_override = _sunk_cmd_gold_mat
 	diamond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(diamond)
-	return {"node": root}
+	var out := {"node": root}
+	if (x + y) % 2 == 0:
+		var smoke := MeshInstance3D.new()
+		smoke.mesh = _sunk_smoke_mesh
+		smoke.material_override = _sunk_smoke_mat
+		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smoke.position = Vector3(0, 0.14, 0)
+		root.add_child(smoke)
+		out["smoke"] = smoke
+	return out
 
 func _spawn_sonar_marker(x: int, y: int) -> Dictionary:
 	# Glowing golden sonar target diamond hovering cleanly above a subtle gold lock ring
@@ -1181,7 +1238,10 @@ func play_flare_zone_flash(cells: Array, enemy_detected: bool) -> void:
 
 func clear_hover() -> void:
 	for child in _hover_container.get_children():
+		_hover_container.remove_child(child)
 		child.queue_free()
+	_reticle_spin_node = null
+	_reticle_pulse_node = null
 	_ghost_unit.visible = false
 	_lifted_active = false
 	_lifted_cache_key = ""
@@ -1189,6 +1249,127 @@ func clear_hover() -> void:
 func show_hover_cells(cells: Array, color: Color) -> void:
 	clear_hover()
 	_draw_hover_tiles(cells, color, false)
+
+func show_target_reticle(center_x: int, center_y: int, mode: String, color: Color) -> void:
+	clear_hover()
+	if not BoardEngine.is_in_bounds(center_x, center_y):
+		return
+
+	var is_3x3 := mode == GameConstants.AMMO_CLUSTER or mode == "SONAR" or mode == "FLARE"
+	var hover_cells: Array = []
+	if is_3x3:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var nx := center_x + dx
+				var ny := center_y + dy
+				if BoardEngine.is_in_bounds(nx, ny):
+					hover_cells.append({"x": nx, "y": ny})
+	else:
+		hover_cells.append({"x": center_x, "y": center_y})
+
+	_draw_hover_tiles(hover_cells, color, false)
+
+	var ret_y := 0.43 if _fog_active else 0.11
+	var ckey := color.to_html(false)
+	var ret_mat: StandardMaterial3D
+	if _hover_mat_cache.has("ret_" + ckey):
+		ret_mat = _hover_mat_cache["ret_" + ckey]
+	else:
+		ret_mat = StandardMaterial3D.new()
+		ret_mat.albedo_color = color.lightened(0.18)
+		ret_mat.emission_enabled = true
+		ret_mat.emission = color
+		ret_mat.emission_energy_multiplier = 2.0
+		ret_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hover_mat_cache["ret_" + ckey] = ret_mat
+
+	var root := Node3D.new()
+	root.position = cell_to_local(center_x, center_y, ret_y)
+	_hover_container.add_child(root)
+
+	# Breathing outer corner brackets sized to 1x1 or 3x3
+	var pulse_grp := Node3D.new()
+	root.add_child(pulse_grp)
+	_reticle_pulse_node = pulse_grp
+
+	var half_span := 1.46 if is_3x3 else 0.48
+	var arm_off := 0.11
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var h_arm := MeshInstance3D.new()
+			h_arm.mesh = _reticle_arm_h_mesh
+			h_arm.material_override = ret_mat
+			h_arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			h_arm.position = Vector3(sx * (half_span - arm_off), 0.02, sz * half_span)
+			pulse_grp.add_child(h_arm)
+
+			var v_arm := MeshInstance3D.new()
+			v_arm.mesh = _reticle_arm_v_mesh
+			v_arm.material_override = ret_mat
+			v_arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			v_arm.position = Vector3(sx * half_span, 0.02, sz * (half_span - arm_off))
+			pulse_grp.add_child(v_arm)
+
+	# Rotating inner tactical lock ring tailored per ammo/skill
+	var spin_grp := Node3D.new()
+	root.add_child(spin_grp)
+	_reticle_spin_node = spin_grp
+
+	if mode == GameConstants.AMMO_STANDARD:
+		var ring := MeshInstance3D.new()
+		ring.mesh = _hit_ring_mesh
+		ring.material_override = ret_mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.scale = Vector3(0.76, 0.76, 0.76)
+		spin_grp.add_child(ring)
+	elif mode == GameConstants.AMMO_CLUSTER:
+		var inner_ring := MeshInstance3D.new()
+		inner_ring.mesh = _hit_ring_mesh
+		inner_ring.material_override = ret_mat
+		inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inner_ring.scale = Vector3(1.15, 1.0, 1.15)
+		spin_grp.add_child(inner_ring)
+		for tick in [
+			[_hit_tick_h_mesh, Vector3(0.55, 0.02, 0)],
+			[_hit_tick_h_mesh, Vector3(-0.55, 0.02, 0)],
+			[_hit_tick_v_mesh, Vector3(0, 0.02, 0.55)],
+			[_hit_tick_v_mesh, Vector3(0, 0.02, -0.55)]
+		]:
+			var t_mi := MeshInstance3D.new()
+			t_mi.mesh = tick[0]
+			t_mi.position = tick[1]
+			t_mi.material_override = ret_mat
+			t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spin_grp.add_child(t_mi)
+	elif mode == GameConstants.AMMO_RICOCHET:
+		# Dual concentric torpedo lock rings + cardinal fins
+		for sc in [0.68, 1.08]:
+			var r_mi := MeshInstance3D.new()
+			r_mi.mesh = _sonar_ring_mesh
+			r_mi.material_override = ret_mat
+			r_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			r_mi.scale = Vector3(sc, 0.85, sc)
+			spin_grp.add_child(r_mi)
+		for tick in [
+			[_hit_tick_h_mesh, Vector3(0.42, 0.02, 0)],
+			[_hit_tick_h_mesh, Vector3(-0.42, 0.02, 0)],
+			[_hit_tick_v_mesh, Vector3(0, 0.02, 0.42)],
+			[_hit_tick_v_mesh, Vector3(0, 0.02, -0.42)]
+		]:
+			var t_mi := MeshInstance3D.new()
+			t_mi.mesh = tick[0]
+			t_mi.position = tick[1]
+			t_mi.material_override = ret_mat
+			t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			spin_grp.add_child(t_mi)
+	else:
+		# SONAR / FLARE 3x3 recon lock ring
+		var scan_ring := MeshInstance3D.new()
+		scan_ring.mesh = _sonar_ring_mesh
+		scan_ring.material_override = ret_mat
+		scan_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		scan_ring.scale = Vector3(2.8, 0.8, 2.8)
+		spin_grp.add_child(scan_ring)
 
 func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> void:
 	var ckey := color.to_html(false)

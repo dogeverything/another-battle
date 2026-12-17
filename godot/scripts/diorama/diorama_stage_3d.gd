@@ -1457,6 +1457,87 @@ func _spawn_hit_explosion(world_pos: Vector3) -> void:
 		mtw.tween_property(smoke, "scale", Vector3(2.2, 2.2, 2.2), 0.78)
 		mtw.chain().tween_callback(smoke.queue_free)
 
+func spawn_evac_water_disturbance(world_positions: Array) -> void:
+	# Subtle, momentary water-surface ripples where an evacuated ship just lifted off (no permanent trace)
+	_ensure_vfx_meshes()
+	for idx in range(world_positions.size()):
+		var wpos: Vector3 = world_positions[idx]
+		var stagger := float(idx) * 0.045
+		for ring_i in range(2):
+			var ring := MeshInstance3D.new()
+			ring.mesh = _vfx_torus_ripple
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var rmat := StandardMaterial3D.new()
+			rmat.albedo_color = Color(0.76, 0.94, 1.0, 0.52 if ring_i == 0 else 0.36)
+			rmat.emission_enabled = true
+			rmat.emission = Color("#8EE8FF")
+			rmat.emission_energy_multiplier = 0.55
+			rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			ring.material_override = rmat
+			ring.position = Vector3(wpos.x, 0.055, wpos.z)
+			ring.scale = Vector3(0.45, 0.35, 0.45)
+			_vfx_container.add_child(ring)
+
+			var delay := stagger + float(ring_i) * 0.16
+			var tw := create_tween()
+			if delay > 0.0:
+				tw.tween_interval(delay)
+			tw.tween_property(ring, "scale", Vector3(2.35, 0.35, 2.35), 0.72).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(ring.queue_free)
+
+		# Delicate low foam swell right at the vacated cell
+		var foam := MeshInstance3D.new()
+		foam.mesh = _vfx_unit_sphere
+		foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color(0.86, 0.96, 1.0, 0.38)
+		fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		foam.material_override = fmat
+		foam.position = Vector3(wpos.x, 0.04, wpos.z)
+		foam.scale = Vector3(0.24, 0.06, 0.24)
+		_vfx_container.add_child(foam)
+
+		var ftw := create_tween()
+		if stagger > 0.0:
+			ftw.tween_interval(stagger)
+		ftw.tween_property(foam, "scale", Vector3(0.58, 0.03, 0.58), 0.58).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fmat, "albedo_color:a", 0.0, 0.58)
+		ftw.tween_callback(foam.queue_free)
+
+func spawn_sunk_smoke_burst(world_positions: Array) -> void:
+	# Subtle dark smoke plume rising briefly when a ship sinks
+	_ensure_vfx_meshes()
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.08, 0.09, 0.12, 0.62)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var fade_tw := create_tween()
+	fade_tw.tween_property(smat, "albedo_color:a", 0.0, 1.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	var step := maxi(1, int(ceil(float(world_positions.size()) / 3.0)))
+	for idx in range(0, world_positions.size(), step):
+		var wpos: Vector3 = world_positions[idx]
+		for p in range(2):
+			var puff := MeshInstance3D.new()
+			puff.mesh = _vfx_sphere_smoke
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			puff.material_override = smat
+			puff.position = Vector3(
+				wpos.x + randf_range(-0.18, 0.18),
+				0.18 + float(p) * 0.20,
+				wpos.z + randf_range(-0.18, 0.18)
+			)
+			puff.scale = Vector3.ONE * randf_range(0.55, 0.85)
+			_vfx_container.add_child(puff)
+
+			var tw := create_tween()
+			tw.tween_property(puff, "position:y", puff.position.y + randf_range(1.25, 1.95), 1.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(puff, "scale", Vector3.ONE * randf_range(1.65, 2.25), 1.35)
+			tw.tween_callback(puff.queue_free)
+
 func spawn_sonar_wave(world_pos: Vector3) -> void:
 	_ensure_vfx_meshes()
 	for delay in [0.0, 0.22]:

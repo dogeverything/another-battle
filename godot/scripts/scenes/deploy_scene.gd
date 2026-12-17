@@ -452,7 +452,7 @@ func _on_use_deploy_skill() -> void:
 		_picked_origin.clear()
 		var res := CommanderSkills.use_splitter_skill(_board, target_id)
 		if bool(res.get("valid", false)):
-			AudioManager.play_commander_voice("SPLITTER", "select")
+			AudioManager.play_commander_voice("SPLITTER", "skill")
 			_status_lbl.text = "✓ Đã phân tách đơn vị thành 2 phần độc lập!"
 			_select_first_unplaced()
 			_refresh_all()
@@ -461,7 +461,7 @@ func _on_use_deploy_skill() -> void:
 	elif cid == "PHANTOM":
 		var res := CommanderSkills.use_phantom_skill(_board, false)
 		if bool(res.get("valid", false)):
-			AudioManager.play_commander_voice("PHANTOM", "select")
+			AudioManager.play_commander_voice("PHANTOM", "skill")
 			_status_lbl.text = "👻 Đã triệu hồi Thuyền Ma 3 ô! Hãy đặt lên sa bàn."
 			_selected_unit_id = "phantom_decoy"
 			_refresh_all()
@@ -475,6 +475,7 @@ func _on_use_deploy_skill() -> void:
 		else:
 			if not _picked_origin.is_empty():
 				_restore_picked_unit()
+			AudioManager.play_commander_voice("TRAPPER", "skill")
 			_trap_mode = true
 			_status_lbl.text = "★ Click chọn tối đa %d ô trên bản đồ địch để đặt Bẫy Cảm Biến 1x1!" % GameConstants.TRAP_MAX_COUNT
 		_refresh_all()

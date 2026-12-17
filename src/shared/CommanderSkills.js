@@ -304,6 +304,7 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
     valid: true,
     skill: 'EVACUATOR',
     unitId: unit.id,
+    oldCells,
     newCells: unit.cells,
     preservedHits: newHitCells.length
   };

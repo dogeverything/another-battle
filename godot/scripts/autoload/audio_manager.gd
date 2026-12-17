@@ -5,6 +5,7 @@ var _bgm_decks: Array[AudioStreamPlayer] = []
 var _active_deck: int = 0
 var _crossfading: bool = false
 var _voice_player: AudioStreamPlayer
+var _tick_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
@@ -16,8 +17,8 @@ const SILENT_DB := -42.0
 const LOOP_CROSSFADE_SEC := 2.2
 
 const BGM_PATHS := {
-	"menu": "res://assets/sound/bgm_menu.wav",
-	"battle": "res://assets/sound/bgm_battle.wav"
+	"menu": "res://assets/sound/bgm_menu.ogg",
+	"battle": "res://assets/sound/bgm_battle.ogg"
 }
 
 const SFX_PATHS := {
@@ -26,7 +27,8 @@ const SFX_PATHS := {
 	"sunk": "res://assets/sound/ship_sunk.mp3",
 	"smoke": "res://assets/sound/smoke_bomb.mp3",
 	"victory": "res://assets/sound/victory.mp3",
-	"match_found": "res://assets/sound/match_found.wav"
+	"match_found": "res://assets/sound/match_found.mp3",
+	"tick": "res://assets/sound/clock_tick.mp3"
 }
 
 func _ready() -> void:
@@ -43,6 +45,11 @@ func _ready() -> void:
 	_voice_player.volume_db = -2.0
 	add_child(_voice_player)
 
+	_tick_player = AudioStreamPlayer.new()
+	_tick_player.bus = "Master"
+	_tick_player.volume_db = -4.0
+	add_child(_tick_player)
+
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
@@ -54,6 +61,33 @@ func _ready() -> void:
 		var path: String = SFX_PATHS[key]
 		if ResourceLoader.exists(path):
 			_sfx_cache[key] = load(path)
+	_sfx_cache["ui_click"] = _build_tick_sfx()
+	if _sfx_cache.has("tick"):
+		var tick_stream = _sfx_cache["tick"]
+		if tick_stream is AudioStreamMP3:
+			tick_stream.loop = true
+		_tick_player.stream = tick_stream
+	else:
+		_tick_player.stream = _sfx_cache["ui_click"]
+
+static func _build_tick_sfx() -> AudioStreamWAV:
+	# Synthesizes a crisp 38ms mechanical stopwatch tick in memory (zero external file needed)
+	var sample_rate := 22050
+	var count := int(sample_rate * 0.038)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in range(count):
+		var t := float(i) / float(sample_rate)
+		var env := exp(-t * 145.0)
+		var s := (sin(t * TAU * 2350.0) * 0.65 + sin(t * TAU * 4700.0) * 0.35) * env
+		var val := clampi(int(round(s * 24000.0)), -32768, 32767)
+		data.encode_s16(i * 2, val)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 func _get_bgm_stream(track_key: String) -> AudioStream:
 	if _bgm_cache.has(track_key):
@@ -64,7 +98,7 @@ func _get_bgm_stream(track_key: String) -> AudioStream:
 	if not ResourceLoader.exists(path):
 		return null
 	var stream = load(path)
-	if stream is AudioStreamMP3:
+	if stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:
 		stream.loop = false
 	if stream != null:
 		_bgm_cache[track_key] = stream
@@ -164,8 +198,20 @@ func ensure_bgm_playing() -> void:
 func set_muted(value: bool) -> void:
 	muted = value
 	AudioServer.set_bus_mute(0, muted)
-	if not muted:
+	if muted:
+		stop_countdown_tick()
+	else:
 		ensure_bgm_playing()
+
+func start_countdown_tick() -> void:
+	if muted or _tick_player == null or _tick_player.stream == null:
+		return
+	if not _tick_player.playing:
+		_tick_player.play()
+
+func stop_countdown_tick() -> void:
+	if _tick_player != null and _tick_player.playing:
+		_tick_player.stop()
 
 func toggle_mute() -> bool:
 	set_muted(not muted)
@@ -195,7 +241,9 @@ func play_commander_voice(commander_id: String, variant: String = "select") -> v
 		return
 	var cmd := GameConstants.get_commander(commander_id)
 	var prefix := String(cmd.get("voicePrefix", "kael_vance"))
-	var path := "res://assets/sound/voices/%s_%s.wav" % [prefix, variant]
+	var path := "res://assets/sound/voices/%s_%s.mp3" % [prefix, variant]
+	if not ResourceLoader.exists(path) and variant == "skill":
+		path = "res://assets/sound/voices/%s_select.mp3" % prefix
 	var stream = _voice_cache.get(path, null)
 	if stream == null and ResourceLoader.exists(path):
 		stream = load(path)

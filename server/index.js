@@ -558,9 +558,14 @@ wss.on('connection', (ws, req) => {
         broadcastRoom(room, 'SKILL_USED', (idx) => {
           const myBoard = room.players[idx].board;
           const enemyBoard = room.players[idx === 0 ? 1 : 0].board;
+          // Sanitize EVACUATOR result for opponent: keep only subtle lift-off oldCells, never leak newCells/unitId!
+          const safeSkillResult =
+            skillType === 'EVACUATOR' && idx !== ws.playerIndex
+              ? { valid: true, skill: 'EVACUATOR', oldCells: res.oldCells || [] }
+              : res;
           return {
             byPlayerIndex: ws.playerIndex,
-            skillResult: res,
+            skillResult: safeSkillResult,
             currentTurn: room.currentTurn,
             myBoard: compactOwnBoardForOwner(myBoard),
             enemyBoard: sanitizeEnemyBoardForViewer(enemyBoard)
@@ -614,6 +619,19 @@ wss.on('connection', (ws, req) => {
           myBoard: compactOwnBoardForOwner(myBoard),
           enemyBoard: shotRes.gameOver ? compactOwnBoardForOwner(enemyBoard) : sanitizeEnemyBoardForViewer(enemyBoard)
         };
+      });
+    } else if (type === 'QUICK_CHAT') {
+      const room = rooms.get(ws.roomCode);
+      if (!room || room.phase !== 'BATTLE') return;
+      if (ws.playerIndex !== 0 && ws.playerIndex !== 1) return;
+      const now = Date.now();
+      if (ws.lastChatAt && now - ws.lastChatAt < 1200) return;
+      ws.lastChatAt = now;
+      const text = String(payload.text || '').trim().slice(0, 42);
+      if (!text) return;
+      broadcastRoom(room, 'QUICK_CHAT', {
+        byPlayerIndex: ws.playerIndex,
+        text
       });
     } else if (type === 'TURN_TIMEOUT') {
       const room = rooms.get(ws.roomCode);

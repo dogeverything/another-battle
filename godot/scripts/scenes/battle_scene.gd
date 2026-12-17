@@ -14,7 +14,16 @@ var _optimistic_cell: Vector2i = Vector2i(-1, -1)
 var _online_busy_since_ms: int = 0
 
 const TURN_TIME_LIMIT := 15.0
+const QUICK_CHAT_LINES := [
+	"🫡 Hay lắm!",
+	"🔥 Căng đấy!",
+	"😅 Hú hồn!",
+	"🎯 Trúng phóc!",
+	"😎 Quá dễ!",
+	"🏆 GG!"
+]
 var _turn_time_left: float = TURN_TIME_LIMIT
+var _last_tick_sec: int = 6
 var _turn_stopwatch: StopwatchWidget
 var _enemy_dots_lbl: Label
 var _enemy_dots_timer: float = 0.0
@@ -22,6 +31,14 @@ var _match_ended: bool = false
 var _exiting: bool = false
 var _coin_toss_active: bool = false
 var _ui_root: Control
+var _chat_popup: PanelContainer
+var _allied_chat_bubble: PanelContainer
+var _allied_chat_lbl: Label
+var _allied_chat_tween: Tween = null
+var _enemy_chat_bubble: PanelContainer
+var _enemy_chat_lbl: Label
+var _enemy_chat_tween: Tween = null
+var _last_chat_sent_ms: int = 0
 
 # UI refs
 var _turn_lbl: Label
@@ -126,6 +143,7 @@ func _play_opening_coin_toss() -> void:
 
 func _exit_tree() -> void:
 	_exiting = true
+	AudioManager.stop_countdown_tick()
 	if NetworkManager.message_received.is_connected(_on_net_message):
 		NetworkManager.message_received.disconnect(_on_net_message)
 
@@ -145,6 +163,7 @@ func _enemy_idx() -> int:
 
 func _process(delta: float) -> void:
 	if _match_ended or _coin_toss_active or _turn_stopwatch == null:
+		AudioManager.stop_countdown_tick()
 		return
 	# Safety watchdog: never let an unacknowledged online packet freeze the player forever
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP and _busy and _online_busy_since_ms > 0:
@@ -155,6 +174,7 @@ func _process(delta: float) -> void:
 			_show_event_banner("⚠ Máy chủ không phản hồi kịp — đã mở khóa điều khiển!", ThemeHelper.COL_CRIMSON, 3.0)
 			_sync_hud()
 	if _is_enemy_turn_visual():
+		AudioManager.stop_countdown_tick()
 		_turn_stopwatch.visible = false
 		if _enemy_dots_lbl != null:
 			_enemy_dots_lbl.visible = true
@@ -169,9 +189,15 @@ func _process(delta: float) -> void:
 		if _is_my_turn():
 			_turn_time_left = maxf(0.0, _turn_time_left - delta)
 			_update_timer_label()
+			if _turn_time_left > 0.0 and _turn_time_left <= 5.0:
+				AudioManager.start_countdown_tick()
+			else:
+				AudioManager.stop_countdown_tick()
 			if _turn_time_left <= 0.0:
+				AudioManager.stop_countdown_tick()
 				_on_turn_timeout()
 		else:
+			AudioManager.stop_countdown_tick()
 			_update_timer_label()
 
 func _is_enemy_turn_visual() -> bool:
@@ -181,6 +207,7 @@ func _is_enemy_turn_visual() -> bool:
 
 func _reset_turn_timer() -> void:
 	_turn_time_left = TURN_TIME_LIMIT
+	_last_tick_sec = 6
 	_update_timer_label()
 
 func _update_timer_label() -> void:
@@ -424,6 +451,78 @@ func _build_ui() -> void:
 	_skill_btn.icon = ThemeHelper.get_arsenal_icon(3)
 	_skill_btn.pressed.connect(_on_skill_button_pressed)
 	bh.add_child(_skill_btn)
+
+	# Quick Chat / Exclamations Toggle Button
+	var chat_btn := Button.new()
+	chat_btn.text = "💬"
+	chat_btn.tooltip_text = "Câu chat nhanh"
+	chat_btn.custom_minimum_size = Vector2(50, 50)
+	chat_btn.add_theme_font_size_override("font_size", 20)
+	ThemeHelper.style_button(chat_btn, ThemeHelper.COL_BRASS, false)
+	chat_btn.pressed.connect(func() -> void:
+		if _chat_popup != null:
+			_chat_popup.visible = not _chat_popup.visible
+	)
+	bh.add_child(chat_btn)
+
+	# Quick Chat Popup Menu (floats cleanly above bottom right of arsenal bar)
+	_chat_popup = PanelContainer.new()
+	_chat_popup.visible = false
+	_chat_popup.z_index = 25
+	_chat_popup.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.96), ThemeHelper.COL_BRASS, 10, 2))
+	_chat_popup.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_chat_popup.offset_left = 180
+	_chat_popup.offset_right = 530
+	_chat_popup.offset_top = -228
+	_chat_popup.offset_bottom = -90
+	root.add_child(_chat_popup)
+
+	var chat_grid := GridContainer.new()
+	chat_grid.columns = 2
+	chat_grid.add_theme_constant_override("h_separation", 8)
+	chat_grid.add_theme_constant_override("v_separation", 8)
+	_chat_popup.add_child(chat_grid)
+
+	for line in QUICK_CHAT_LINES:
+		var qbtn := Button.new()
+		qbtn.text = line
+		qbtn.custom_minimum_size = Vector2(150, 36)
+		qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qbtn.add_theme_font_size_override("font_size", 13)
+		ThemeHelper.style_button(qbtn, ThemeHelper.COL_CYAN, false)
+		qbtn.pressed.connect(_on_quick_chat_selected.bind(line))
+		chat_grid.add_child(qbtn)
+
+	# Speech bubbles beside Allied (left) & Enemy (right) commander avatars
+	_allied_chat_bubble = PanelContainer.new()
+	_allied_chat_bubble.visible = false
+	_allied_chat_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_allied_chat_bubble.z_index = 24
+	_allied_chat_bubble.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.12, 0.20, 0.95), ThemeHelper.COL_CYAN, 10, 2))
+	_allied_chat_bubble.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_allied_chat_bubble.offset_left = 20
+	_allied_chat_bubble.offset_right = 270
+	_allied_chat_bubble.offset_top = 92
+	_allied_chat_bubble.offset_bottom = 136
+	root.add_child(_allied_chat_bubble)
+	_allied_chat_lbl = ThemeHelper.make_label("", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_allied_chat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_allied_chat_bubble.add_child(_allied_chat_lbl)
+
+	_enemy_chat_bubble = PanelContainer.new()
+	_enemy_chat_bubble.visible = false
+	_enemy_chat_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enemy_chat_bubble.z_index = 24
+	_enemy_chat_bubble.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.18, 0.06, 0.09, 0.95), ThemeHelper.COL_CRIMSON, 10, 2))
+	_enemy_chat_bubble.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_enemy_chat_bubble.offset_left = -270
+	_enemy_chat_bubble.offset_right = -20
+	_enemy_chat_bubble.offset_top = 92
+	_enemy_chat_bubble.offset_bottom = 136
+	root.add_child(_enemy_chat_bubble)
+	_enemy_chat_lbl = ThemeHelper.make_label("", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_enemy_chat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enemy_chat_bubble.add_child(_enemy_chat_lbl)
 
 	# Local PvP Pass-Device Privacy Overlay
 	_privacy_overlay = PanelContainer.new()
@@ -830,16 +929,17 @@ func _update_hovers() -> void:
 		return
 
 	if _hover_enemy_cell.x >= 0 and _hover_enemy_cell.y >= 0:
-		if _skill_mode == "SONAR" or _skill_mode == "FLARE" or _selected_ammo == GameConstants.AMMO_CLUSTER:
-			var area: Array = []
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					area.append({"x": _hover_enemy_cell.x + dx, "y": _hover_enemy_cell.y + dy})
-			var col := Color("#FFE66D") if _skill_mode == "SONAR" else (Color("#FACC15") if _skill_mode == "FLARE" else Color("#FF6B35"))
-			_stage.enemy_board.show_hover_cells(area, col)
-		else:
-			var col := Color("#FFE66D") if _selected_ammo == GameConstants.AMMO_RICOCHET else Color("#00F5D4")
-			_stage.enemy_board.show_hover_cells([ {"x": _hover_enemy_cell.x, "y": _hover_enemy_cell.y}], col)
+		var active_mode := _skill_mode if (_skill_mode == "SONAR" or _skill_mode == "FLARE") else _selected_ammo
+		var col := Color("#00F5D4")
+		if active_mode == "SONAR":
+			col = Color("#FFE66D")
+		elif active_mode == "FLARE":
+			col = Color("#FACC15")
+		elif active_mode == GameConstants.AMMO_CLUSTER:
+			col = Color("#FF6B35")
+		elif active_mode == GameConstants.AMMO_RICOCHET:
+			col = Color("#FFE66D")
+		_stage.enemy_board.show_target_reticle(_hover_enemy_cell.x, _hover_enemy_cell.y, active_mode, col)
 
 func _execute_skill(skill_type: String, params: Dictionary) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
@@ -881,6 +981,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 
 func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> void:
 	if skill_type == "FOG":
+		AudioManager.play_commander_voice("FOG", "skill")
 		AudioManager.play_sfx("smoke")
 		_show_event_banner("☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!", ThemeHelper.COL_PURPLE, 3.2)
 		if not await _wait_sec(0.50):
@@ -905,6 +1006,7 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		if not await _wait_sec(0.55):
 			return
 	elif skill_type == "SONAR":
+		AudioManager.play_commander_voice("SONAR", "skill")
 		AudioManager.play_sfx("cannon", 1.55, -7.0)
 		var cx := int(res.get("centerX", 4))
 		var cy := int(res.get("centerY", 4))
@@ -922,7 +1024,15 @@ func _play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> v
 		if by_me:
 			_show_event_banner("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), found], ThemeHelper.COL_CYAN, 3.0)
 	elif skill_type == "EVACUATOR":
+		AudioManager.play_commander_voice("EVACUATOR", "skill")
 		AudioManager.play_sfx("splash", 1.2)
+		var evac_board := _stage.allied_board if by_me else _stage.enemy_board
+		var old_cells: Array = res.get("oldCells", [])
+		if evac_board != null and not old_cells.is_empty():
+			var old_worlds: Array = []
+			for pt in old_cells:
+				old_worlds.append(evac_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.05))
+			_stage.spawn_evac_water_disturbance(old_worlds)
 		_show_event_banner("⚓ ĐÃ DI TẢN THÀNH CÔNG!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản!", ThemeHelper.COL_AMBER, 2.6)
 		if not await _wait_sec(0.50):
 			return
@@ -1126,7 +1236,7 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 		var target_board_idx := _enemy_idx() if fired_by_viewer else _viewer_idx()
 		var target_board_data: Dictionary = GameState.boards[target_board_idx]
 		var target_cmd_id := String(target_board_data.get("commanderId", "SPLITTER"))
-		# Reveal sunken ship (on enemy board too!), trigger chained explosions & sinking tilt animation
+		# Reveal sunken ship (on enemy board too!), trigger chained explosions, dark smoke & sinking tilt animation
 		for su in sunk_units:
 			var su_id := String(su.get("id", ""))
 			var full_unit := BoardEngine.find_unit(target_board_data, su_id)
@@ -1134,9 +1244,15 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 				full_unit = su
 			if su_id != "":
 				to_board.play_unit_sink_animation(su_id, full_unit, target_cmd_id)
+			var sunk_worlds: Array = []
 			for pt in su.get("cells", []):
 				var wpos := to_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.15)
+				sunk_worlds.append(wpos)
 				_stage.spawn_impact_burst(wpos, true)
+			if not sunk_worlds.is_empty():
+				_stage.spawn_sunk_smoke_burst(sunk_worlds)
+		if GameState.game_mode == GameConstants.MODE_PVE_AI and randf() < 0.65:
+			_show_chat_bubble("🔥 Căng đấy!" if fired_by_viewer else "😎 Quá dễ!", false)
 		if not await _wait_sec(0.98):
 			return
 		var restored = shot_res.get("restoredSkill", null)
@@ -1337,7 +1453,61 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_show_event_banner("⚠ " + String(payload.get("message", "Hành động không hợp lệ")), ThemeHelper.COL_CRIMSON, 2.4)
 		_sync_hud()
 
+	elif msg_type == "QUICK_CHAT":
+		var my_idx := GameState.get_my_index()
+		var by_idx := int(payload.get("byPlayerIndex", -1))
+		var txt := String(payload.get("text", ""))
+		if txt != "" and by_idx != my_idx:
+			_show_chat_bubble(txt, false)
+
 	elif msg_type == "OPPONENT_LEFT":
 		_online_busy_since_ms = 0
 		_busy = false
 		_show_event_banner("⚠ Đối phương đã rời khỏi trận đấu!", ThemeHelper.COL_CRIMSON, 4.5)
+
+func _on_quick_chat_selected(text: String) -> void:
+	if _chat_popup != null:
+		_chat_popup.visible = false
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_chat_sent_ms < 1200:
+		return
+	_last_chat_sent_ms = now_ms
+	_show_chat_bubble(text, true)
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		NetworkManager.send_message("QUICK_CHAT", {"text": text})
+	elif GameState.game_mode == GameConstants.MODE_PVE_AI and randf() < 0.55:
+		var replies := ["🫡 Hay lắm!", "🔥 Căng đấy!", "😎 Thử xem nào!", "🏆 GG!"]
+		var reply: String = replies[randi() % replies.size()]
+		if await _wait_sec(0.85):
+			_show_chat_bubble(reply, false)
+
+func _show_chat_bubble(text: String, is_allied: bool) -> void:
+	var bubble := _allied_chat_bubble if is_allied else _enemy_chat_bubble
+	var lbl := _allied_chat_lbl if is_allied else _enemy_chat_lbl
+	var prev_tw: Tween = _allied_chat_tween if is_allied else _enemy_chat_tween
+	if bubble == null or lbl == null:
+		return
+	if prev_tw != null and prev_tw.is_valid():
+		prev_tw.kill()
+
+	lbl.text = text
+	bubble.visible = true
+	bubble.modulate.a = 0.0
+	bubble.pivot_offset = Vector2(0.0 if is_allied else bubble.size.x, 0.0)
+	bubble.scale = Vector2(0.82, 0.82)
+	AudioManager.play_sfx("ui_click", 1.45 if is_allied else 1.25, -8.0)
+
+	var tw := create_tween()
+	if is_allied:
+		_allied_chat_tween = tw
+	else:
+		_enemy_chat_tween = tw
+
+	tw.tween_property(bubble, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(bubble, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.4)
+	tw.tween_property(bubble, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(bubble):
+			bubble.visible = false
+	)
