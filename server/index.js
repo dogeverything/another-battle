@@ -45,13 +45,13 @@ function handleRoomTurnTimeout(room, timedOutIdx) {
   scheduleRoomTurnTimer(room);
 }
 
-function scheduleRoomTurnTimer(room) {
+function scheduleRoomTurnTimer(room, extraMs = 0) {
   clearRoomTurnTimer(room);
   if (!room || room.phase !== 'BATTLE') return;
   const expectedTurn = room.currentTurn;
   room.turnTimer = setTimeout(() => {
     handleRoomTurnTimeout(room, expectedTurn);
-  }, SERVER_TURN_SAFETY_MS);
+  }, SERVER_TURN_SAFETY_MS + extraMs);
 }
 
 const server = http.createServer((req, res) => {
@@ -516,7 +516,7 @@ wss.on('connection', (ws, req) => {
 
       if (room.players[0]?.ready && room.players[1]?.ready) {
         room.phase = 'BATTLE';
-        room.currentTurn = 0;
+        room.currentTurn = Math.random() < 0.5 ? 0 : 1;
         applyPlannedTrapsToEnemy(room.players[0].board, room.players[1].board);
         applyPlannedTrapsToEnemy(room.players[1].board, room.players[0].board);
         broadcastRoom(room, 'BATTLE_START', (idx) => {
@@ -529,7 +529,8 @@ wss.on('connection', (ws, req) => {
             enemyBoard: sanitizeEnemyBoardForViewer(enemyBoard)
           };
         });
-        scheduleRoomTurnTimer(room);
+        // Add +7000ms buffer on Turn 1 for the opening coin-toss animation
+        scheduleRoomTurnTimer(room, 7000);
       }
     } else if (type === 'USE_SKILL') {
       const room = rooms.get(ws.roomCode);

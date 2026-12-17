@@ -20,6 +20,7 @@ var _enemy_dots_lbl: Label
 var _enemy_dots_timer: float = 0.0
 var _match_ended: bool = false
 var _exiting: bool = false
+var _coin_toss_active: bool = false
 var _ui_root: Control
 
 # UI refs
@@ -44,6 +45,8 @@ var _event_banner_tween: Tween = null
 var _hit_streaks: Array[int] = [0, 0]
 var _allied_streak_lbl: Label
 var _enemy_streak_lbl: Label
+var _allied_streak_tween: Tween = null
+var _enemy_streak_tween: Tween = null
 var _privacy_overlay: PanelContainer
 var _privacy_lbl: Label
 
@@ -54,6 +57,55 @@ func _ready() -> void:
 	_stage.setup_layout(DioramaStage3D.StageLayout.DUAL_BATTLE)
 
 	_build_ui()
+	_reset_turn_timer()
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		NetworkManager.message_received.connect(_on_net_message)
+
+	# Hide Local PvP ships behind privacy screen until opening coin toss finishes
+	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		_privacy_lbl.text = "CHUYỂN MÁY CHO NGƯỜI CHƠI %d" % (GameState.current_turn + 1)
+		_privacy_overlay.visible = true
+	_sync_view()
+	_play_opening_coin_toss()
+
+func _play_opening_coin_toss() -> void:
+	_coin_toss_active = true
+	_busy = true
+
+	var front_idx := 0 if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else GameState.get_my_index()
+	var back_idx := 1 - front_idx
+	var front_cmd_id := String(GameState.boards[front_idx].get("commanderId", GameState.commanders[front_idx]))
+	var back_cmd_id := String(GameState.boards[back_idx].get("commanderId", GameState.commanders[back_idx]))
+
+	var front_lbl := "BẠN"
+	var back_lbl := "ĐỐI PHƯƠNG"
+	var front_wins := true
+	var res_text := ""
+	var res_col := ThemeHelper.COL_CYAN
+
+	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		front_lbl = "P1"
+		back_lbl = "P2"
+		front_wins = GameState.current_turn == 0
+		res_text = "NGƯỜI CHƠI 1 ĐI TRƯỚC!" if front_wins else "NGƯỜI CHƠI 2 ĐI TRƯỚC!"
+		res_col = ThemeHelper.COL_CYAN if front_wins else ThemeHelper.COL_AMBER
+	else:
+		front_wins = GameState.current_turn == front_idx
+		if front_wins:
+			res_text = "BẠN ĐI TRƯỚC!"
+			res_col = ThemeHelper.COL_CYAN
+		else:
+			res_text = "ĐỐI PHƯƠNG ĐI TRƯỚC!"
+			res_col = ThemeHelper.COL_CRIMSON
+
+	var coin := CoinTossWidget.new()
+	_ui_root.add_child(coin)
+	coin.play_toss(front_cmd_id, back_cmd_id, front_lbl, back_lbl, front_wins, res_text, res_col)
+	await coin.toss_finished
+	if _exiting or not is_inside_tree():
+		return
+
+	_coin_toss_active = false
 	_reset_turn_timer()
 	_sync_view()
 
@@ -66,8 +118,11 @@ func _ready() -> void:
 	if triggered_count > 0:
 		_show_event_banner("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!" % triggered_count, ThemeHelper.COL_AMBER, 4.0)
 
-	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
-		NetworkManager.message_received.connect(_on_net_message)
+	if GameState.game_mode == GameConstants.MODE_PVE_AI and GameState.current_turn == 1:
+		await _run_ai_turn()
+	else:
+		_busy = false
+		_sync_hud()
 
 func _exit_tree() -> void:
 	_exiting = true
@@ -89,7 +144,7 @@ func _enemy_idx() -> int:
 	return 1 - _viewer_idx()
 
 func _process(delta: float) -> void:
-	if _match_ended or _turn_stopwatch == null:
+	if _match_ended or _coin_toss_active or _turn_stopwatch == null:
 		return
 	# Safety watchdog: never let an unacknowledged online packet freeze the player forever
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP and _busy and _online_busy_since_ms > 0:
@@ -277,27 +332,19 @@ func _build_ui() -> void:
 	)
 	th.add_child(menu_btn)
 
-	# Hit-Streak Labels (frameless outlined text directly under Left & Right commander portrait + HP bars)
-	_allied_streak_lbl = ThemeHelper.make_title_label("", 16, ThemeHelper.COL_AMBER)
+	# Floating Hit-Streak Callouts (positioned above each board, rising from below & fading out)
+	_allied_streak_lbl = ThemeHelper.make_title_label("", 20, ThemeHelper.COL_AMBER)
 	_allied_streak_lbl.visible = false
 	_allied_streak_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_allied_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_allied_streak_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_allied_streak_lbl.offset_left = 18
-	_allied_streak_lbl.offset_right = 340
-	_allied_streak_lbl.offset_top = 88
-	_allied_streak_lbl.offset_bottom = 118
+	_allied_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_allied_streak_lbl.size = Vector2(420, 36)
 	root.add_child(_allied_streak_lbl)
 
-	_enemy_streak_lbl = ThemeHelper.make_title_label("", 16, ThemeHelper.COL_CRIMSON)
+	_enemy_streak_lbl = ThemeHelper.make_title_label("", 20, ThemeHelper.COL_CRIMSON)
 	_enemy_streak_lbl.visible = false
 	_enemy_streak_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_enemy_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_enemy_streak_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_enemy_streak_lbl.offset_left = -340
-	_enemy_streak_lbl.offset_right = -18
-	_enemy_streak_lbl.offset_top = 88
-	_enemy_streak_lbl.offset_bottom = 118
+	_enemy_streak_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_enemy_streak_lbl.size = Vector2(420, 36)
 	root.add_child(_enemy_streak_lbl)
 
 	# Fog warning pill
@@ -1132,9 +1179,15 @@ func _update_streak_badges(pop_shooter_idx: int = -1) -> void:
 	_apply_streak_label(_enemy_streak_lbl, _hit_streaks[e_idx], true, pop_shooter_idx == e_idx)
 
 func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: bool) -> void:
+	var prev_tw: Tween = _enemy_streak_tween if is_enemy else _allied_streak_tween
 	if streak < 2:
+		if prev_tw != null and prev_tw.is_valid():
+			prev_tw.kill()
 		lbl.visible = false
 		return
+	if not animate_pop:
+		return
+
 	var col: Color
 	var title: String
 	if is_enemy:
@@ -1161,15 +1214,56 @@ func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: b
 			col = ThemeHelper.COL_CYAN
 			title = "🔥 %d× TRÚNG LIÊN TIẾP" % streak
 
+	if prev_tw != null and prev_tw.is_valid():
+		prev_tw.kill()
+
+	# Position right above the target board where the player's eyes are focused
+	var vp_size := get_viewport().get_visible_rect().size
+	var target_board := _stage.allied_board if is_enemy else _stage.enemy_board
+	var anchor_screen := Vector2(vp_size.x * (0.28 if is_enemy else 0.72), 132.0)
+	if _stage != null and _stage.camera != null and target_board != null:
+		var top_rim_world := target_board.global_position + Vector3(0.0, 0.35, -5.85)
+		anchor_screen = _stage.camera.unproject_position(top_rim_world)
+		anchor_screen.y = clampf(anchor_screen.y - 38.0, 96.0, vp_size.y * 0.45)
+
+	var lbl_w := 420.0
+	var lbl_h := 36.0
+	var target_x := clampf(anchor_screen.x - lbl_w * 0.5, 16.0, maxf(16.0, vp_size.x - lbl_w - 16.0))
+	var target_y := anchor_screen.y
+
 	lbl.text = title
 	lbl.add_theme_color_override("font_color", col)
+	lbl.size = Vector2(lbl_w, lbl_h)
+	lbl.pivot_offset = Vector2(lbl_w * 0.5, lbl_h * 0.5)
+	lbl.position = Vector2(target_x, target_y + 38.0)
+	lbl.scale = Vector2(0.86, 0.86)
+	lbl.modulate.a = 0.0
+	lbl.z_index = 20
 	lbl.visible = true
 
-	if animate_pop:
-		lbl.pivot_offset = Vector2(lbl.size.x if is_enemy else 0.0, lbl.size.y * 0.5)
-		lbl.scale = Vector2(1.22, 1.22)
-		var tw := create_tween()
-		tw.tween_property(lbl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tw := create_tween()
+	if is_enemy:
+		_enemy_streak_tween = tw
+	else:
+		_allied_streak_tween = tw
+
+	# 1. Rise up from below + fade in + punchy scale pop (sequential default + .parallel() per stage)
+	tw.tween_property(lbl, "position:y", target_y, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lbl, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lbl, "scale", Vector2(1.12, 1.12), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 2. Settle scale while gently drifting upward so player reads the streak clearly
+	tw.tween_property(lbl, "position:y", target_y - 12.0, 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(lbl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	# 3. Continue rising softly while fading out cleanly
+	tw.tween_property(lbl, "position:y", target_y - 34.0, 0.60).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.60).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(lbl):
+			lbl.visible = false
+	)
 
 func _finish_match(winner_idx: int) -> void:
 	_match_ended = true

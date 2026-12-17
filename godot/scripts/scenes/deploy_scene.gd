@@ -117,6 +117,15 @@ func _build_ui() -> void:
 	cmd_info.add_child(ThemeHelper.make_label(String(cmd["faction"]), 12, ThemeHelper.COL_TEXT_DIM))
 	cmd_info.add_child(ThemeHelper.make_label("★ %s" % cmd["skillName"], 13, ThemeHelper.COL_AMBER))
 
+	var exit_btn := Button.new()
+	exit_btn.text = "✕"
+	exit_btn.tooltip_text = "Thoát về Menu"
+	exit_btn.custom_minimum_size = Vector2(38, 38)
+	exit_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ThemeHelper.style_button(exit_btn, ThemeHelper.COL_CRIMSON, false)
+	exit_btn.pressed.connect(_on_exit_pressed)
+	cmd_row.add_child(exit_btn)
+
 	sv.add_child(HSeparator.new())
 	sv.add_child(ThemeHelper.make_label("DANH SÁCH ĐƠN VỊ (22 Ô):", 13, ThemeHelper.COL_BRASS))
 
@@ -203,15 +212,35 @@ func _build_ui() -> void:
 	_waiting_overlay.visible = false
 	_waiting_overlay.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.04, 0.08, 0.14, 0.94), ThemeHelper.COL_PURPLE, 14, 2))
 	_waiting_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	_waiting_overlay.offset_left = -250
-	_waiting_overlay.offset_right = 250
-	_waiting_overlay.offset_top = -80
-	_waiting_overlay.offset_bottom = 80
+	_waiting_overlay.offset_left = -260
+	_waiting_overlay.offset_right = 260
+	_waiting_overlay.offset_top = -95
+	_waiting_overlay.offset_bottom = 95
 	root.add_child(_waiting_overlay)
+
+	var wbox := VBoxContainer.new()
+	wbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	wbox.add_theme_constant_override("separation", 14)
+	_waiting_overlay.add_child(wbox)
 
 	var wlbl := ThemeHelper.make_label("✓ ĐÃ GỬI ĐỘI HÌNH!\nĐang chờ đối thủ hoàn tất dàn trận...", 18, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	wlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_waiting_overlay.add_child(wlbl)
+	wbox.add_child(wlbl)
+
+	var wait_exit_btn := Button.new()
+	wait_exit_btn.text = "← Thoát ra Menu"
+	wait_exit_btn.custom_minimum_size = Vector2(180, 40)
+	wait_exit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ThemeHelper.style_button(wait_exit_btn, ThemeHelper.COL_CRIMSON, false)
+	wait_exit_btn.pressed.connect(_on_exit_pressed)
+	wbox.add_child(wait_exit_btn)
+
+func _on_exit_pressed() -> void:
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		if NetworkManager.is_connected_to_server():
+			NetworkManager.send_message("LEAVE_ROOM", {})
+		NetworkManager.disconnect_from_server(false)
+	GameState.go_to_scene("res://scenes/menu_scene.tscn")
 
 func _rebuild_unit_list() -> void:
 	for child in _unit_list_box.get_children():
@@ -505,7 +534,7 @@ func _on_ready_pressed() -> void:
 		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1])
 		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
 		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
-		GameState.current_turn = 0
+		GameState.current_turn = randi() % 2
 		GameState.go_to_scene("res://scenes/battle_scene.tscn")
 
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
@@ -516,7 +545,7 @@ func _on_ready_pressed() -> void:
 		else:
 			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
 			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
-			GameState.current_turn = 0
+			GameState.current_turn = randi() % 2
 			GameState.go_to_scene("res://scenes/battle_scene.tscn")
 
 	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:

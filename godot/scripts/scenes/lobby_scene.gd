@@ -13,9 +13,13 @@ var _rooms_list_box: VBoxContainer
 var _room_panel: PanelContainer
 var _room_title_lbl: Label
 var _room_code_lbl: Label
-var _players_lbl: Label
+var _room_versus: VersusBannerWidget
 var _start_btn: Button
 var _quick_panel: PanelContainer
+var _quick_title_lbl: Label
+var _quick_sub_lbl: Label
+var _quick_versus: VersusBannerWidget
+var _cancel_quick_btn: Button
 var _pass_modal: PanelContainer
 var _pass_modal_lbl: Label
 var _pass_modal_input: LineEdit
@@ -25,6 +29,7 @@ var _pending_msg_type: String = ""
 var _pending_payload: Dictionary = {}
 var _list_refresh_timer: float = 0.0
 var _last_room_players_count: int = 0
+var _transitioning_match: bool = false
 
 func _process(delta: float) -> void:
 	if _main_columns != null and _main_columns.visible and NetworkManager.is_connected_to_server():
@@ -258,8 +263,9 @@ func _build_ui() -> void:
 	_room_code_lbl = ThemeHelper.make_label("MÃ PHÒNG: ----", 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	rvbox.add_child(_room_code_lbl)
 
-	_players_lbl = ThemeHelper.make_label("Đang chờ đối thủ...", 16, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	rvbox.add_child(_players_lbl)
+	_room_versus = VersusBannerWidget.new()
+	_room_versus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rvbox.add_child(_room_versus)
 
 	var room_btns := HBoxContainer.new()
 	room_btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -297,18 +303,25 @@ func _build_ui() -> void:
 	qv.add_theme_constant_override("separation", 14)
 	_quick_panel.add_child(qv)
 
-	qv.add_child(ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 24, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER))
-	qv.add_child(ThemeHelper.make_label("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	_quick_title_lbl = ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 24, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	qv.add_child(_quick_title_lbl)
 
-	var cancel_quick_btn := Button.new()
-	cancel_quick_btn.text = "✕  HỦY TÌM TRẬN"
-	cancel_quick_btn.custom_minimum_size = Vector2(220, 46)
-	cancel_quick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ThemeHelper.style_button(cancel_quick_btn, ThemeHelper.COL_CRIMSON, false)
-	cancel_quick_btn.pressed.connect(func() -> void:
+	_quick_versus = VersusBannerWidget.new()
+	_quick_versus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qv.add_child(_quick_versus)
+
+	_quick_sub_lbl = ThemeHelper.make_label("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	qv.add_child(_quick_sub_lbl)
+
+	_cancel_quick_btn = Button.new()
+	_cancel_quick_btn.text = "✕  HỦY TÌM TRẬN"
+	_cancel_quick_btn.custom_minimum_size = Vector2(220, 46)
+	_cancel_quick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ThemeHelper.style_button(_cancel_quick_btn, ThemeHelper.COL_CRIMSON, false)
+	_cancel_quick_btn.pressed.connect(func() -> void:
 		NetworkManager.send_message("CANCEL_QUICK_MATCH", {})
 	)
-	qv.add_child(cancel_quick_btn)
+	qv.add_child(_cancel_quick_btn)
 
 	# PASSWORD MODAL OVERLAY (for joining locked rooms)
 	_pass_modal = PanelContainer.new()
@@ -456,6 +469,8 @@ func _on_connected() -> void:
 func _on_disconnected() -> void:
 	_pending_msg_type = ""
 	_pending_payload = {}
+	_last_room_players_count = 0
+	_transitioning_match = false
 	_status_label.text = "Đã ngắt kết nối khỏi máy chủ."
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 	_room_panel.visible = false
@@ -474,6 +489,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_render_room_list(payload.get("rooms", []))
 
 	elif msg_type == "ROOM_CREATED" or msg_type == "ROOM_JOINED":
+		_last_room_players_count = 1 if msg_type == "ROOM_CREATED" else 0
 		GameState.online_room_code = String(payload.get("roomCode", ""))
 		GameState.online_player_index = int(payload.get("playerIndex", 0))
 		GameState.online_is_host = bool(payload.get("isHost", false))
@@ -485,17 +501,23 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_room_panel.visible = true
 		_room_title_lbl.text = ("🔒 " if locked else "🌐 ") + rname
 		_room_code_lbl.text = "MÃ PHÒNG: %s  (%s)" % [GameState.online_room_code, "Có mật khẩu" if locked else "Công khai"]
+		if msg_type == "ROOM_CREATED":
+			_room_versus.set_waiting(GameState.player_name, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
 
 	elif msg_type == "ROOM_UPDATED":
 		var count := int(payload.get("playersCount", 1))
-		if GameState.online_is_host and _last_room_players_count < 2 and count >= 2:
-			AudioManager.play_sfx("match_found", 1.0, -3.0)
-		_last_room_players_count = count
 		var players: Array = payload.get("players", [])
 		GameState.online_players = players
-		var p1 := String(players[0]["name"]) if players.size() > 0 and players[0] != null else "Trống"
-		var p2 := String(players[1]["name"]) if players.size() > 1 and players[1] != null else "Đang chờ..."
-		_players_lbl.text = "Người chơi 1 (Chủ phòng): %s\nNgười chơi 2: %s" % [p1, p2]
+		var p1 := String(players[0].get("name", "Chỉ Huy 1")) if players.size() > 0 and players[0] is Dictionary else "Chỉ Huy 1"
+		var p2 := String(players[1].get("name", "Chỉ Huy 2")) if players.size() > 1 and players[1] is Dictionary else ""
+		var just_matched := _last_room_players_count < 2 and count >= 2
+		_last_room_players_count = count
+		if count >= 2:
+			_room_versus.set_matched(p1, p2, just_matched, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			if just_matched:
+				AudioManager.play_sfx("match_found", 1.0, -2.0)
+		else:
+			_room_versus.set_waiting(p1, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
 		if GameState.online_is_host:
 			_start_btn.visible = true
 			_start_btn.disabled = count < 2
@@ -522,6 +544,11 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_main_columns.visible = false
 		_room_panel.visible = false
 		_quick_panel.visible = true
+		_quick_title_lbl.text = "⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN..."
+		_quick_sub_lbl.text = "Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!"
+		_cancel_quick_btn.visible = true
+		_cancel_quick_btn.disabled = false
+		_quick_versus.set_waiting(GameState.player_name, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
 		_status_label.text = "⚡ Đang tìm đối thủ Ghép Nhanh..."
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
 
@@ -532,9 +559,30 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 
 	elif msg_type == "MATCH_STARTED":
-		AudioManager.play_sfx("match_found", 1.0, -3.0)
+		if _transitioning_match:
+			return
+		_transitioning_match = true
 		GameState.online_room_code = String(payload.get("roomCode", GameState.online_room_code))
 		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
+		var players: Array = payload.get("players", GameState.online_players)
+		if not players.is_empty():
+			GameState.online_players = players
+		AudioManager.play_sfx("match_found", 1.0, -2.0)
+
+		if bool(payload.get("isQuickMatch", false)):
+			var p1 := String(players[0].get("name", "Chỉ Huy 1")) if players.size() > 0 and players[0] is Dictionary else "Chỉ Huy 1"
+			var p2 := String(players[1].get("name", "Chỉ Huy 2")) if players.size() > 1 and players[1] is Dictionary else "Chỉ Huy 2"
+			_main_columns.visible = false
+			_room_panel.visible = false
+			_pass_modal.visible = false
+			_quick_panel.visible = true
+			_quick_title_lbl.text = "⚔  ĐÃ TÌM THẤY ĐỐI THỦ!"
+			_quick_sub_lbl.text = "Chuẩn bị bước vào giai đoạn Chọn Chỉ Huy..."
+			_cancel_quick_btn.disabled = true
+			_quick_versus.set_matched(p1, p2, true, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			await get_tree().create_timer(1.35).timeout
+			if not is_inside_tree():
+				return
 		GameState.go_to_scene("res://scenes/commander_scene.tscn")
 
 	elif msg_type == "OPPONENT_LEFT":
