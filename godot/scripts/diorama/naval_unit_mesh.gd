@@ -509,21 +509,35 @@ func _add_faction_bridge(commander_id: String, pos: Vector3, scale_f: float, mat
 			_add_cyl(0.092 * scale_f, 0.092 * scale_f, 0.09 * scale_f, pos + Vector3(-0.28 * scale_f, 0.84 * scale_f, side * 0.14 * scale_f), mats["gunmetal"])
 
 func _add_gun_turret(x: float, y: float, dir: float, barrels: int, commander_id: String, mats: Dictionary) -> void:
+	_add_gun_turret_at(Vector3(x, y, 0.0), 0.0 if dir >= 0.0 else 180.0, barrels, commander_id, mats)
+
+func _add_gun_turret_at(pos: Vector3, yaw_deg: float, barrels: int, commander_id: String, mats: Dictionary) -> void:
+	var turret := Node3D.new()
+	turret.position = pos
+	turret.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	_model_root.add_child(turret)
+
 	if commander_id == "PHANTOM":
 		# Sleek stealth faceted turret cupola
-		_add_cyl(0.10, 0.19, 0.13, Vector3(x, y + 0.04, 0), mats["hull"], Vector3(0, 45, 0), null, 4)
+		_add_cyl(0.10, 0.19, 0.13, Vector3(0, 0.04, 0), mats["hull"], Vector3(0, 45, 0), turret, 4)
 	elif commander_id == "FOG":
 		# Heavy boxy Russian/Arctic armored gun turret
-		_add_box(Vector3(0.28, 0.15, 0.26), Vector3(x - dir * 0.02, y + 0.06, 0), mats["hull"])
-		_add_box(Vector3(0.22, 0.04, 0.22), Vector3(x - dir * 0.02, y + 0.15, 0), mats["sec"])
+		_add_box(Vector3(0.28, 0.15, 0.26), Vector3(-0.02, 0.06, 0), mats["hull"], Vector3.ZERO, turret)
+		_add_box(Vector3(0.22, 0.04, 0.22), Vector3(-0.02, 0.15, 0), mats["sec"], Vector3.ZERO, turret)
 	else:
-		_add_cyl(0.14, 0.18, 0.09, Vector3(x, y, 0), mats["gunmetal"])
-		_add_cyl(0.12, 0.15, 0.11, Vector3(x - dir * 0.01, y + 0.06, 0), mats["hull"])
-		_add_box(Vector3(0.16, 0.08, 0.16), Vector3(x + dir * 0.02, y + 0.06, 0), mats["sec"])
+		_add_cyl(0.14, 0.18, 0.09, Vector3(0, 0, 0), mats["gunmetal"], Vector3.ZERO, turret)
+		_add_cyl(0.12, 0.15, 0.11, Vector3(-0.01, 0.06, 0), mats["hull"], Vector3.ZERO, turret)
+		_add_box(Vector3(0.16, 0.08, 0.16), Vector3(0.02, 0.06, 0), mats["sec"], Vector3.ZERO, turret)
 
 	var offsets := [0.0] if barrels == 1 else ([-0.052, 0.052] if barrels == 2 else [-0.070, 0.0, 0.070])
 	for oz in offsets:
-		_add_cyl(0.018, 0.023, 0.34, Vector3(x + dir * 0.24, y + 0.08, oz), mats["gunmetal"], Vector3(0, 0, (90.0 - 5.0) * dir))
+		# Rotate -85° around Z so narrow muzzle (top_r) points outward (+X) and pitches 5° upward
+		_add_cyl(0.018, 0.023, 0.34, Vector3(0.24, 0.08, oz), mats["gunmetal"], Vector3(0, 0, -(90.0 - 5.0)), turret)
+
+func _outward_yaw_deg(arm: Vector3) -> float:
+	if absf(arm.x) >= absf(arm.z):
+		return 0.0 if arm.x >= 0.0 else 180.0
+	return -90.0 if arm.z >= 0.0 else 90.0
 
 func _add_nav_lights(x: float, y: float, half_z: float, mats: Dictionary) -> void:
 	_add_sphere(0.030, Vector3(x, y, -half_z), mats["red_nav"])
@@ -555,7 +569,7 @@ func _build_command_base(commander_id: String, mats: Dictionary) -> void:
 			_add_cyl(0.36, 0.36, 0.04, arm + Vector3(0, 0.29, 0), mats["deck"], Vector3.ZERO, null, 6)
 			_add_box(Vector3(0.65, 0.12, 0.22) if absf(arm.x) > 0.1 else Vector3(0.22, 0.12, 0.65), arm * 0.5 + Vector3(0, 0.18, 0), mats["sec"])
 			_add_box(Vector3(0.60, 0.04, 0.06) if absf(arm.x) > 0.1 else Vector3(0.06, 0.04, 0.60), arm * 0.5 + Vector3(0, 0.26, 0), mats["trim"])
-			_add_gun_turret(arm.x, 0.32, 1.0 if arm.x >= 0 else -1.0, 2, commander_id, mats)
+			_add_gun_turret_at(arm + Vector3(0, 0.32, 0), _outward_yaw_deg(arm), 2, commander_id, mats)
 		_radar_node = Node3D.new()
 		_radar_node.position = Vector3(0, 0.88, 0)
 		_model_root.add_child(_radar_node)
@@ -574,7 +588,7 @@ func _build_command_base(commander_id: String, mats: Dictionary) -> void:
 		_model_root.add_child(_radar_node)
 		_add_torus(0.58, 0.64, Vector3.ZERO, mats["trim"], Vector3.ZERO, _radar_node)
 		for arm in [Vector3(-1.10, 0.24, 0), Vector3(1.10, 0.24, 0), Vector3(0, 0.24, -1.10), Vector3(0, 0.24, 1.10)]:
-			_add_gun_turret(arm.x, arm.y, 1.0 if arm.x >= 0 else -1.0, 2, commander_id, mats)
+			_add_gun_turret_at(arm, _outward_yaw_deg(arm), 2, commander_id, mats)
 
 	elif commander_id == "EVACUATOR":
 		# High-Speed Crimson-White Swept-Wing Sea Platform with Perimeter Jet Vents
@@ -588,8 +602,8 @@ func _build_command_base(commander_id: String, mats: Dictionary) -> void:
 		_add_cyl(0.36, 0.56, 0.52, Vector3(0, 0.44, 0), mats["hull"], Vector3.ZERO, null, 8)
 		_add_cyl(0.38, 0.38, 0.08, Vector3(0, 0.56, 0), mats["glass"], Vector3.ZERO, null, 8)
 		_add_cyl(0.18, 0.34, 0.24, Vector3(0, 0.80, 0), mats["sec"], Vector3.ZERO, null, 8)
-		for arm in [Vector3(-1.12, 0.28, 0), Vector3(1.12, 0.28, 0), Vector3(0, 0.28, -1.12)]:
-			_add_gun_turret(arm.x, arm.y, 1.0 if arm.x >= 0 else -1.0, 2, commander_id, mats)
+		for arm in [Vector3(-1.12, 0.28, 0), Vector3(1.12, 0.28, 0), Vector3(0, 0.28, -1.12), Vector3(0, 0.28, 1.12)]:
+			_add_gun_turret_at(arm, _outward_yaw_deg(arm), 2, commander_id, mats)
 
 	elif commander_id == "SONAR":
 		# AWACS Oceanic Listening Citadel: Massive Rotating Rotodome + 4 White Geodesic Radomes!
@@ -603,6 +617,36 @@ func _build_command_base(commander_id: String, mats: Dictionary) -> void:
 		for arm in [Vector3(-1.08, 0.34, 0), Vector3(1.08, 0.34, 0), Vector3(0, 0.34, -1.08), Vector3(0, 0.34, 1.08)]:
 			_add_cyl(0.24, 0.28, 0.14, arm, mats["sec"])
 			_add_sphere(0.22, arm + Vector3(0, 0.18, 0), mats["white"])
+
+	elif commander_id == "TRAPPER":
+		# TRẦN ĐẠI NGHĨA (TRAPPER): Vietnamese Naval Engineering Sea-Fortress with Mine-Control Citadel
+		_add_box(Vector3(2.88, 0.24, 0.80), Vector3(0, 0.12, 0), mats["hull"])
+		_add_box(Vector3(0.80, 0.24, 2.88), Vector3(0, 0.12, 0), mats["hull"])
+		_add_box(Vector3(2.70, 0.04, 0.62), Vector3(0, 0.26, 0), mats["deck"])
+		_add_box(Vector3(0.62, 0.04, 2.70), Vector3(0, 0.26, 0), mats["deck"])
+		# Crimson-gold engineering conduit ribs along all 4 arms
+		_add_box(Vector3(2.58, 0.03, 0.12), Vector3(0, 0.29, 0), mats["sec"])
+		_add_box(Vector3(0.12, 0.03, 2.58), Vector3(0, 0.29, 0), mats["sec"])
+		# 4 diagonal mine-bay sponsons with glowing golden sensor relays
+		for diag in [Vector3(-0.62, 0.18, -0.62), Vector3(0.62, 0.18, -0.62), Vector3(-0.62, 0.18, 0.62), Vector3(0.62, 0.18, 0.62)]:
+			_add_cyl(0.20, 0.25, 0.22, diag, mats["hull"], Vector3.ZERO, null, 6)
+			_add_cyl(0.14, 0.16, 0.06, diag + Vector3(0, 0.13, 0), mats["sec"], Vector3.ZERO, null, 6)
+			_add_sphere(0.08, diag + Vector3(0, 0.20, 0), mats["trim"])
+		# Octagonal armored engineering bunker + crimson collar + golden star-crest spire
+		_add_cyl(0.50, 0.62, 0.44, Vector3(0, 0.46, 0), mats["hull"], Vector3.ZERO, null, 8)
+		_add_cyl(0.52, 0.52, 0.08, Vector3(0, 0.54, 0), mats["glass"], Vector3.ZERO, null, 8)
+		_add_cyl(0.46, 0.50, 0.10, Vector3(0, 0.72, 0), mats["sec"], Vector3.ZERO, null, 8)
+		_add_cyl(0.28, 0.36, 0.22, Vector3(0, 0.86, 0), mats["hull"], Vector3.ZERO, null, 8)
+		_add_torus(0.26, 0.31, Vector3(0, 0.96, 0), mats["trim"])
+		_radar_node = Node3D.new()
+		_radar_node.position = Vector3(0, 1.08, 0)
+		_model_root.add_child(_radar_node)
+		_add_cyl(0.03, 0.05, 0.22, Vector3(0, 0.02, 0), mats["sec"], Vector3.ZERO, _radar_node)
+		_add_box(Vector3(0.62, 0.055, 0.06), Vector3(0, 0.08, 0), mats["trim"], Vector3.ZERO, _radar_node)
+		_add_sphere(0.06, Vector3(0, 0.15, 0), mats["trim"], _radar_node)
+		# 4 outward-facing twin coastal-defense turrets
+		for arm in [Vector3(-1.08, 0.30, 0), Vector3(1.08, 0.30, 0), Vector3(0, 0.30, -1.08), Vector3(0, 0.30, 1.08)]:
+			_add_gun_turret_at(arm, _outward_yaw_deg(arm), 2, commander_id, mats)
 
 	else:
 		# VIKTOR KRANE (FOG): Heavy Arctic Polar Ice-Fortress + 4 Industrial Smokestacks!
@@ -621,8 +665,8 @@ func _build_command_base(commander_id: String, mats: Dictionary) -> void:
 		for st_pos in [Vector3(-0.36, 0.96, -0.36), Vector3(0.36, 0.96, -0.36), Vector3(-0.36, 0.96, 0.36), Vector3(0.36, 0.96, 0.36)]:
 			_add_cyl(0.09, 0.12, 0.54, st_pos, mats["sec"])
 			_add_cyl(0.098, 0.098, 0.08, st_pos + Vector3(0, 0.28, 0), mats["gunmetal"])
-		for arm in [Vector3(-1.05, 0.36, 0), Vector3(1.05, 0.36, 0), Vector3(0, 0.36, -1.05)]:
-			_add_gun_turret(arm.x, arm.y, 1.0 if arm.x >= 0 else -1.0, 2, commander_id, mats)
+		for arm in [Vector3(-1.05, 0.36, 0), Vector3(1.05, 0.36, 0), Vector3(0, 0.36, -1.05), Vector3(0, 0.36, 1.05)]:
+			_add_gun_turret_at(arm, _outward_yaw_deg(arm), 2, commander_id, mats)
 
 func _build_carrier(size: int, commander_id: String, mats: Dictionary) -> void:
 	var length := float(size) - 0.14

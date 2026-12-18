@@ -1629,8 +1629,8 @@ func _create_awacs_aircraft() -> Dictionary:
 	# Sculpted multi-section fuselage: central cabin + tapered tailcone + sleek nose radome
 	_vfx_cyl(0.145, 0.145, 1.05, Vector3(0, 0.01, -0.02), body_mat, Vector3(90, 0, 0), plane)
 	_vfx_cyl(0.06, 0.145, 0.62, Vector3(0, 0.02, 0.78), body_mat, Vector3(90, 0, 0), plane)
-	_vfx_cyl(0.025, 0.138, 0.44, Vector3(0, -0.005, -0.74), body_mat, Vector3(90, 0, 0), plane)
-	_vfx_cyl(0.006, 0.055, 0.14, Vector3(0, -0.01, -0.98), dark_mat, Vector3(90, 0, 0), plane)
+	_vfx_cyl(0.025, 0.138, 0.44, Vector3(0, -0.005, -0.74), body_mat, Vector3(-90, 0, 0), plane)
+	_vfx_cyl(0.006, 0.055, 0.14, Vector3(0, -0.01, -0.98), dark_mat, Vector3(-90, 0, 0), plane)
 
 	# Ventral belly fairing + dorsal avionics spine + gold cheatline stripe
 	_vfx_box(Vector3(0.14, 0.06, 0.86), Vector3(0, -0.10, -0.04), belly_mat, Vector3.ZERO, plane)
@@ -1660,7 +1660,7 @@ func _create_awacs_aircraft() -> Dictionary:
 	for side in [-1.0, 1.0]:
 		var ex: float = float(side) * 0.50
 		_vfx_cyl(0.072, 0.088, 0.56, Vector3(ex, 0.02, -0.06), dark_mat, Vector3(90, 0, 0), plane)
-		_vfx_cyl(0.052, 0.074, 0.16, Vector3(ex, 0.02, -0.39), brass_mat, Vector3(90, 0, 0), plane)
+		_vfx_cyl(0.052, 0.074, 0.16, Vector3(ex, 0.02, -0.39), brass_mat, Vector3(-90, 0, 0), plane)
 		_vfx_cyl(0.056, 0.056, 0.06, Vector3(ex, 0.02, 0.23), glow_cyan, Vector3(90, 0, 0), plane)
 		# Spinning propeller hub + blurred disc + 2 visible cross blades
 		var prop := Node3D.new()

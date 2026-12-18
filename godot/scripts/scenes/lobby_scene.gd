@@ -13,6 +13,7 @@ var _rooms_list_box: VBoxContainer
 var _room_panel: PanelContainer
 var _room_title_lbl: Label
 var _room_code_lbl: Label
+var _copy_invite_btn: Button
 var _room_versus: VersusBannerWidget
 var _start_btn: Button
 var _quick_panel: PanelContainer
@@ -30,6 +31,7 @@ var _pending_payload: Dictionary = {}
 var _list_refresh_timer: float = 0.0
 var _last_room_players_count: int = 0
 var _transitioning_match: bool = false
+var _last_join_room_code: String = ""
 
 func _process(delta: float) -> void:
 	if _main_columns != null and _main_columns.visible and NetworkManager.is_connected_to_server():
@@ -53,6 +55,20 @@ func _ready() -> void:
 	NetworkManager.message_received.connect(_on_message)
 
 	_connect_now()
+
+	if GameState.pending_invite_room_code != "":
+		var invite_code := GameState.pending_invite_room_code
+		GameState.pending_invite_room_code = ""
+		_code_input.text = invite_code
+		_last_join_room_code = invite_code
+		GameState.player_name = _get_player_name("Chỉ Huy 2")
+		_status_label.text = "🌐 Đang tự động vào phòng %s từ link mời..." % invite_code
+		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+		_send_or_queue("JOIN_ROOM", {
+			"roomCode": invite_code,
+			"playerName": GameState.player_name,
+			"password": ""
+		})
 
 func _exit_tree() -> void:
 	if NetworkManager.connected.is_connected(_on_connected):
@@ -236,6 +252,7 @@ func _build_ui() -> void:
 		if code == "":
 			_status_label.text = "⚠ Hãy nhập mã phòng!"
 			return
+		_last_join_room_code = code
 		GameState.player_name = _get_player_name("Chỉ Huy 2")
 		_send_or_queue("JOIN_ROOM", {
 			"roomCode": code,
@@ -260,8 +277,20 @@ func _build_ui() -> void:
 	_room_title_lbl = ThemeHelper.make_label("PHÒNG CHỜ", 24, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	rvbox.add_child(_room_title_lbl)
 
+	var code_row := HBoxContainer.new()
+	code_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	code_row.add_theme_constant_override("separation", 12)
+	rvbox.add_child(code_row)
+
 	_room_code_lbl = ThemeHelper.make_label("MÃ PHÒNG: ----", 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
-	rvbox.add_child(_room_code_lbl)
+	code_row.add_child(_room_code_lbl)
+
+	_copy_invite_btn = Button.new()
+	_copy_invite_btn.text = "📋 Copy Link Mời"
+	_copy_invite_btn.custom_minimum_size = Vector2(158, 34)
+	ThemeHelper.style_button(_copy_invite_btn, ThemeHelper.COL_CYAN, false)
+	_copy_invite_btn.pressed.connect(_copy_invite_link)
+	code_row.add_child(_copy_invite_btn)
 
 	_room_versus = VersusBannerWidget.new()
 	_room_versus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -378,6 +407,26 @@ func _build_ui() -> void:
 func _get_player_name(fallback: String) -> String:
 	var n := _name_input.text.strip_edges()
 	return n if n != "" else fallback
+
+func _copy_invite_link() -> void:
+	var code := GameState.online_room_code.strip_edges().to_upper()
+	if code == "":
+		return
+	var invite_text := code
+	if OS.has_feature("web"):
+		var base_url = JavaScriptBridge.eval("window.location.origin + window.location.pathname")
+		if base_url != null and String(base_url) != "":
+			invite_text = String(base_url) + "?room=" + code
+		var safe_js := invite_text.replace("\\", "\\\\").replace("'", "\\'")
+		JavaScriptBridge.eval("try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText('%s'); } } catch(e) {}" % safe_js)
+	DisplayServer.clipboard_set(invite_text)
+	_status_label.text = "✓ Đã copy link mời phòng %s! Gửi cho bạn bè để vào thẳng phòng." % code
+	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+	if is_instance_valid(_copy_invite_btn):
+		_copy_invite_btn.text = "✓ Đã copy!"
+		await get_tree().create_timer(1.8).timeout
+		if is_instance_valid(_copy_invite_btn):
+			_copy_invite_btn.text = "📋 Copy Link Mời"
 
 func _render_room_list(rooms_arr: Array) -> void:
 	for child in _rooms_list_box.get_children():
@@ -537,8 +586,15 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		NetworkManager.send_message("LIST_ROOMS", {})
 
 	elif msg_type == "ROOM_ERROR":
-		_status_label.text = "⚠ " + String(payload.get("message", "Lỗi phòng"))
+		var err_msg := String(payload.get("message", "Lỗi phòng"))
+		_status_label.text = "⚠ " + err_msg
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
+		if err_msg.to_lower().find("mật khẩu") != -1 and _last_join_room_code != "" and not _pass_modal.visible:
+			_pass_modal_room_code = _last_join_room_code
+			_pass_modal_lbl.text = "🔒 Nhập mật khẩu phòng: %s" % _last_join_room_code
+			_pass_modal_input.text = ""
+			_pass_modal.visible = true
+			_pass_modal_input.grab_focus()
 
 	elif msg_type == "QUICK_MATCH_WAITING":
 		_main_columns.visible = false

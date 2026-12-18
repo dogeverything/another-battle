@@ -131,7 +131,11 @@ func _ready() -> void:
 	tw_out.tween_property(splash_tex, "modulate:a", 0.0, FADE_OUT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw_out.tween_property(bar_box, "modulate:a", 0.0, FADE_OUT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await tw_out.finished
-	GameState.go_to_scene("res://scenes/menu_scene.tscn")
+	if GameState.pending_invite_room_code != "":
+		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
+		GameState.go_to_scene("res://scenes/lobby_scene.tscn")
+	else:
+		GameState.go_to_scene("res://scenes/menu_scene.tscn")
 
 func _set_progress(v: float) -> void:
 	if _progress_bar != null:

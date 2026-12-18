@@ -17,6 +17,21 @@ var online_player_index: int = 0
 var online_room_code: String = ""
 var online_is_host: bool = false
 var online_players: Array = []
+var pending_invite_room_code: String = ""
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		var raw_code = JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('room') || ''")
+		if raw_code != null:
+			var code := String(raw_code).strip_edges().to_upper()
+			var clean := ""
+			for i in range(code.length()):
+				var ch := code.substr(i, 1)
+				if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
+					clean += ch
+			if clean.length() >= 3 and clean.length() <= 8:
+				pending_invite_room_code = clean
+				JavaScriptBridge.eval("try { var u = new URL(window.location.href); u.searchParams.delete('room'); window.history.replaceState({}, '', u.toString()); } catch(e) {}")
 
 # Match result & stats
 var winner_index: int = 0

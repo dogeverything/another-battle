@@ -1386,8 +1386,35 @@ func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: b
 
 func _finish_match(winner_idx: int) -> void:
 	_match_ended = true
+	_busy = true
+	AudioManager.stop_countdown_tick()
 	GameState.winner_index = winner_idx
-	if not await _wait_sec(0.75):
+
+	# End-game 3D board reveal: clear fog, lift dimming, and expose all remaining ships on both boards
+	var v_idx := _viewer_idx()
+	var e_idx := _enemy_idx()
+	_stage.allied_board.clear_hover()
+	_stage.enemy_board.clear_hover()
+	_stage.allied_board.set_focus_dimmed(false, true)
+	_stage.enemy_board.set_focus_dimmed(false, true)
+	_stage.allied_board.sync_from_board(GameState.boards[v_idx], true, false)
+	_stage.enemy_board.sync_from_board(GameState.boards[e_idx], true, false)
+
+	var won := (winner_idx == v_idx)
+	var banner_text: String
+	var banner_col: Color
+	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
+		banner_text = "🏆 NGƯỜI CHƠI %d CHIẾN THẮNG! LẬT MỞ TOÀN BỘ SA BÀN!" % (winner_idx + 1)
+		banner_col = ThemeHelper.COL_AMBER
+	elif won:
+		banner_text = "🏆 CHIẾN THẮNG! ĐÃ LẬT MỞ TOÀN BỘ HẠM ĐỘI ĐỊCH!"
+		banner_col = ThemeHelper.COL_AMBER
+	else:
+		banner_text = "💀 THẤT BẠI! LẬT MỞ VỊ TRÍ HẠM ĐỘI ĐỊCH..."
+		banner_col = ThemeHelper.COL_CRIMSON
+	_show_event_banner(banner_text, banner_col, 2.8)
+
+	if not await _wait_sec(2.6):
 		return
 	GameState.go_to_scene("res://scenes/result_scene.tscn")
 
