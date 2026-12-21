@@ -22,6 +22,8 @@ var _detail_quote: Label
 var _detail_skill_name: Label
 var _detail_skill_phase: Label
 var _detail_skill_desc: Label
+var _detail_story_lbl: Label
+var _detail_body_scroll: ScrollContainer
 var _detail_diff_lbl: Label
 var _stat_bars: Dictionary = {}
 var _stat_val_lbls: Dictionary = {}
@@ -371,10 +373,23 @@ func _build_detail_overlay() -> void:
 
 	dv.add_child(HSeparator.new())
 
+	# Scrollable Middle Dossier Body (Skill + Short Story + Tactical Stats)
+	_detail_body_scroll = ScrollContainer.new()
+	_detail_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_detail_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	dv.add_child(_detail_body_scroll)
+
+	var body_v := VBoxContainer.new()
+	body_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_v.add_theme_constant_override("separation", 10)
+	_detail_body_scroll.add_child(body_v)
+
 	# Skill Block
 	var skill_box := PanelContainer.new()
 	skill_box.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.08, 0.15, 0.25, 0.92), Color(0.83, 0.64, 0.35, 0.55), 10, 1))
-	dv.add_child(skill_box)
+	body_v.add_child(skill_box)
 
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 4)
@@ -397,9 +412,27 @@ func _build_detail_overlay() -> void:
 	_detail_skill_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_child(_detail_skill_desc)
 
+	# Short Story / Commander Dossier Block
+	var story_box := PanelContainer.new()
+	story_box.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.06, 0.11, 0.19, 0.88), Color(0.42, 0.54, 0.68, 0.45), 10, 1))
+	body_v.add_child(story_box)
+
+	var stv := VBoxContainer.new()
+	stv.add_theme_constant_override("separation", 4)
+	story_box.add_child(stv)
+
+	var story_hdr := ThemeHelper.make_label("HỒ SƠ TIỂU SỬ", 12, ThemeHelper.COL_BRASS)
+	stv.add_child(story_hdr)
+
+	_detail_story_lbl = ThemeHelper.make_label("", 13, Color("#CFDCE8"))
+	_detail_story_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_detail_story_lbl.custom_minimum_size = Vector2(360, 0)
+	_detail_story_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stv.add_child(_detail_story_lbl)
+
 	# General Tactical Stats Block
 	var stats_hdr := HBoxContainer.new()
-	dv.add_child(stats_hdr)
+	body_v.add_child(stats_hdr)
 	var st_title := ThemeHelper.make_label("THÔNG SỐ CHIẾN THUẬT", 13, ThemeHelper.COL_TEXT)
 	st_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_hdr.add_child(st_title)
@@ -414,7 +447,7 @@ func _build_detail_overlay() -> void:
 	for sd in stat_defs:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		dv.add_child(row)
+		body_v.add_child(row)
 
 		var slbl := ThemeHelper.make_label(String(sd[1]), 14, ThemeHelper.COL_TEXT)
 		slbl.custom_minimum_size = Vector2(130, 0)
@@ -445,10 +478,6 @@ func _build_detail_overlay() -> void:
 
 		_stat_bars[String(sd[0])] = pb
 		_stat_val_lbls[String(sd[0])] = vlbl
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dv.add_child(spacer)
 
 	# Bottom Action Buttons: Return Card & Confirm Commander
 	var btn_row := HBoxContainer.new()
@@ -491,10 +520,11 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 		_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT)
 		_detail_title_faction.text = "Hồ Sơ Tuyệt Mật  •  6 Hạm Đội"
 		_detail_quote.text = "\"Thử thách bản lĩnh chỉ huy — thích ứng với mọi chiến thuật bất ngờ!\""
-		_detail_skill_name.text = "★ Kỹ năng: ??? (Bí mật)"
-		_detail_skill_phase.text = "[ Lộ diện khi Dàn trận ]"
-		_detail_skill_desc.text = "Hệ thống sẽ bốc ngẫu nhiên 1 trong 6 Chỉ huy hạm đội. Danh tính, kỹ năng đặc trưng và hạm đội 3D sẽ chỉ lộ diện khi bước vào màn Xếp Đội Hình!"
-		_detail_diff_lbl.text = "Độ khó: ????? (Ngẫu nhiên)"
+		_detail_skill_name.text = "★ Kỹ năng:"
+		_detail_skill_phase.text = ""
+		_detail_skill_desc.text = ""
+		_detail_story_lbl.text = ""
+		_detail_diff_lbl.text = "Độ khó: ???"
 	else:
 		var cmd := GameConstants.get_commander(cmd_id)
 		accent = cmd["accentColor"]
@@ -506,9 +536,13 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 		_detail_skill_name.text = "★ Kỹ năng: " + String(cmd["skillName"])
 		_detail_skill_phase.text = "[ %s ]" % cmd["phaseLabel"]
 		_detail_skill_desc.text = String(cmd["description"])
+		_detail_story_lbl.text = String(cmd.get("story", ""))
 		var stars_n := clampi(int(stats.get("difficultyStars", 3)), 1, 5)
 		var stars_str := "★".repeat(stars_n) + "○".repeat(5 - stars_n)
 		_detail_diff_lbl.text = "Độ khó: %s (%s)" % [stars_str, String(stats.get("difficulty", "Trung bình"))]
+
+	if _detail_body_scroll != null:
+		_detail_body_scroll.scroll_vertical = 0
 
 	_detail_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.10, 0.18, 0.97), accent, 16, 2))
 	ThemeHelper.style_button(_confirm_btn, accent, true)
@@ -516,7 +550,7 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	# Reset stat bars to 0 before animated fill
 	for key in _stat_bars.keys():
 		(_stat_bars[key] as ProgressBar).value = 0.0
-		(_stat_val_lbls[key] as Label).text = "?" if is_random else "0"
+		(_stat_val_lbls[key] as Label).text = "" if is_random else "0"
 
 	# Hide original card while spotlight copy flies out of its slot inside a plain Control wrapper
 	card.modulate.a = 0.0
@@ -538,8 +572,8 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	var vp := _overlay_root.size
 	if vp.x < 100.0 or vp.y < 100.0:
 		vp = get_viewport().get_visible_rect().size
-	var total_w := minf(vp.x - 64.0, 1060.0)
-	var panel_h := minf(vp.y - 64.0, 560.0)
+	var total_w := minf(vp.x - 64.0, 1080.0)
+	var panel_h := minf(vp.y - 52.0, 610.0)
 	var start_x := (vp.x - total_w) * 0.5
 	var start_y := (vp.y - panel_h) * 0.5
 
@@ -571,16 +605,17 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	tw.tween_property(_detail_panel, "position", detail_target_pos, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_detail_panel, "modulate:a", 1.0, 0.28)
 
-	for key in _stat_bars.keys():
-		var target_val := float(stats.get(key, 75))
-		var pb: ProgressBar = _stat_bars[key]
-		var vl: Label = _stat_val_lbls[key]
-		tw.tween_method(func(v: float) -> void:
-			if is_instance_valid(pb):
-				pb.value = v
-			if is_instance_valid(vl):
-				vl.text = "?" if is_random else str(int(round(v)))
-		, 0.0, target_val, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if not is_random:
+		for key in _stat_bars.keys():
+			var target_val := float(stats.get(key, 75))
+			var pb: ProgressBar = _stat_bars[key]
+			var vl: Label = _stat_val_lbls[key]
+			tw.tween_method(func(v: float) -> void:
+				if is_instance_valid(pb):
+					pb.value = v
+				if is_instance_valid(vl):
+					vl.text = str(int(round(v)))
+			, 0.0, target_val, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	await tw.finished
 	_animating = false

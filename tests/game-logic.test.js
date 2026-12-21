@@ -110,22 +110,25 @@ console.log('===============================================================\n')
   assert.equal(decoy.size, 3);
   assert.equal(getRemainingRealCells(p2), 22, 'Phantom decoy must not count toward 22 real HP cells');
 
-  // Shooting first 2 cells of Phantom reports HIT without revealing decoy yet
+  // Shooting first 2 cells of Phantom reports HIT without revealing decoy yet (attacker still keeps turn)
   const [c1, c2, c3] = decoy.cells;
   const s1 = resolveFireShot(p1, p2, 'STANDARD', c1.x, c1.y);
   assert.equal(s1.anyHit, true);
+  assert.equal(s1.keepTurn, true);
   assert.equal(s1.revealedDecoys.length, 0);
 
   const s2 = resolveFireShot(p1, p2, 'STANDARD', c2.x, c2.y);
   assert.equal(s2.anyHit, true);
+  assert.equal(s2.keepTurn, true);
   assert.equal(s2.revealedDecoys.length, 0);
 
-  // Shooting 3rd cell reveals decoy!
+  // Shooting 3rd cell destroys & reveals Phantom decoy -> attacker LOSES turn (keepTurn === false)!
   const s3 = resolveFireShot(p1, p2, 'STANDARD', c3.x, c3.y);
   assert.equal(s3.anyHit, true);
   assert.equal(s3.revealedDecoys.length, 1, '3rd hit on Phantom must reveal decoy');
+  assert.equal(s3.keepTurn, false, 'Destroying Phantom decoy must make opponent lose their turn');
   assert.equal(getRemainingRealCells(p2), 22, 'Sinking Phantom decoy does not reduce real HP');
-  console.log('  ✓ [TEST 4] Chỉ huy Vespera Noctis (Thuyền ma): Mồi nhử 3 ô giả báo Trúng và lộ diện khi chìm.');
+  console.log('  ✓ [TEST 4] Chỉ huy Vespera Noctis (Thuyền ma): Mồi nhử 3 ô báo Trúng và khiến đối phương mất lượt khi bắn hạ.');
 }
 
 // 5. Verify Commander 3, 4, 5: Akira Sato (EVACUATOR), Lyra Chen (SONAR), Viktor Krane (FOG)

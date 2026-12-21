@@ -140,7 +140,7 @@ const PHANTOM_SHIP_TEMPLATE := {
 	],
 	"color": 0xc77dff,
 	"imagePath": "res://assets/units/phantom.jpg",
-	"description": "Mồi nhử 3 ô đánh lừa radar địch"
+	"description": "Mồi nhử 3 ô đánh lừa radar địch, khiến đối phương mất lượt khi bắn hạ"
 }
 
 const AMMO_TYPES := {
@@ -199,7 +199,8 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#C89B52"),
 		"quote": "\"Chia nhỏ đội hình, nhân đôi bất ngờ chiến thuật!\"",
 		"description": "Chia 1 đơn vị lớn (> 1 ô) thành 2 đơn vị nhỏ hơn độc lập khi thiết kế đội hình.",
-		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 72, "defense": 88, "tactics": 90}
+		"story": "Từng là tổng công trình sư đóng tàu của Liên Minh Đại Tây Dương, Kael Vance chứng kiến cả một hạm đội thiết giáp bị xóa sổ chỉ vì đội hình quá cồng kềnh. Từ đống đổ nát ấy, ông thiết kế hệ thống khớp nối mô-đun cho phép chiến hạm tự tách đôi giữa biển khơi. Với Kael, một con tàu không bao giờ chỉ là mục tiêu cố định — nó là bài toán biến hình khiến mọi bản đồ radar địch đều trở nên vô nghĩa.",
+		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 65, "defense": 86, "tactics": 90}
 	},
 	"PHANTOM": {
 		"id": "PHANTOM",
@@ -222,8 +223,9 @@ const COMMANDERS := {
 		"frameWoodRoughness": 0.54,
 		"frameTrimColor": Color("#B6C0CC"),
 		"quote": "\"Thứ chúng thấy trên radar chỉ là cái bóng của tử thần.\"",
-		"description": "Thêm 1 Thuyền Ma dài 3 ô làm mồi nhử. Khi bị bắn vẫn báo TRÚNG cho tới khi cả 3 ô bị hạ.",
-		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 68, "defense": 92, "tactics": 85}
+		"description": "Thêm 1 Thuyền Ma dài 3 ô làm mồi nhử. Khi bị bắn vẫn báo TRÚNG, và khi cả 3 ô bị bắn hạ sẽ khiến đối phương MẤT LƯỢT.",
+		"story": "Không ai rõ nguồn gốc của Vespera Noctis hay con tàu không cờ hiệu luôn xuất hiện giữa những đêm bão tố. Nàng nổi danh nhờ công nghệ phát xạ ảo ảnh từ đáy sâu, dựng nên những chiến hạm ma mang tín hiệu radar thật đến rợn người. Kẻ địch dồn toàn lực đánh chìm cái bóng ấy chỉ để nhận ra hệ thống ngắm bắn đã bị nhiễu loạn hoàn toàn, mất trọn nhịp tiến công trước khi hạm đội thật giáng đòn kết liễu.",
+		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 62, "defense": 92, "tactics": 90}
 	},
 	"TRAPPER": {
 		"id": "TRAPPER",
@@ -247,7 +249,8 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#A88240"),
 		"quote": "\"Mọi hải trình của địch đều đã nằm trong thiên la địa võng.\"",
 		"description": "Đặt 6 bẫy cảm biến 1x1 lên bàn đối phương khi dàn trận. Ô có đơn vị địch xếp vào sẽ lập tức phát sáng báo vị trí (kể cả khi địch Di Tản vào).",
-		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 86, "defense": 76, "tactics": 94}
+		"story": "Mang trong mình tinh thần sáng tạo quân giới kiên cường, Trần Đại Nghĩa biến từng hải lý trên vùng biển đối phương thành một mạng lưới cảm biến thủy âm dày đặc. Không cần phô trương hỏa lực áp đảo, ông đọc trước mọi thói quen dàn quân của kẻ thù và giăng sẵn thiên la địa võng ngay từ phút đầu tiên. Hạm đội địch dù ẩn nấp kỹ lưỡng hay cố gắng di tản cũng khó lòng thoát khỏi mắt lưới đã định sẵn.",
+		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 88, "defense": 64, "tactics": 94}
 	},
 	"EVACUATOR": {
 		"id": "EVACUATOR",
@@ -271,7 +274,8 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#7F7264"),
 		"quote": "\"Không kẻ địch nào khóa được tọa độ của hạm đội ta!\"",
 		"description": "Di dời 1 đơn vị chưa chìm (kể cả đã trúng đạn) sang vị trí chưa bị bắn, xóa dấu vết đạn cũ và tạm ẩn vết trúng đạn cho tới khi bị bắn trúng lại.",
-		"stats": {"difficulty": "Khó", "difficultyStars": 4, "attack": 70, "defense": 95, "tactics": 92}
+		"story": "Trưởng thành từ những trận hải chiến chớp nhoáng nơi Thái Bình Dương đầy xoáy ngầm, Akira Sato tin rằng đứng yên đồng nghĩa với thất bại. Ông huấn luyện thủy thủ đoàn khả năng cắt neo, xóa dấu vết nhiệt và rút lui trong im lặng ngay cả khi thân tàu đã trúng đạn. Khi pháo binh đối phương tưởng chừng đã nắm chắc chiến thắng trong tầm tay, mục tiêu của họ chỉ còn lại mặt biển trống rỗng.",
+		"stats": {"difficulty": "Khó", "difficultyStars": 4, "attack": 60, "defense": 96, "tactics": 92}
 	},
 	"SONAR": {
 		"id": "SONAR",
@@ -295,7 +299,8 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#DEC074"),
 		"quote": "\"Sóng âm đã khóa mục tiêu. Khai hỏa chính xác!\"",
 		"description": "Gọi phi cơ AWACS quét Sonar phát hiện chính xác mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn.",
-		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 95, "defense": 68, "tactics": 84}
+		"story": "Xuất thân là chuyên gia âm học hải dương hàng đầu của Biệt Đội Trinh Sát Viễn Đông, Lyra Chen có thể phân biệt tiếng chân vịt của từng lớp tàu qua hàng chục hải lý nước sâu. Kết hợp cùng phi đội AWACS tầm cao, cô biến đại dương mênh mông thành một bàn cờ trong suốt dưới làn sóng âm. Chỉ cần một nhịp quét chính xác, mọi chiến hạm địch đang ẩn mình đều hiện nguyên hình trước họng pháo.",
+		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 95, "defense": 62, "tactics": 86}
 	},
 	"FOG": {
 		"id": "FOG",
@@ -319,7 +324,8 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#A3B2BE"),
 		"quote": "\"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù.\"",
 		"description": "Tung Sương Mù Bắc Cực che khuất mọi dấu vết trên radar địch và làm đường đạn đối phương bị lệch sang ô ngẫu nhiên trong 2 lượt.",
-		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 74, "defense": 90, "tactics": 86}
+		"story": "Nhiều năm trấn giữ tuyến hải trình băng giá nơi cực Bắc đã tôi luyện Viktor Krane thành bậc thầy tác chiến trong điều kiện khắc nghiệt nhất. Ông phát triển hệ thống tạo màn sương hóa nhiệt kết hợp nhiễu điện từ, nuốt chửng mọi tín hiệu sonar lẫn pháo sáng trinh sát. Giữa cơn bão mù mịt do Viktor triệu hồi, hỏa lực mạnh nhất của kẻ thù cũng chỉ biết bắn lạc vào khoảng không vô định.",
+		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 66, "defense": 94, "tactics": 88}
 	}
 }
 

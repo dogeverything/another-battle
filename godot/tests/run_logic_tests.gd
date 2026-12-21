@@ -25,12 +25,27 @@ func _initialize() -> void:
 	_assert(b_split["units"].size() == 7, "Units count == 7 after split")
 	_assert(BoardEngine.auto_place_fleet(b_split, true), "Auto-place after split succeeds with 22 real cells")
 
-	# 3. Phantom Skill
+	# 3. Phantom Skill (destroying 3rd cell reveals decoy and ends attacker turn)
 	var b_ph := BoardEngine.create_player_board("PHANTOM")
+	var b_ph_atk := BoardEngine.create_player_board("SPLITTER")
 	var p_res := CommanderSkills.use_phantom_skill(b_ph, false)
 	_assert(bool(p_res.get("valid", false)), "Vespera Noctis Phantom skill adds 3-cell decoy")
 	_assert(BoardEngine.auto_place_fleet(b_ph, true), "Auto-place with Phantom decoy succeeds")
 	_assert(BoardEngine.get_remaining_real_cells(b_ph) == 22, "Phantom decoy does not inflate 22 real cells")
+	var ph_unit := BoardEngine.find_unit(b_ph, "phantom_decoy")
+	var ph_cells: Array = ph_unit["cells"]
+	var ph_s1 := AmmoSystem.resolve_fire_shot(b_ph_atk, b_ph, GameConstants.AMMO_STANDARD, int(ph_cells[0]["x"]), int(ph_cells[0]["y"]))
+	var ph_s2 := AmmoSystem.resolve_fire_shot(b_ph_atk, b_ph, GameConstants.AMMO_STANDARD, int(ph_cells[1]["x"]), int(ph_cells[1]["y"]))
+	var ph_s3 := AmmoSystem.resolve_fire_shot(b_ph_atk, b_ph, GameConstants.AMMO_STANDARD, int(ph_cells[2]["x"]), int(ph_cells[2]["y"]))
+	_assert(bool(ph_s1.get("keepTurn", false)) and bool(ph_s2.get("keepTurn", false)), "First 2 hits on Phantom decoy still report HIT and keep turn")
+	_assert(ph_s3["revealedDecoys"].size() == 1 and not bool(ph_s3.get("keepTurn", true)), "3rd hit destroying Phantom decoy reveals it and forces opponent to lose turn")
+
+	# 3b. Verify all commanders have re-evaluated stats and non-empty short stories
+	for cid in GameConstants.COMMANDER_ORDER:
+		var cinfo := GameConstants.get_commander(cid)
+		var st_dict: Dictionary = cinfo.get("stats", {})
+		_assert(String(cinfo.get("story", "")).length() > 40, "Commander %s has short story lore" % cid)
+		_assert(int(st_dict.get("attack", 0)) > 0 and int(st_dict.get("defense", 0)) > 0 and int(st_dict.get("tactics", 0)) > 0, "Commander %s has valid tactical stats" % cid)
 
 	# 4. Sonar, Fog, Evacuator Skills
 	var b_sonar := TacticalAI.setup_ai_board("SONAR")

@@ -1265,11 +1265,23 @@ func _animate_shot_result(shot_res: Dictionary, fired_by_viewer: bool, used_opti
 			_play_skill_restore_animation(rid, slabel, fired_by_viewer)
 	elif not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
-		_show_event_banner("👻 PHÁT HIỆN THUYỀN MA MỒI NHỬ!", ThemeHelper.COL_PURPLE, 2.6)
+		_show_event_banner(
+			"👻 BẮN HẠ THUYỀN MA MỒI NHỬ — BẠN BỊ MẤT LƯỢT!" if fired_by_viewer else "👻 ĐỊCH BẮN HẠ THUYỀN MA — ĐỐI PHƯƠNG MẤT LƯỢT!",
+			ThemeHelper.COL_PURPLE,
+			3.2
+		)
 	elif bool(shot_res.get("anyHit", false)):
 		AudioManager.play_sfx("cannon", 0.8)
 	else:
 		AudioManager.play_sfx("splash")
+
+	if not sunk_units.is_empty() and not decoys.is_empty():
+		AudioManager.play_sfx("smoke")
+		_show_event_banner(
+			"👻 BẮN HẠ THUYỀN MA MỒI NHỬ — BẠN BỊ MẤT LƯỢT!" if fired_by_viewer else "👻 ĐỊCH BẮN HẠ THUYỀN MA — ĐỐI PHƯƠNG MẤT LƯỢT!",
+			ThemeHelper.COL_PURPLE,
+			3.2
+		)
 
 func _record_stats(shooter_idx: int, shot_res: Dictionary) -> void:
 	GameState.match_stats["turnsPlayed"] = int(GameState.match_stats["turnsPlayed"]) + 1
@@ -1278,7 +1290,9 @@ func _record_stats(shooter_idx: int, shot_res: Dictionary) -> void:
 	for imp in impacts:
 		if bool(imp.get("isHit", false)):
 			GameState.match_stats["shotsHit"][shooter_idx] += 1
-	if bool(shot_res.get("anyHit", false)):
+	var decoys: Array = shot_res.get("revealedDecoys", [])
+	var phantom_triggered := not decoys.is_empty()
+	if bool(shot_res.get("anyHit", false)) and not phantom_triggered:
 		_hit_streaks[shooter_idx] += 1
 		_hit_streaks[1 - shooter_idx] = 0
 		var max_arr: Array = GameState.match_stats.get("maxStreak", [0, 0])

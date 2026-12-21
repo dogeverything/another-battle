@@ -229,6 +229,8 @@ static func resolve_fire_shot(
 	if fog_deflected and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
 		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)
 
+	var phantom_triggered := not revealed_decoys.is_empty()
+
 	return {
 		"valid": true,
 		"ammoType": type,
@@ -237,7 +239,7 @@ static func resolve_fire_shot(
 		"fogDeflected": fog_deflected,
 		"impacts": impacts,
 		"anyHit": any_hit,
-		"keepTurn": any_hit and not game_over,
+		"keepTurn": any_hit and not game_over and not phantom_triggered,
 		"sunkUnits": sunk_units,
 		"revealedDecoys": revealed_decoys,
 		"restoredSkill": restored_skill,

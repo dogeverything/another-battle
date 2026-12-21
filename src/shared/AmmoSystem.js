@@ -240,6 +240,8 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     attackerBoard.fogTurnsRemaining = Math.max(0, attackerBoard.fogTurnsRemaining - 1);
   }
 
+  const phantomTriggered = revealedDecoys.length > 0;
+
   return {
     valid: true,
     ammoType: type,
@@ -248,7 +250,7 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
     fogDeflected,
     impacts,
     anyHit,
-    keepTurn: anyHit && !gameOver,
+    keepTurn: anyHit && !gameOver && !phantomTriggered,
     sunkUnits,
     revealedDecoys,
     restoredSkill,

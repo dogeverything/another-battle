@@ -27,7 +27,7 @@
  - mỗi chỉ huy có tên riêng, ngoại hình (model/portrait) và 1 kỹ năng riêng hỗ trợ giúp phe mình sắp xếp đơn vị, tấn công hay phòng thủ
  - Danh sách 5 Chỉ huy & Kỹ năng:
     - Kael Vance (Kiến Trúc Sư Hạm Đội) - Phân tách: chia một đơn vị lớn thành 2 đơn vị nhỏ hơn (đơn vị phải > 1 ô)
-    - Vespera Noctis (Bóng Ma Biển Sâu) - Thuyền ma: thêm 1 thuyền 3 ô dài vào làm mồi nhử
+    - Vespera Noctis (Bóng Ma Biển Sâu) - Thuyền ma: thêm 1 thuyền 3 ô dài vào làm mồi nhử, khi bị bắn hạ sẽ làm đối phương mất lượt
     - Akira Sato (Bậc Thầy Cơ Động) - Di tản: di dời đơn vị chưa bị bắn hoặc chìm ra chỗ khác
     - Lyra Chen (Mắt Thần Sonar) - Đạn dò tìm: bắn 1 phát đạn dò đơn vị địch bán kính 3x3
     - Viktor Krane (Bóng Đêm Bắc Cực) - Sương mù: tạo 1 làn khói che bản đồ đối phương quan sát trong 2 lượt
