@@ -63,8 +63,8 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({
       status: 'ok',
       service: 'another-battle-ws',
-      version: '2.1',
-      features: ['FLARE', 'TRAPPER', 'TURN_TIMEOUT'],
+      version: '2.2',
+      features: ['FLARE', 'TRAPPER', 'TURN_TIMEOUT', 'QUICK_CHAT', 'PHANTOM_LOSE_TURN'],
       activeRooms: rooms.size,
       publicRooms: getPublicRoomList().length,
       clients: wss.clients.size
