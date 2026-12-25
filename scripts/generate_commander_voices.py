@@ -9,7 +9,10 @@ Usage:
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import wave
 from pathlib import Path
@@ -24,114 +27,150 @@ DONE_MANIFEST = OUT_DIR / ".gemini_done.json"
 COMMANDER_SCRIPTS = [
     # Kael Vance (USA - English)
     {
-        "file": "kael_vance_select.wav",
+        "file": "kael_vance_select.mp3",
         "voice": "Fenrir",
         "tone": "confident, sharp, authoritative American naval commander tone",
         "prompt": "Vanguard ready!",
     },
     {
-        "file": "kael_vance_win.wav",
+        "file": "kael_vance_skill.mp3",
+        "voice": "Fenrir",
+        "tone": "confident, sharp, urgent American naval commander tone",
+        "prompt": "Break formation now! Give 'em twice the targets to worry about!",
+    },
+    {
+        "file": "kael_vance_win.mp3",
         "voice": "Fenrir",
         "tone": "triumphant, bold, commanding American naval officer tone",
         "prompt": "Vanguard victorious!",
     },
     {
-        "file": "kael_vance_lose.wav",
+        "file": "kael_vance_lose.mp3",
         "voice": "Fenrir",
         "tone": "tense, resolute, urgent tactical retreat tone",
         "prompt": "Fall back and regroup!",
     },
     # Vespera Noctis (France - French)
     {
-        "file": "vespera_noctis_select.wav",
+        "file": "vespera_noctis_select.mp3",
         "voice": "Aoede",
         "tone": "mysterious, calm, poised French female naval captain tone",
         "prompt": "Les ombres attendent.",
     },
     {
-        "file": "vespera_noctis_win.wav",
+        "file": "vespera_noctis_skill.mp3",
+        "voice": "Aoede",
+        "tone": "mysterious, sly, calm French female naval captain tone",
+        "prompt": "Envoyez le vaisseau fantôme... laissez-les gaspiller leurs tirs sur une ombre.",
+    },
+    {
+        "file": "vespera_noctis_win.mp3",
         "voice": "Aoede",
         "tone": "cool, victorious, slyly confident French female captain tone",
         "prompt": "La flotte fantôme triomphe !",
     },
     {
-        "file": "vespera_noctis_lose.wav",
+        "file": "vespera_noctis_lose.mp3",
         "voice": "Aoede",
         "tone": "soft, fading, wistful and composed defeat tone",
         "prompt": "L'illusion se dissipe...",
     },
     # Akira Sato (Japan - Japanese)
     {
-        "file": "akira_sato_select.wav",
+        "file": "akira_sato_select.mp3",
         "voice": "Puck",
         "tone": "energetic, swift, eager Japanese naval commander tone",
         "prompt": "いつでも出撃できる！",
     },
     {
-        "file": "akira_sato_win.wav",
+        "file": "akira_sato_skill.mp3",
+        "voice": "Puck",
+        "tone": "energetic, swift, cocky Japanese naval commander tone",
+        "prompt": "へっ、そこはもう空き家だ！全速前進、一気に陣形をずらせ！",
+    },
+    {
+        "file": "akira_sato_win.mp3",
         "voice": "Puck",
         "tone": "exhilarated, cocky, fast-paced victorious Japanese tone",
         "prompt": "速すぎて捉えられないな！",
     },
     {
-        "file": "akira_sato_lose.wav",
+        "file": "akira_sato_lose.mp3",
         "voice": "Puck",
         "tone": "respectful, calm, honorable acknowledgment of defeat",
         "prompt": "見事な一戦だった。",
     },
     # Lyra Chen (China - Mandarin Chinese)
     {
-        "file": "lyra_chen_select.wav",
+        "file": "lyra_chen_select.mp3",
         "voice": "Kore",
         "tone": "crisp, focused, professional Mandarin naval recon officer tone",
         "prompt": "声呐已上线。",
     },
     {
-        "file": "lyra_chen_win.wav",
+        "file": "lyra_chen_skill.mp3",
+        "voice": "Kore",
+        "tone": "crisp, focused, confident Mandarin naval recon officer tone",
+        "prompt": "声呐全功率扫描，锁定目标！",
+    },
+    {
+        "file": "lyra_chen_win.mp3",
         "voice": "Kore",
         "tone": "clear, decisive, satisfied tactical victory tone",
         "prompt": "目标已全部清除！",
     },
     {
-        "file": "lyra_chen_lose.wav",
+        "file": "lyra_chen_lose.mp3",
         "voice": "Kore",
         "tone": "quiet, serious, static-fading tactical loss tone",
         "prompt": "信号已丢失…",
     },
     # Viktor Krane (Russia - Russian)
     {
-        "file": "viktor_krane_select.wav",
+        "file": "viktor_krane_select.mp3",
         "voice": "Charon",
         "tone": "deep, stern, gravelly Russian arctic admiral tone",
         "prompt": "Крепость наготове.",
     },
     {
-        "file": "viktor_krane_win.wav",
+        "file": "viktor_krane_skill.mp3",
+        "voice": "Charon",
+        "tone": "deep, stern, fierce Russian arctic admiral tone",
+        "prompt": "Накрыть их арктическим туманом!",
+    },
+    {
+        "file": "viktor_krane_win.mp3",
         "voice": "Charon",
         "tone": "booming, cold, ruthless victorious Russian admiral tone",
         "prompt": "Сокрушены сталью!",
     },
     {
-        "file": "viktor_krane_lose.wav",
+        "file": "viktor_krane_lose.mp3",
         "voice": "Charon",
         "tone": "heavy, grim, stoic Russian admiral defeat tone",
         "prompt": "Крепость падает…",
     },
     # Trần Đại Nghĩa (Vietnam - Vietnamese)
     {
-        "file": "tran_dai_nghia_select.wav",
+        "file": "tran_dai_nghia_select.mp3",
         "voice": "Orus",
         "tone": "calm, dignified, confident Vietnamese male naval chief engineer and strategist tone, Northern Vietnamese accent, clear and steady",
         "prompt": "Bẫy cảm biến đã sẵn sàng!",
     },
     {
-        "file": "tran_dai_nghia_win.wav",
+        "file": "tran_dai_nghia_skill.mp3",
+        "voice": "Orus",
+        "tone": "firm, sharp, commanding Vietnamese naval commander tone, Northern Vietnamese accent, clear and decisive",
+        "prompt": "Thả lưới cảm biến! Chỉ cần chúng khẽ động đậy, cả hạm đội sẽ lộ diện ngay!",
+    },
+    {
+        "file": "tran_dai_nghia_win.mp3",
         "voice": "Orus",
         "tone": "firm, proud, triumphant Vietnamese naval commander tone, Northern Vietnamese accent, decisive and resonant",
         "prompt": "Thiên la địa võng, không kẻ nào thoát!",
     },
     {
-        "file": "tran_dai_nghia_lose.wav",
+        "file": "tran_dai_nghia_lose.mp3",
         "voice": "Orus",
         "tone": "composed, serious, resolute Vietnamese naval commander ordering a tactical withdrawal, Northern Vietnamese accent, low and steady",
         "prompt": "Tạm rút lui, bảo toàn lực lượng...",
@@ -139,15 +178,76 @@ COMMANDER_SCRIPTS = [
 ]
 
 
-def save_wav(out_path: Path, raw_bytes: bytes):
-    if raw_bytes.startswith(b"RIFF"):
-        out_path.write_bytes(raw_bytes)
+def find_ffmpeg() -> str:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as exc:
+        raise RuntimeError("ffmpeg not found in PATH or imageio_ffmpeg") from exc
+
+
+def save_audio(out_path: Path, raw_bytes: bytes):
+    if out_path.suffix.lower() != ".mp3":
+        if raw_bytes.startswith(b"RIFF"):
+            out_path.write_bytes(raw_bytes)
+            return
+        with wave.open(str(out_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(raw_bytes)
         return
-    with wave.open(str(out_path), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(24000)
-        wf.writeframes(raw_bytes)
+
+    ffmpeg = find_ffmpeg()
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        tmp_wav = Path(tmp.name)
+    try:
+        if raw_bytes.startswith(b"RIFF"):
+            tmp_wav.write_bytes(raw_bytes)
+        else:
+            with wave.open(str(tmp_wav), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(24000)
+                wf.writeframes(raw_bytes)
+
+        af = (
+            "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,"
+            "areverse,"
+            "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,"
+            "areverse,"
+            "loudnorm=I=-14:TP=-1.5:LRA=11"
+        )
+        subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-i",
+                str(tmp_wav),
+                "-map",
+                "0:a",
+                "-map_metadata",
+                "-1",
+                "-af",
+                af,
+                "-ac",
+                "1",
+                "-ar",
+                "24000",
+                "-b:a",
+                "96k",
+                str(out_path),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    finally:
+        if tmp_wav.exists():
+            tmp_wav.unlink()
 
 
 def load_dotenv():
@@ -190,6 +290,12 @@ def main():
         raise SystemExit("ERROR: Please set GEMINI_API_KEY in .env before running this script.")
 
     force = "--force" in sys.argv
+    only_skill = "--only-skill" in sys.argv
+    filter_prefixes = None
+    if "--prefixes" in sys.argv:
+        idx = sys.argv.index("--prefixes")
+        if idx + 1 < len(sys.argv):
+            filter_prefixes = [p.strip() for p in sys.argv[idx + 1].split(",") if p.strip()]
     start_from = None
     if "--from" in sys.argv:
         idx = sys.argv.index("--from")
@@ -202,6 +308,10 @@ def main():
 
     pending = []
     for item in COMMANDER_SCRIPTS:
+        if only_skill and "_skill." not in item["file"]:
+            continue
+        if filter_prefixes and not any(item["file"].startswith(p) for p in filter_prefixes):
+            continue
         if not started:
             if item["file"] == start_from:
                 started = True
@@ -218,14 +328,9 @@ def main():
         print(f"Generating {item['file']} ({item['voice']})...", flush=True)
         for attempt in range(3):
             try:
-                tts_contents = (
-                    f"Say in a {item['tone']}: {item['prompt']}"
-                    if item.get("tone")
-                    else item["prompt"]
-                )
                 response = client.models.generate_content(
                     model="gemini-3.8-flash-tts",
-                    contents=tts_contents,
+                    contents=item["prompt"],
                     config=types.GenerateContentConfig(
                         response_modalities=["AUDIO"],
                         speech_config=types.SpeechConfig(
@@ -248,7 +353,7 @@ def main():
         saved = False
         for part in response.parts:
             if part.inline_data and part.inline_data.data:
-                save_wav(OUT_DIR / item["file"], part.inline_data.data)
+                save_audio(OUT_DIR / item["file"], part.inline_data.data)
                 done[item["file"]] = sig
                 save_done_manifest(done)
                 saved = True
