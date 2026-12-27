@@ -1,5 +1,6 @@
-import { PHANTOM_SHIP_TEMPLATE, TRAP_MAX_COUNT, COMMANDERS } from './constants.js';
+import { PHANTOM_SHIP_TEMPLATE, TRAP_MAX_COUNT } from './constants.js';
 import {
+  createUnitFromTemplate,
   isInBounds,
   canPlaceUnit,
   placeUnitOnGrid,
@@ -49,48 +50,31 @@ export function useSplitterSkill(board, targetUnitId) {
 
   const sizeA = Math.ceil(unit.size / 2);
   const sizeB = Math.floor(unit.size / 2);
+  const baseLabel = unit.shortName || unit.name;
 
-  const partA = {
+  const partA = createUnitFromTemplate(unit, {
     id: `${unit.id}_split_a`,
     type: 'ship',
-    name: `${unit.shortName || unit.name} [A]`,
-    shortName: `${unit.shortName || unit.name} [A]`,
+    name: `${baseLabel} [A]`,
+    shortName: `${baseLabel} [A]`,
     size: sizeA,
     rotatable: sizeA > 1,
     isDecoy: false,
     isSplitPart: true,
-    shape: makeLinearShape(sizeA),
-    color: unit.color,
-    placed: false,
-    anchorX: -1,
-    anchorY: -1,
-    orientation: 'H',
-    cells: [],
-    hitCells: [],
-    isSunk: false,
-    decoyRevealed: false
-  };
+    shape: makeLinearShape(sizeA)
+  });
 
-  const partB = {
+  const partB = createUnitFromTemplate(unit, {
     id: `${unit.id}_split_b`,
     type: 'ship',
-    name: `${unit.shortName || unit.name} [B]`,
-    shortName: `${unit.shortName || unit.name} [B]`,
+    name: `${baseLabel} [B]`,
+    shortName: `${baseLabel} [B]`,
     size: sizeB,
     rotatable: sizeB > 1,
     isDecoy: false,
     isSplitPart: true,
-    shape: makeLinearShape(sizeB),
-    color: unit.color,
-    placed: false,
-    anchorX: -1,
-    anchorY: -1,
-    orientation: 'H',
-    cells: [],
-    hitCells: [],
-    isSunk: false,
-    decoyRevealed: false
-  };
+    shape: makeLinearShape(sizeB)
+  });
 
   board.units.splice(unitIdx, 1, partA, partB);
   board.skillUsed = true;
@@ -119,26 +103,10 @@ export function usePhantomSkill(board, autoPlace = true) {
     return { valid: false, reason: 'Thuyền Ma đã được triệu hồi!' };
   }
 
-  const phantomUnit = {
-    id: PHANTOM_SHIP_TEMPLATE.id,
-    type: PHANTOM_SHIP_TEMPLATE.type,
-    name: PHANTOM_SHIP_TEMPLATE.name,
-    shortName: PHANTOM_SHIP_TEMPLATE.shortName,
-    size: PHANTOM_SHIP_TEMPLATE.size,
-    rotatable: PHANTOM_SHIP_TEMPLATE.rotatable,
+  const phantomUnit = createUnitFromTemplate(PHANTOM_SHIP_TEMPLATE, {
     isDecoy: true,
-    isSplitPart: false,
-    shape: PHANTOM_SHIP_TEMPLATE.shape.map((pt) => ({ dx: pt.dx, dy: pt.dy })),
-    color: PHANTOM_SHIP_TEMPLATE.color,
-    placed: false,
-    anchorX: -1,
-    anchorY: -1,
-    orientation: 'H',
-    cells: [],
-    hitCells: [],
-    isSunk: false,
-    decoyRevealed: false
-  };
+    isSplitPart: false
+  });
 
   board.units.push(phantomUnit);
   board.skillUsed = true;
@@ -428,20 +396,14 @@ export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
 }
 
 /**
- * Restores 1 random skill/tactical charge on `board` when its Command Base is sunk.
+ * Restores 1 random universal tactical charge (CLUSTER, RICOCHET, or FLARE) on `board`
+ * when the opponent's Command Base is sunk. Never restores commander signature skills.
  */
 export function restoreRandomSkillOnBaseSunk(board, rng = Math.random) {
   const usedPool = [];
   if ((board.ammo.CLUSTER || 0) <= 0) usedPool.push({ id: 'CLUSTER', label: 'Tên Lửa 3x3' });
   if ((board.ammo.RICOCHET || 0) <= 0) usedPool.push({ id: 'RICOCHET', label: 'Ngư Lôi +2' });
   if ((board.ammo.FLARE || 0) <= 0) usedPool.push({ id: 'FLARE', label: 'Pháo Sáng Trinh Sát' });
-
-  const cid = board.commanderId || '';
-  const isBattleCmd = cid === 'EVACUATOR' || cid === 'SONAR' || cid === 'FOG';
-  if (isBattleCmd && board.skillUsed) {
-    const cmd = COMMANDERS[cid];
-    usedPool.push({ id: 'COMMANDER_SKILL', label: `Kỹ năng ${cmd ? cmd.skillName : cid}` });
-  }
 
   const pool = usedPool.length > 0
     ? usedPool
@@ -452,11 +414,7 @@ export function restoreRandomSkillOnBaseSunk(board, rng = Math.random) {
       ];
 
   const picked = pool[Math.floor(rng() * pool.length)];
-  if (picked.id === 'COMMANDER_SKILL') {
-    board.skillUsed = false;
-  } else {
-    board.ammo[picked.id] = (board.ammo[picked.id] || 0) + 1;
-  }
+  board.ammo[picked.id] = (board.ammo[picked.id] || 0) + 1;
 
   return {
     skillId: picked.id,

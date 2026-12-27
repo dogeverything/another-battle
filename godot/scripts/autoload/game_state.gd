@@ -19,30 +19,38 @@ var online_is_host: bool = false
 var online_players: Array = []
 var pending_invite_room_code: String = ""
 
-func _ready() -> void:
-	if OS.has_feature("web"):
-		var raw_code = JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('room') || ''")
-		if raw_code != null:
-			var code := String(raw_code).strip_edges().to_upper()
-			var clean := ""
-			for i in range(code.length()):
-				var ch := code.substr(i, 1)
-				if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
-					clean += ch
-			if clean.length() >= 3 and clean.length() <= 8:
-				pending_invite_room_code = clean
-				JavaScriptBridge.eval("try { var u = new URL(window.location.href); u.searchParams.delete('room'); window.history.replaceState({}, '', u.toString()); } catch(e) {}")
-
 # Match result & stats
 var winner_index: int = 0
-var match_stats: Dictionary = {
-	"shotsFired": [0, 0],
-	"shotsHit": [0, 0],
-	"maxStreak": [0, 0],
-	"turnsPlayed": 0,
-	"winnerName": "",
-	"loserName": ""
-}
+var match_stats: Dictionary = {}
+
+var _scene_cache: Dictionary = {}
+
+func _ready() -> void:
+	_reset_stats()
+	if OS.has_feature("web"):
+		_parse_web_invite_room_code()
+
+func _parse_web_invite_room_code() -> void:
+	var raw_code = JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('room') || ''")
+	if raw_code == null:
+		return
+	var code := String(raw_code).strip_edges().to_upper()
+	var clean := ""
+	for i in range(code.length()):
+		var ch := code.substr(i, 1)
+		if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
+			clean += ch
+	if clean.length() >= 3 and clean.length() <= 8:
+		pending_invite_room_code = clean
+		JavaScriptBridge.eval("try { var u = new URL(window.location.href); u.searchParams.delete('room'); window.history.replaceState({}, '', u.toString()); } catch(e) {}")
+
+func _reset_stats() -> void:
+	match_stats = {
+		"shotsFired": [0, 0],
+		"shotsHit": [0, 0],
+		"maxStreak": [0, 0],
+		"turnsPlayed": 0
+	}
 
 func reset_match(mode: String) -> void:
 	game_mode = mode
@@ -52,16 +60,11 @@ func reset_match(mode: String) -> void:
 	active_setup_player = 0
 	current_turn = 0
 	winner_index = 0
-	match_stats = {
-		"shotsFired": [0, 0],
-		"shotsHit": [0, 0],
-		"maxStreak": [0, 0],
-		"turnsPlayed": 0,
-		"winnerName": "",
-		"loserName": ""
-	}
+	_reset_stats()
 
-var _scene_cache: Dictionary = {}
+func apply_planned_traps_for_match() -> void:
+	CommanderSkills.apply_planned_traps_to_enemy(boards[0], boards[1])
+	CommanderSkills.apply_planned_traps_to_enemy(boards[1], boards[0])
 
 func precache_scene(path: String, packed: PackedScene) -> void:
 	if packed != null:
@@ -77,6 +80,12 @@ func go_to_scene(path: String) -> void:
 		get_tree().change_scene_to_packed(cached)
 	else:
 		get_tree().change_scene_to_file(path)
+
+func return_to_menu(leave_online_room: bool = false) -> void:
+	if leave_online_room and game_mode == GameConstants.MODE_ONLINE_PVP and NetworkManager.is_connected_to_server():
+		NetworkManager.send_message("LEAVE_ROOM", {})
+	NetworkManager.disconnect_from_server(false)
+	go_to_scene(GameConstants.SCENE_MENU)
 
 func get_my_index() -> int:
 	if game_mode == GameConstants.MODE_ONLINE_PVP:

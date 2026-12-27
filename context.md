@@ -1,33 +1,35 @@
 ## Title: Another Battle
 
-## Mô tả chung
- - gameplay giống game battleship
- - xếp tàu/thuyền hoặc các căn cứ vào bản đồ, sau đó bắn theo lượt, mục tiêu là hạ toàn bộ đơn vị của đối phương
+## Overview
+- Battleship-inspired turn-based naval warfare gameplay.
+- Deploy ships and a command base onto a 10×10 grid, then take turns firing at the opponent's grid; the objective is to destroy all enemy units.
 
-## Cơ chế
+## Mechanics
 
-### Cơ chế chung
- - bản đồ 10x10
- - mỗi bên tổng là 22 ô đơn vị
- - bắn theo lượt, bên nào bắn trúng được bắn tiếp
- - bên nào mất hết đơn vị trước thì thua
- - Đơn vị:
-   - 1 căn cứ chỉ huy: dấu +, 5 ô
-   - 1 tàu sân bay: 5 ô dài
-   - 1 thiết giáp hạm: 4 ô dài
-   - 2 tàu tuần dương: 3 ô dài
-   - 1 tàu do thám: 2 ô dài 
+### Core Rules
+- 10×10 grid map.
+- 22 total unit cells per side.
+- Turn-based firing: landing a hit grants a bonus shot (keep turn).
+- The first side to lose all real unit cells loses the match.
+- Units:
+  - 1 Command Base: `+` cross shape, 5 cells (sinking it restores 1 random universal ammo/recon charge — Cluster, Ricochet, or Flare — for the attacker)
+  - 1 Aircraft Carrier: 5 cells long
+  - 1 Battleship: 4 cells long
+  - 2 Cruisers: 3 cells long each
+  - 1 Scout Ship: 2 cells long
 
-### Đạn pháo
- - đạn thường 1x1
- - đạn chùm 3x3, dùng 1 lần
- - đạn nảy, nảy bật ngẫu nhiên thêm 2 ô chưa bắn, dùng 1 lần
+### Ammunition & Tactical Recon
+- **Standard Shell (1×1):** Unlimited charges.
+- **Cluster Missile (3×3):** Strikes up to 9 cells in a 3×3 area; 1 use per match.
+- **Ricochet Torpedo (+2):** Strikes the target cell plus 2 random unshot cells; 1 use per match.
+- **Flare Recon (3×3):** Universal tactical recon skill that checks whether any enemy unit is present in a 3×3 area without revealing exact cell positions; 1 use per match.
 
-### Chỉ huy
- - mỗi chỉ huy có tên riêng, ngoại hình (model/portrait) và 1 kỹ năng riêng hỗ trợ giúp phe mình sắp xếp đơn vị, tấn công hay phòng thủ
- - Danh sách 5 Chỉ huy & Kỹ năng:
-    - Kael Vance (Kiến Trúc Sư Hạm Đội) - Phân tách: chia một đơn vị lớn thành 2 đơn vị nhỏ hơn (đơn vị phải > 1 ô)
-    - Vespera Noctis (Bóng Ma Biển Sâu) - Thuyền ma: thêm 1 thuyền 3 ô dài vào làm mồi nhử, khi bị bắn hạ sẽ làm đối phương mất lượt
-    - Akira Sato (Bậc Thầy Cơ Động) - Di tản: di dời đơn vị chưa bị bắn hoặc chìm ra chỗ khác
-    - Lyra Chen (Mắt Thần Sonar) - Đạn dò tìm: bắn 1 phát đạn dò đơn vị địch bán kính 3x3
-    - Viktor Krane (Bóng Đêm Bắc Cực) - Sương mù: tạo 1 làn khói che bản đồ đối phương quan sát trong 2 lượt
+### Commanders
+- Each commander has a unique name, portrait/faction styling, voice lines, and 1 signature skill that assists with deployment, offense, or defense.
+- Roster of 6 Commanders & Skills:
+  - **Kael Vance (Fleet Architect)** — *Split (Deploy)*: Splits a unit larger than 1 cell into 2 smaller independent units.
+  - **Vespera Noctis (Deep-Sea Phantom)** — *Phantom Ship (Deploy)*: Adds a 3-cell decoy ship; hits register as normal hits, and destroying all 3 cells reveals the decoy and forces the opponent to lose their turn.
+  - **Trần Đại Nghĩa (Ordnance Master)** — *Sensor Traps (Deploy)*: Places up to 6 1×1 sensor traps on the opponent's grid during deployment; any trap overlapping an enemy unit (including units relocated via Evacuate) lights up to reveal it.
+  - **Akira Sato (Master of Mobility)** — *Evacuate (Battle)*: Relocates an unsunk friendly unit (even if damaged) to unshot cells, clearing previous shot traces and hiding prior hit marks until the unit is struck again.
+  - **Lyra Chen (Sonar Oracle)** — *Sonar Scan (Battle)*: Calls an AWACS flyby to scan a 3×3 area and pinpoint every unshot enemy unit cell inside it without spending your shot.
+  - **Viktor Krane (Arctic Night)** — *Arctic Fog (Battle)*: Shrouds the opponent's radar for 2 turns, clearing active tracking markers, blocking Flare Recon, and deflecting enemy shots into misses.

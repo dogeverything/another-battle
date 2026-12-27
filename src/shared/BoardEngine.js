@@ -1,20 +1,24 @@
 import { GRID_SIZE, UNIT_TEMPLATES, TOTAL_BASE_CELLS } from './constants.js';
 
 /**
- * Creates a fresh fleet of 6 base units (22 cells total)
+ * Creates a standardized unit state object from a template (or split-part spec)
  */
-export function createInitialFleet() {
-  return UNIT_TEMPLATES.map((tpl) => ({
-    id: tpl.id,
-    type: tpl.type,
-    name: tpl.name,
-    shortName: tpl.shortName,
-    size: tpl.size,
-    rotatable: tpl.rotatable,
-    isDecoy: Boolean(tpl.isDecoy),
-    isSplitPart: false,
-    shape: tpl.shape.map((pt) => ({ dx: pt.dx, dy: pt.dy })),
-    color: tpl.color,
+export function createUnitFromTemplate(tpl, overrides = {}) {
+  const shape = (overrides.shape || tpl.shape || []).map((pt) => ({
+    dx: pt.dx,
+    dy: pt.dy
+  }));
+  return {
+    id: overrides.id ?? tpl.id,
+    type: overrides.type ?? tpl.type,
+    name: overrides.name ?? tpl.name,
+    shortName: overrides.shortName ?? tpl.shortName,
+    size: overrides.size ?? tpl.size,
+    rotatable: overrides.rotatable ?? tpl.rotatable,
+    isDecoy: Boolean(overrides.isDecoy ?? tpl.isDecoy),
+    isSplitPart: Boolean(overrides.isSplitPart ?? false),
+    shape,
+    color: overrides.color ?? tpl.color,
     placed: false,
     anchorX: -1,
     anchorY: -1,
@@ -23,7 +27,22 @@ export function createInitialFleet() {
     hitCells: [],     // ["x,y"]
     isSunk: false,
     decoyRevealed: false
-  }));
+  };
+}
+
+/**
+ * Checks if a unit ID belongs to the Command Base (intact or split half)
+ */
+export function isCommandBaseId(unitId) {
+  const id = String(unitId || '');
+  return id === 'command_base' || id.startsWith('command_base_split_');
+}
+
+/**
+ * Creates a fresh fleet of 6 base units (22 cells total)
+ */
+export function createInitialFleet() {
+  return UNIT_TEMPLATES.map((tpl) => createUnitFromTemplate(tpl));
 }
 
 /**

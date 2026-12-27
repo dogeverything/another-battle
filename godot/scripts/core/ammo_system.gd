@@ -79,6 +79,79 @@ static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dicti
 		"revealedHiddenHits": revealed_hidden_hits
 	}
 
+static func _pick_fog_deflected_target(defender_board: Dictionary, target_x: int, target_y: int, r: RandomNumberGenerator) -> Dictionary:
+	var empty_unshot_other: Array = []
+	var empty_unshot_all: Array = []
+	var any_unshot: Array = []
+	for fy in range(GameConstants.GRID_SIZE):
+		for fx in range(GameConstants.GRID_SIZE):
+			var fcell: Dictionary = defender_board["cells"][fy][fx]
+			if bool(fcell["isShot"]):
+				continue
+			var pt := {"x": fx, "y": fy}
+			any_unshot.append(pt)
+			var fuid = fcell.get("unitId", null)
+			if fuid == null or String(fuid) == "":
+				empty_unshot_all.append(pt)
+				if fx != target_x or fy != target_y:
+					empty_unshot_other.append(pt)
+	var pick_pool := empty_unshot_other if not empty_unshot_other.is_empty() else (empty_unshot_all if not empty_unshot_all.is_empty() else any_unshot)
+	if pick_pool.is_empty():
+		return {}
+	return pick_pool[r.randi_range(0, pick_pool.size() - 1)]
+
+static func _collect_cluster_coords(defender_board: Dictionary, center_x: int, center_y: int, fog_deflected: bool) -> Array:
+	var coords: Array = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var cx := center_x + dx
+			var cy := center_y + dy
+			if not BoardEngine.is_in_bounds(cx, cy) or bool(defender_board["cells"][cy][cx]["isShot"]):
+				continue
+			if fog_deflected:
+				var cuid = defender_board["cells"][cy][cx].get("unitId", null)
+				if cuid != null and String(cuid) != "":
+					continue
+			coords.append({"x": cx, "y": cy})
+	if coords.is_empty() and fog_deflected and not bool(defender_board["cells"][center_y][center_x]["isShot"]):
+		coords.append({"x": center_x, "y": center_y})
+	return coords
+
+static func _collect_unshot_bounce_pool(defender_board: Dictionary, fog_deflected: bool) -> Array:
+	var pool: Array = []
+	for y in range(GameConstants.GRID_SIZE):
+		for x in range(GameConstants.GRID_SIZE):
+			var rc: Dictionary = defender_board["cells"][y][x]
+			if bool(rc["isShot"]):
+				continue
+			if fog_deflected:
+				var ruid = rc.get("unitId", null)
+				if ruid != null and String(ruid) != "":
+					continue
+			pool.append({"x": x, "y": y})
+	return pool
+
+static func _maybe_restore_skill_on_base_sunk(
+	attacker_board: Dictionary,
+	defender_board: Dictionary,
+	sunk_units: Array,
+	r: RandomNumberGenerator
+):
+	if sunk_units.is_empty():
+		return null
+	var sunk_a_base_part := false
+	for su in sunk_units:
+		if BoardEngine.is_command_base_id(String(su.get("id", ""))):
+			sunk_a_base_part = true
+			break
+	if not sunk_a_base_part:
+		return null
+
+	for u in defender_board.get("units", []):
+		if BoardEngine.is_command_base_id(String(u.get("id", ""))) and not bool(u.get("isSunk", false)):
+			return null
+	return CommanderSkills.restore_random_skill_on_base_sunk(attacker_board, r)
+
 static func resolve_fire_shot(
 	attacker_board: Dictionary,
 	defender_board: Dictionary,
@@ -102,23 +175,8 @@ static func resolve_fire_shot(
 	var eff_y := target_y
 	var fog_deflected := false
 	if int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
-		var empty_unshot_other: Array = []
-		var empty_unshot_all: Array = []
-		var any_unshot: Array = []
-		for fy in range(GameConstants.GRID_SIZE):
-			for fx in range(GameConstants.GRID_SIZE):
-				var fcell: Dictionary = defender_board["cells"][fy][fx]
-				if not bool(fcell["isShot"]):
-					var pt := {"x": fx, "y": fy}
-					any_unshot.append(pt)
-					var fuid = fcell.get("unitId", null)
-					if fuid == null or String(fuid) == "":
-						empty_unshot_all.append(pt)
-						if fx != target_x or fy != target_y:
-							empty_unshot_other.append(pt)
-		var pick_pool := empty_unshot_other if not empty_unshot_other.is_empty() else (empty_unshot_all if not empty_unshot_all.is_empty() else any_unshot)
-		if not pick_pool.is_empty():
-			var picked_fog: Dictionary = pick_pool[r.randi_range(0, pick_pool.size() - 1)]
+		var picked_fog := _pick_fog_deflected_target(defender_board, target_x, target_y, r)
+		if not picked_fog.is_empty():
 			eff_x = int(picked_fog["x"])
 			eff_y = int(picked_fog["y"])
 			fog_deflected = true
@@ -133,21 +191,7 @@ static func resolve_fire_shot(
 	elif type == GameConstants.AMMO_CLUSTER:
 		if int(attacker_board["ammo"].get("CLUSTER", 0)) <= 0:
 			return {"valid": false, "reason": "Đã hết Tên Lửa 3x3!"}
-
-		var cluster_coords: Array = []
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				var cx := eff_x + dx
-				var cy := eff_y + dy
-				if BoardEngine.is_in_bounds(cx, cy) and not bool(defender_board["cells"][cy][cx]["isShot"]):
-					if fog_deflected:
-						var cuid = defender_board["cells"][cy][cx].get("unitId", null)
-						if cuid != null and String(cuid) != "":
-							continue
-					cluster_coords.append({"x": cx, "y": cy})
-		if cluster_coords.is_empty() and fog_deflected and not bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
-			cluster_coords.append({"x": eff_x, "y": eff_y})
-
+		var cluster_coords := _collect_cluster_coords(defender_board, eff_x, eff_y, fog_deflected)
 		if cluster_coords.is_empty():
 			return {"valid": false, "reason": "Toàn bộ vùng 3x3 này đều đã bị bắn!"}
 
@@ -170,17 +214,7 @@ static func resolve_fire_shot(
 			primary_res["bounceIndex"] = 0
 			impacts.append(primary_res)
 
-		var unshot_pool: Array = []
-		for y in range(GameConstants.GRID_SIZE):
-			for x in range(GameConstants.GRID_SIZE):
-				var rc: Dictionary = defender_board["cells"][y][x]
-				if not bool(rc["isShot"]):
-					if fog_deflected:
-						var ruid = rc.get("unitId", null)
-						if ruid != null and String(ruid) != "":
-							continue
-					unshot_pool.append({"x": x, "y": y})
-
+		var unshot_pool := _collect_unshot_bounce_pool(defender_board, fog_deflected)
 		for b in range(1, 3):
 			if unshot_pool.is_empty():
 				break
@@ -206,25 +240,7 @@ static func resolve_fire_shot(
 			revealed_decoys.append(imp["decoyRevealed"])
 
 	var game_over := BoardEngine.is_fleet_defeated(defender_board)
-
-	# If defender's Command Base (whole or BOTH split parts) was fully sunk on this shot, restore 1 random skill for attacker
-	var restored_skill = null
-	if not game_over and not sunk_units.is_empty():
-		var sunk_a_base_part := false
-		for su in sunk_units:
-			var su_id := String(su.get("id", ""))
-			if su_id == "command_base" or su_id.begins_with("command_base_split_"):
-				sunk_a_base_part = true
-				break
-		if sunk_a_base_part:
-			var all_base_parts_sunk := true
-			for u in defender_board.get("units", []):
-				var uid := String(u.get("id", ""))
-				if (uid == "command_base" or uid.begins_with("command_base_split_")) and not bool(u.get("isSunk", false)):
-					all_base_parts_sunk = false
-					break
-			if all_base_parts_sunk:
-				restored_skill = CommanderSkills.restore_random_skill_on_base_sunk(attacker_board, r)
+	var restored_skill = null if game_over else _maybe_restore_skill_on_base_sunk(attacker_board, defender_board, sunk_units, r)
 
 	if fog_deflected and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
 		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)

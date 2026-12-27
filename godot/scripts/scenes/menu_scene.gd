@@ -1,7 +1,5 @@
 extends Node
 
-const RadarOverlayWidgetScript := preload("res://scripts/ui/radar_overlay_widget.gd")
-
 var _stage: DioramaStage3D
 var _mute_btn: Button
 var _fx_timer: float = 1.8
@@ -59,7 +57,7 @@ func _build_ui() -> void:
 	root.add_child(_mute_btn)
 
 	# Top-Right Minimalist Live Radar Disc
-	var radar: Control = RadarOverlayWidgetScript.new()
+	var radar := RadarOverlayWidget.new()
 	radar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	radar.offset_left = -152
 	radar.offset_right = -22
@@ -98,7 +96,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(btn_pve, ThemeHelper.COL_CYAN, true)
 	btn_pve.pressed.connect(func() -> void:
 		GameState.reset_match(GameConstants.MODE_PVE_AI)
-		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 	)
 	vbox.add_child(btn_pve)
 
@@ -109,7 +107,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(btn_local, ThemeHelper.COL_AMBER, false)
 	btn_local.pressed.connect(func() -> void:
 		GameState.reset_match(GameConstants.MODE_LOCAL_PVP)
-		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 	)
 	vbox.add_child(btn_local)
 
@@ -120,7 +118,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(btn_online, ThemeHelper.COL_PURPLE, false)
 	btn_online.pressed.connect(func() -> void:
 		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
-		GameState.go_to_scene("res://scenes/lobby_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_LOBBY)
 	)
 	vbox.add_child(btn_online)
 

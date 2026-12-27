@@ -1,6 +1,7 @@
 extends Node
 
 var _selected_id: String = ""
+var _card_order: Array[String] = []
 var _cards: Dictionary = {}
 var _random_card: PanelContainer = null
 var _cards_scroll: ScrollContainer
@@ -29,6 +30,8 @@ var _stat_bars: Dictionary = {}
 var _stat_val_lbls: Dictionary = {}
 var _confirm_btn: Button
 var _return_btn: Button
+var _prev_btn: Button
+var _next_btn: Button
 
 var _origin_card: PanelContainer = null
 var _origin_rect: Rect2 = Rect2()
@@ -37,11 +40,35 @@ var _hover_tweens: Dictionary = {}
 func _ready() -> void:
 	_selecting_player = 0
 	_build_ui()
+	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		NetworkManager.message_received.connect(_on_net_message)
+		NetworkManager.disconnected.connect(_on_net_disconnected)
+
+func _exit_tree() -> void:
+	if NetworkManager.message_received.is_connected(_on_net_message):
+		NetworkManager.message_received.disconnect(_on_net_message)
+	if NetworkManager.disconnected.is_connected(_on_net_disconnected):
+		NetworkManager.disconnected.disconnect(_on_net_disconnected)
+
+func _on_net_message(msg_type: String, payload: Dictionary) -> void:
+	if msg_type == "OPPONENT_LEFT" and _hint_lbl != null:
+		_hint_lbl.text = "⚠ " + String(payload.get("message", "Đối phương đã rời khỏi phòng!"))
+		_hint_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
+
+func _on_net_disconnected() -> void:
+	if _hint_lbl != null:
+		_hint_lbl.text = "⚠ Mất kết nối tới máy chủ! Hãy quay lại Menu."
+		_hint_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE and _overlay_root != null and _overlay_root.visible and not _animating:
-			_close_detail_view()
+		if _overlay_root != null and _overlay_root.visible and not _animating:
+			if event.keycode == KEY_ESCAPE:
+				_close_detail_view()
+			elif event.keycode == KEY_LEFT:
+				_switch_detail_card(-1)
+			elif event.keycode == KEY_RIGHT:
+				_switch_detail_card(1)
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
@@ -93,8 +120,7 @@ func _build_ui() -> void:
 	back_btn.custom_minimum_size = Vector2(110, 42)
 	ThemeHelper.style_button(back_btn, ThemeHelper.COL_BRASS, false)
 	back_btn.pressed.connect(func() -> void:
-		NetworkManager.disconnect_from_server(false)
-		GameState.go_to_scene("res://scenes/menu_scene.tscn")
+		GameState.return_to_menu(true)
 	)
 	top_bar.add_child(back_btn)
 
@@ -119,14 +145,17 @@ func _build_ui() -> void:
 	_cards_row.add_theme_constant_override("separation", 14)
 	_cards_scroll.add_child(_cards_row)
 
+	_card_order.clear()
 	_random_card = _create_random_card(true)
 	_cards_row.add_child(_random_card)
 	_cards["__RANDOM__"] = _random_card
+	_card_order.append("__RANDOM__")
 
 	for cmd_id in GameConstants.COMMANDER_ORDER:
 		var card := _create_commander_card(cmd_id, true)
 		_cards_row.add_child(card)
 		_cards[cmd_id] = card
+		_card_order.append(String(cmd_id))
 
 	# Build Spotlight Detail Overlay (hidden until a card is clicked)
 	_build_detail_overlay()
@@ -504,13 +533,36 @@ func _build_detail_overlay() -> void:
 	_confirm_btn.pressed.connect(_on_confirm)
 	btn_row.add_child(_confirm_btn)
 
-func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
-	_animating = true
-	_selected_id = cmd_id
-	_origin_card = card
-	card.scale = Vector2.ONE
-	_origin_rect = card.get_global_rect()
+	# Left / Right Quick-Switch Arrow Buttons flanking the detail view
+	_prev_btn = Button.new()
+	_prev_btn.text = "◀"
+	_prev_btn.tooltip_text = "Chỉ huy trước [←]"
+	_prev_btn.custom_minimum_size = Vector2(54, 92)
+	_prev_btn.size = Vector2(54, 92)
+	_prev_btn.add_theme_font_size_override("font_size", 24)
+	_prev_btn.z_index = 10
+	ThemeHelper.style_button(_prev_btn, ThemeHelper.COL_BRASS, false)
+	_prev_btn.pressed.connect(func() -> void:
+		if not _animating:
+			_switch_detail_card(-1)
+	)
+	_overlay_root.add_child(_prev_btn)
 
+	_next_btn = Button.new()
+	_next_btn.text = "▶"
+	_next_btn.tooltip_text = "Chỉ huy tiếp theo [→]"
+	_next_btn.custom_minimum_size = Vector2(54, 92)
+	_next_btn.size = Vector2(54, 92)
+	_next_btn.add_theme_font_size_override("font_size", 24)
+	_next_btn.z_index = 10
+	ThemeHelper.style_button(_next_btn, ThemeHelper.COL_BRASS, false)
+	_next_btn.pressed.connect(func() -> void:
+		if not _animating:
+			_switch_detail_card(1)
+	)
+	_overlay_root.add_child(_next_btn)
+
+func _populate_detail_content(cmd_id: String) -> Dictionary:
 	var is_random := (cmd_id == "__RANDOM__")
 	var accent: Color = ThemeHelper.COL_BRASS
 	var stats: Dictionary = {"difficulty": "Ngẫu nhiên", "difficultyStars": 3, "attack": 50, "defense": 50, "tactics": 50}
@@ -547,12 +599,56 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	_detail_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.10, 0.18, 0.97), accent, 16, 2))
 	ThemeHelper.style_button(_confirm_btn, accent, true)
 
-	# Reset stat bars to 0 before animated fill
 	for key in _stat_bars.keys():
 		(_stat_bars[key] as ProgressBar).value = 0.0
 		(_stat_val_lbls[key] as Label).text = "" if is_random else "0"
 
-	# Hide original card while spotlight copy flies out of its slot inside a plain Control wrapper
+	return {"is_random": is_random, "accent": accent, "stats": stats}
+
+func _compute_detail_layout() -> Dictionary:
+	var vp := _overlay_root.size
+	if vp.x < 100.0 or vp.y < 100.0:
+		vp = get_viewport().get_visible_rect().size
+	var total_w := minf(vp.x - 148.0, 1080.0)
+	var panel_h := minf(vp.y - 52.0, 610.0)
+	var start_x := (vp.x - total_w) * 0.5
+	var start_y := (vp.y - panel_h) * 0.5
+	var spotlight_w := minf(310.0, total_w * 0.31)
+	var detail_w := total_w - spotlight_w - 20.0
+	var nav_y := start_y + (panel_h - 92.0) * 0.5
+	return {
+		"spotlight_pos": Vector2(start_x, start_y),
+		"spotlight_size": Vector2(spotlight_w, panel_h),
+		"detail_pos": Vector2(start_x + spotlight_w + 20.0, start_y),
+		"detail_size": Vector2(detail_w, panel_h),
+		"prev_pos": Vector2(maxf(12.0, start_x - 68.0), nav_y),
+		"next_pos": Vector2(minf(vp.x - 66.0, start_x + total_w + 14.0), nav_y)
+	}
+
+func _animate_stat_bars(tw: Tween, stats: Dictionary, duration: float = 0.52) -> void:
+	for key in _stat_bars.keys():
+		var target_val := float(stats.get(key, 75))
+		var pb: ProgressBar = _stat_bars[key]
+		var vl: Label = _stat_val_lbls[key]
+		tw.tween_method(func(v: float) -> void:
+			if is_instance_valid(pb):
+				pb.value = v
+			if is_instance_valid(vl):
+				vl.text = str(int(round(v)))
+		, 0.0, target_val, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
+	_animating = true
+	_selected_id = cmd_id
+	_origin_card = card
+	card.scale = Vector2.ONE
+	_origin_rect = card.get_global_rect()
+
+	var info := _populate_detail_content(cmd_id)
+	var is_random := bool(info["is_random"])
+	var accent: Color = info["accent"]
+	var stats: Dictionary = info["stats"]
+
 	card.modulate.a = 0.0
 
 	if _flying_holder != null and is_instance_valid(_flying_holder):
@@ -569,24 +665,21 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	_flying_card.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flying_holder.add_child(_flying_card)
 
-	var vp := _overlay_root.size
-	if vp.x < 100.0 or vp.y < 100.0:
-		vp = get_viewport().get_visible_rect().size
-	var total_w := minf(vp.x - 64.0, 1080.0)
-	var panel_h := minf(vp.y - 52.0, 610.0)
-	var start_x := (vp.x - total_w) * 0.5
-	var start_y := (vp.y - panel_h) * 0.5
+	var lay := _compute_detail_layout()
+	var spotlight_pos: Vector2 = lay["spotlight_pos"]
+	var spotlight_size: Vector2 = lay["spotlight_size"]
+	var detail_target_pos: Vector2 = lay["detail_pos"]
+	var detail_size: Vector2 = lay["detail_size"]
 
-	var spotlight_w := minf(310.0, total_w * 0.31)
-	var spotlight_pos := Vector2(start_x, start_y)
-	var spotlight_size := Vector2(spotlight_w, panel_h)
-
-	var detail_w := total_w - spotlight_w - 20.0
-	var detail_target_pos := Vector2(start_x + spotlight_w + 20.0, start_y)
-	_detail_panel.custom_minimum_size = Vector2(detail_w, panel_h)
-	_detail_panel.size = Vector2(detail_w, panel_h)
+	_detail_panel.custom_minimum_size = detail_size
+	_detail_panel.size = detail_size
 	_detail_panel.position = detail_target_pos + Vector2(64.0, 0.0)
 	_detail_panel.modulate = Color(1, 1, 1, 0)
+
+	_prev_btn.position = lay["prev_pos"]
+	_next_btn.position = lay["next_pos"]
+	_prev_btn.modulate.a = 0.0
+	_next_btn.modulate.a = 0.0
 
 	_backdrop.modulate = Color(1, 1, 1, 0)
 	_overlay_root.visible = true
@@ -596,29 +689,101 @@ func _open_detail_view(cmd_id: String, card: PanelContainer) -> void:
 	else:
 		AudioManager.play_commander_voice(cmd_id, "select")
 
-	# Animate backdrop fade + card glide to spotlight + dossier slide-in + stat bars filling!
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(_backdrop, "modulate:a", 1.0, 0.26)
+	tw.tween_property(_prev_btn, "modulate:a", 1.0, 0.26)
+	tw.tween_property(_next_btn, "modulate:a", 1.0, 0.26)
 	tw.tween_property(_flying_holder, "position", spotlight_pos, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_flying_holder, "size", spotlight_size, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_detail_panel, "position", detail_target_pos, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_detail_panel, "modulate:a", 1.0, 0.28)
 
 	if not is_random:
-		for key in _stat_bars.keys():
-			var target_val := float(stats.get(key, 75))
-			var pb: ProgressBar = _stat_bars[key]
-			var vl: Label = _stat_val_lbls[key]
-			tw.tween_method(func(v: float) -> void:
-				if is_instance_valid(pb):
-					pb.value = v
-				if is_instance_valid(vl):
-					vl.text = str(int(round(v)))
-			, 0.0, target_val, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_animate_stat_bars(tw, stats, 0.52)
 
 	await tw.finished
 	_animating = false
+
+func _switch_detail_card(delta: int) -> void:
+	if _animating or not _overlay_root.visible or _card_order.is_empty():
+		return
+	var cur_idx := _card_order.find(_selected_id)
+	if cur_idx == -1:
+		return
+	_animating = true
+
+	var next_idx := posmod(cur_idx + delta, _card_order.size())
+	var next_id := _card_order[next_idx]
+	var next_card: PanelContainer = _cards.get(next_id, null)
+
+	if _origin_card != null and is_instance_valid(_origin_card):
+		_origin_card.modulate.a = 1.0
+
+	_selected_id = next_id
+	_origin_card = next_card
+	if next_card != null and is_instance_valid(next_card):
+		next_card.scale = Vector2.ONE
+		next_card.modulate.a = 0.0
+		_ensure_card_visible_in_scroll(next_card)
+		_origin_rect = next_card.get_global_rect()
+
+	var info := _populate_detail_content(next_id)
+	var is_random := bool(info["is_random"])
+	var accent: Color = info["accent"]
+	var stats: Dictionary = info["stats"]
+	var lay := _compute_detail_layout()
+	var spotlight_pos: Vector2 = lay["spotlight_pos"]
+	var spotlight_size: Vector2 = lay["spotlight_size"]
+	var detail_pos: Vector2 = lay["detail_pos"]
+
+	if _flying_holder != null and is_instance_valid(_flying_holder):
+		_flying_holder.queue_free()
+	_flying_holder = Control.new()
+	_flying_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flying_holder.size = spotlight_size
+	var slide_dir := float(signi(delta))
+	_flying_holder.position = spotlight_pos + Vector2(slide_dir * 42.0, 0.0)
+	_flying_holder.modulate.a = 0.0
+	_overlay_root.add_child(_flying_holder)
+
+	_flying_card = _create_random_card(false) if is_random else _create_commander_card(next_id, false)
+	_flying_card.add_theme_stylebox_override("panel", _make_card_style(accent, true))
+	_flying_card.custom_minimum_size = Vector2.ZERO
+	_flying_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flying_holder.add_child(_flying_card)
+
+	_detail_panel.position = detail_pos + Vector2(slide_dir * 28.0, 0.0)
+	_detail_panel.modulate.a = 0.25
+
+	if is_random:
+		AudioManager.play_sfx("splash", 1.8, -12.0)
+	else:
+		AudioManager.play_commander_voice(next_id, "select")
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_flying_holder, "position", spotlight_pos, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_flying_holder, "modulate:a", 1.0, 0.20)
+	tw.tween_property(_detail_panel, "position", detail_pos, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_detail_panel, "modulate:a", 1.0, 0.20)
+	if not is_random:
+		_animate_stat_bars(tw, stats, 0.42)
+
+	await tw.finished
+	_animating = false
+
+func _ensure_card_visible_in_scroll(card: PanelContainer) -> void:
+	if _cards_scroll == null or card == null:
+		return
+	var card_left := card.position.x
+	var card_right := card_left + card.size.x
+	var view_left := float(_cards_scroll.scroll_horizontal)
+	var view_right := view_left + _cards_scroll.size.x
+	if card_left < view_left:
+		_cards_scroll.scroll_horizontal = maxi(0, int(card_left))
+	elif card_right > view_right:
+		_cards_scroll.scroll_horizontal = maxi(0, int(card_right - _cards_scroll.size.x))
 
 func _close_detail_view() -> void:
 	if _animating or not _overlay_root.visible:
@@ -634,6 +799,8 @@ func _close_detail_view() -> void:
 	tw.tween_property(_detail_panel, "position:x", _detail_panel.position.x + 64.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(_detail_panel, "modulate:a", 0.0, 0.20)
 	tw.tween_property(_backdrop, "modulate:a", 0.0, 0.28)
+	tw.tween_property(_prev_btn, "modulate:a", 0.0, 0.18)
+	tw.tween_property(_next_btn, "modulate:a", 0.0, 0.18)
 	if _flying_holder != null and is_instance_valid(_flying_holder):
 		tw.tween_property(_flying_holder, "position", target_rect.position, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_property(_flying_holder, "size", target_rect.size, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -689,7 +856,7 @@ func _on_confirm() -> void:
 		GameState.commander_was_random[0] = is_random
 		GameState.commanders[1] = TacticalAI.pick_ai_commander()
 		GameState.active_setup_player = 0
-		GameState.go_to_scene("res://scenes/deploy_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_DEPLOY)
 
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		GameState.commanders[_selecting_player] = final_id
@@ -700,7 +867,7 @@ func _on_confirm() -> void:
 			await _close_detail_view()
 		else:
 			GameState.active_setup_player = 0
-			GameState.go_to_scene("res://scenes/deploy_scene.tscn")
+			GameState.go_to_scene(GameConstants.SCENE_DEPLOY)
 
 	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		var my_idx := GameState.get_my_index()
@@ -708,4 +875,4 @@ func _on_confirm() -> void:
 		GameState.commander_was_random[my_idx] = is_random
 		NetworkManager.send_message("SELECT_COMMANDER", {"commanderId": final_id})
 		GameState.active_setup_player = my_idx
-		GameState.go_to_scene("res://scenes/deploy_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_DEPLOY)

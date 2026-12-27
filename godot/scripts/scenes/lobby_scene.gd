@@ -120,8 +120,7 @@ func _build_ui() -> void:
 	back_btn.text = "← Menu"
 	ThemeHelper.style_button(back_btn, ThemeHelper.COL_BRASS, false)
 	back_btn.pressed.connect(func() -> void:
-		NetworkManager.disconnect_from_server(false)
-		GameState.go_to_scene("res://scenes/menu_scene.tscn")
+		GameState.return_to_menu(false)
 	)
 	header.add_child(back_btn)
 
@@ -639,7 +638,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 			await get_tree().create_timer(1.35).timeout
 			if not is_inside_tree():
 				return
-		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 
 	elif msg_type == "OPPONENT_LEFT":
 		_last_room_players_count = 0

@@ -86,8 +86,8 @@ func _initialize() -> void:
 	var atk_restored_ok := false
 	if restored is Dictionary and not restored.is_empty():
 		var rid := String(restored.get("skillId", ""))
-		atk_restored_ok = (not bool(b_cb_atk["skillUsed"])) if rid == "COMMANDER_SKILL" else (int(b_cb_atk["ammo"].get(rid, 0)) == 1)
-	_assert(atk_restored_ok, "Sinking Command Base restores 1 random skill on attacker board")
+		atk_restored_ok = rid != "COMMANDER_SKILL" and int(b_cb_atk["ammo"].get(rid, 0)) == 1 and bool(b_cb_atk["skillUsed"])
+	_assert(atk_restored_ok, "Sinking Command Base restores 1 random universal skill only (never commander skill)")
 
 	# 4a3. Split Command Base: reward triggers ONLY after BOTH split parts are sunk
 	var b_scb_atk := BoardEngine.create_player_board("SONAR")

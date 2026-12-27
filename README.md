@@ -1,34 +1,34 @@
-# Another Battle — Sa Bàn Hải Chiến Chiến Thuật 3D (Godot 4)
+# Another Battle — 3D Tactical Naval Warfare Diorama (Godot 4)
 
-Game chiến thuật hải chiến theo lượt (10×10, 6 đơn vị = 22 ô, 3 loại đạn pháo, 5 Chỉ huy với kỹ năng riêng), hỗ trợ **PvE AI**, **Local PvP** và **Online / LAN PvP**.
+A turn-based tactical naval warfare game (10×10 grid, 6 units = 22 cells, 3 ammo types + Flare Recon, and 6 Commanders with unique skills), supporting **PvE AI**, **Local PvP**, and **Online / LAN PvP**.
 
-## Cấu trúc dự án
-- `godot/` — Client game 3D Stylized Naval War-Room Diorama (Godot 4.7.2, GL Compatibility / WebGL 2).
-- `server/index.js` — Máy chủ WebSocket (`ws`) xử lý phòng chờ, Fog of War và đồng bộ trận đấu Online/LAN PvP.
-- `src/shared/` — Logic lõi dùng chung cho máy chủ WebSocket và unit tests (`npm test`).
+## Project Structure
+- `godot/` — 3D Stylized Naval War-Room Diorama game client (Godot 4.7.2, GL Compatibility / WebGL 2).
+- `server/` — WebSocket multiplayer server (`ws`) handling matchmaking, lobbies, Fog of War serialization, turn timers, and Online/LAN PvP sync (`index.js`, `roomManager.js`, `boardSerializer.js`).
+- `src/shared/` — Shared core game logic used by the WebSocket server and unit tests (`npm test`).
 
 ---
 
-## 1. Chơi Local / Mạng LAN
-1. **Chạy WebSocket server** (chỉ cần khi chơi Online/LAN PvP):
+## 1. Playing Locally / Over LAN
+1. **Start the WebSocket server** (only required for Online/LAN PvP):
    ```bash
    npm install
    npm run dev:server
    ```
-   Server sẽ tự in địa chỉ `Local: ws://127.0.0.1:3006` và `LAN: ws://<IP_MAY_BAN>:3006`.
-2. **Mở game:** Mở `godot/project.godot` trong Godot 4.7.2 rồi bấm **F5** (hoặc Export `Windows Desktop` ra `builds/AnotherBattle.exe` để gửi cho máy 2).
+   The server will print both `Local: ws://127.0.0.1:3006` and `LAN: ws://<YOUR_IP>:3006`.
+2. **Launch the game:** Open `godot/project.godot` in Godot 4.7.2 and press **F5** (or export `Windows Desktop` to `builds/AnotherBattle.exe` to share with a second machine).
 
 ---
 
-## 2. Deploy Chơi Online (GitHub Pages + Render.com)
+## 2. Deploying Online (GitHub Pages + Render.com)
 
-### Bước A: Deploy WebSocket Server lên Render.com (Miễn phí)
-1. Push repo này lên GitHub (nhánh `main`).
-2. Vào [Render.com](https://render.com) → **New → Blueprint** (hoặc **Web Service**) → chọn repo GitHub này.
-3. Render sẽ tự đọc file `render.yaml` và deploy `server/index.js`.
-4. Sau khi deploy xong, copy URL của bạn (ví dụ `wss://another-battle-ws.onrender.com`) và cập nhật vào `DEFAULT_WEB_SERVER_URL` trong `godot/scripts/autoload/network_manager.gd` (hoặc nhập trực tiếp vào ô `Server:` trong màn hình Lobby).
+### Step A: Deploy the WebSocket Server to Render.com (Free)
+1. Push this repository to GitHub (branch `main`).
+2. Go to [Render.com](https://render.com) → **New → Blueprint** (or **Web Service**) → select this GitHub repository.
+3. Render automatically reads `render.yaml` and deploys `server/index.js`.
+4. Once deployed, copy your server URL (e.g., `wss://another-battle-ws.onrender.com`) and update `DEFAULT_WEB_SERVER_URL` in `godot/scripts/autoload/network_manager.gd` (or enter it directly in the `Server:` field on the Lobby screen).
 
-### Bước B: Tự động Deploy Game lên GitHub Pages
-1. Vào GitHub Repo → **Settings → Pages → Build and deployment → Source** → chọn **GitHub Actions**.
-2. Mỗi lần push lên nhánh `main`, workflow `.github/workflows/deploy-pages.yml` sẽ tự động export bản Godot Web (HTML5) và xuất bản lên GitHub Pages.
-3. Mở link GitHub Pages trên trình duyệt để chơi ngay (PvE, Local PvP và Online PvP qua `wss://...`).
+### Step B: Auto-Deploy the Web Client to GitHub Pages
+1. Open your GitHub repository → **Settings → Pages → Build and deployment → Source** → select **GitHub Actions**.
+2. On every push to `main`, `.github/workflows/deploy-pages.yml` automatically exports the Godot Web (HTML5) build and publishes it to GitHub Pages.
+3. Open the GitHub Pages URL in a browser to play (PvE, Local PvP, and Online PvP via `wss://...`).

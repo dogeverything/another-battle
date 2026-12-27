@@ -1,8 +1,12 @@
 extends Node
 
 var _stage: DioramaStage3D
+var _result_card: PanelContainer
+var _review_overlay: Control
 var _rematch_btn: Button
 var _status_lbl: Label
+var _reviewing_boards: bool = false
+var _dual_board_loaded: bool = false
 
 func _ready() -> void:
 	AudioManager.play_bgm("menu")
@@ -33,6 +37,11 @@ func _exit_tree() -> void:
 	if NetworkManager.message_received.is_connected(_on_net_message):
 		NetworkManager.message_received.disconnect(_on_net_message)
 
+func _unhandled_input(event: InputEvent) -> void:
+	if _reviewing_boards and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_set_review_mode(false)
+
 func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -41,20 +50,20 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	var card := PanelContainer.new()
+	_result_card = PanelContainer.new()
 	var border_col := ThemeHelper.COL_CYAN if i_won else ThemeHelper.COL_CRIMSON
-	card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), border_col, 12, 3))
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.offset_left = -280
-	card.offset_right = 280
-	card.offset_top = -245
-	card.offset_bottom = 245
-	root.add_child(card)
+	_result_card.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), border_col, 12, 3))
+	_result_card.set_anchors_preset(Control.PRESET_CENTER)
+	_result_card.offset_left = -280
+	_result_card.offset_right = 280
+	_result_card.offset_top = -270
+	_result_card.offset_bottom = 270
+	root.add_child(_result_card)
 
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 14)
-	card.add_child(v)
+	v.add_theme_constant_override("separation", 12)
+	_result_card.add_child(v)
 
 	# 1. Tiêu đề (có biến thể đặc biệt khi thắng áp đảo / thua trắng)
 	var my_idx := GameState.get_my_index()
@@ -147,6 +156,14 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	_status_lbl.visible = false
 	v.add_child(_status_lbl)
 
+	var review_btn := Button.new()
+	review_btn.text = "🗺  XEM LẠI THẾ TRẬN 2 BÊN"
+	review_btn.custom_minimum_size = Vector2(412, 44)
+	review_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ThemeHelper.style_button(review_btn, ThemeHelper.COL_AMBER, false)
+	review_btn.pressed.connect(func() -> void: _set_review_mode(true))
+	v.add_child(review_btn)
+
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 12)
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -164,10 +181,70 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	menu_btn.custom_minimum_size = Vector2(200, 48)
 	ThemeHelper.style_button(menu_btn, ThemeHelper.COL_BRASS, false)
 	menu_btn.pressed.connect(func() -> void:
-		NetworkManager.disconnect_from_server(false)
-		GameState.go_to_scene("res://scenes/menu_scene.tscn")
+		GameState.return_to_menu(false)
 	)
 	btn_row.add_child(menu_btn)
+
+	# Full-board review overlay (hidden until user clicks "Xem lại thế trận 2 bên")
+	_review_overlay = Control.new()
+	_review_overlay.visible = false
+	_review_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_review_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_review_overlay)
+
+	var top_pill := PanelContainer.new()
+	top_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_pill.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.92), ThemeHelper.COL_BRASS, 10, 2))
+	top_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top_pill.offset_left = -330
+	top_pill.offset_right = 330
+	top_pill.offset_top = 14
+	top_pill.offset_bottom = 62
+	_review_overlay.add_child(top_pill)
+
+	var top_title := "THẾ TRẬN CUỐI TRẬN — %s (TRÁI)  |  %s (PHẢI)" % [lbl_side_a.to_upper(), lbl_side_b.to_upper()]
+	var top_lbl := ThemeHelper.make_label(top_title, 15, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	top_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	top_pill.add_child(top_lbl)
+
+	var back_bar := PanelContainer.new()
+	back_bar.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.05, 0.09, 0.16, 0.94), ThemeHelper.COL_CYAN, 12, 2))
+	back_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	back_bar.offset_left = -210
+	back_bar.offset_right = 210
+	back_bar.offset_top = -82
+	back_bar.offset_bottom = -16
+	_review_overlay.add_child(back_bar)
+
+	var back_btn := Button.new()
+	back_btn.text = "←  QUAY LẠI BẢNG KẾT QUẢ [Esc]"
+	back_btn.custom_minimum_size = Vector2(360, 46)
+	ThemeHelper.style_button(back_btn, ThemeHelper.COL_CYAN, true)
+	back_btn.pressed.connect(func() -> void: _set_review_mode(false))
+	back_bar.add_child(back_btn)
+
+func _set_review_mode(active: bool) -> void:
+	_reviewing_boards = active
+	if active and not _dual_board_loaded:
+		_dual_board_loaded = true
+		var my_idx := GameState.get_my_index()
+		var en_idx := 1 - my_idx
+		_stage.setup_layout(DioramaStage3D.StageLayout.DUAL_BATTLE)
+		_stage.allied_board.set_focus_dimmed(false, true)
+		_stage.enemy_board.set_focus_dimmed(false, true)
+		var p_title := "HẠM ĐỘI P1" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "HẠM ĐỘI TA"
+		var e_title := "VÙNG BIỂN P2" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "VÙNG BIỂN ĐỊCH"
+		_stage.allied_board.configure(false, p_title, true)
+		_stage.enemy_board.configure(true, e_title, true)
+		if GameState.boards[my_idx] is Dictionary and not GameState.boards[my_idx].is_empty():
+			_stage.allied_board.sync_from_board(GameState.boards[my_idx], true, false)
+		if GameState.boards[en_idx] is Dictionary and not GameState.boards[en_idx].is_empty():
+			_stage.enemy_board.sync_from_board(GameState.boards[en_idx], true, false)
+
+	if _result_card != null:
+		_result_card.visible = not active
+	if _review_overlay != null:
+		_review_overlay.visible = active
 
 func _on_rematch() -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
@@ -180,7 +257,7 @@ func _on_rematch() -> void:
 	else:
 		var mode := GameState.game_mode
 		GameState.reset_match(mode)
-		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "MATCH_STARTED":
@@ -190,7 +267,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
 		GameState.online_room_code = saved_room
 		GameState.online_player_index = saved_idx
-		GameState.go_to_scene("res://scenes/commander_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 	elif msg_type == "OPPONENT_LEFT":
 		if _rematch_btn != null:
 			_rematch_btn.disabled = true

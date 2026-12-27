@@ -1,32 +1,39 @@
 class_name BoardEngine
 extends RefCounted
 
+static func create_unit_from_template(tpl: Dictionary, overrides: Dictionary = {}) -> Dictionary:
+	var raw_shape: Array = overrides.get("shape", tpl.get("shape", []))
+	var shape_copy: Array = []
+	for pt in raw_shape:
+		shape_copy.append({"dx": int(pt["dx"]), "dy": int(pt["dy"])})
+	return {
+		"id": String(overrides.get("id", tpl.get("id", ""))),
+		"type": String(overrides.get("type", tpl.get("type", "ship"))),
+		"name": String(overrides.get("name", tpl.get("name", ""))),
+		"shortName": String(overrides.get("shortName", tpl.get("shortName", ""))),
+		"size": int(overrides.get("size", tpl.get("size", 1))),
+		"rotatable": bool(overrides.get("rotatable", tpl.get("rotatable", true))),
+		"isDecoy": bool(overrides.get("isDecoy", tpl.get("isDecoy", false))),
+		"isSplitPart": bool(overrides.get("isSplitPart", false)),
+		"shape": shape_copy,
+		"color": int(overrides.get("color", tpl.get("color", 0x00b4d8))),
+		"placed": false,
+		"anchorX": -1,
+		"anchorY": -1,
+		"orientation": "H",
+		"cells": [],
+		"hitCells": [],
+		"isSunk": false,
+		"decoyRevealed": false
+	}
+
+static func is_command_base_id(unit_id: String) -> bool:
+	return unit_id == "command_base" or unit_id.begins_with("command_base_split_")
+
 static func create_initial_fleet() -> Array:
 	var fleet: Array = []
 	for tpl in GameConstants.UNIT_TEMPLATES:
-		var shape_copy: Array = []
-		for pt in tpl["shape"]:
-			shape_copy.append({"dx": int(pt["dx"]), "dy": int(pt["dy"])})
-		fleet.append({
-			"id": String(tpl["id"]),
-			"type": String(tpl["type"]),
-			"name": String(tpl["name"]),
-			"shortName": String(tpl["shortName"]),
-			"size": int(tpl["size"]),
-			"rotatable": bool(tpl["rotatable"]),
-			"isDecoy": bool(tpl.get("isDecoy", false)),
-			"isSplitPart": false,
-			"shape": shape_copy,
-			"color": int(tpl["color"]),
-			"placed": false,
-			"anchorX": -1,
-			"anchorY": -1,
-			"orientation": "H",
-			"cells": [],
-			"hitCells": [],
-			"isSunk": false,
-			"decoyRevealed": false
-		})
+		fleet.append(create_unit_from_template(tpl))
 	return fleet
 
 static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary:

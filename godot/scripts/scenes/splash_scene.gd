@@ -85,7 +85,7 @@ func _ready() -> void:
 	# Stage 2: Pre-warm 3D shaders, shared meshes & procedural noise across frames
 	_status_lbl.text = "ĐANG KHỞI TẠO SHADER & SA BÀN 3D..."
 	DioramaBoard3D.prewarm_shared_resources()
-	DioramaStage3D._ensure_vfx_meshes()
+	DioramaStage3D.prewarm_shared_resources()
 	await get_tree().process_frame
 
 	for res_path in [
@@ -103,10 +103,10 @@ func _ready() -> void:
 	# Stage 3: Pre-warm core scenes into GameState._scene_cache
 	_status_lbl.text = "ĐANG NẠP CÁC MÀN CHƠI..."
 	for spath in [
-		"res://scenes/menu_scene.tscn",
-		"res://scenes/commander_scene.tscn",
-		"res://scenes/deploy_scene.tscn",
-		"res://scenes/battle_scene.tscn"
+		GameConstants.SCENE_MENU,
+		GameConstants.SCENE_COMMANDER,
+		GameConstants.SCENE_DEPLOY,
+		GameConstants.SCENE_BATTLE
 	]:
 		var ps := load(spath)
 		if ps is PackedScene:
@@ -133,9 +133,9 @@ func _ready() -> void:
 	await tw_out.finished
 	if GameState.pending_invite_room_code != "":
 		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
-		GameState.go_to_scene("res://scenes/lobby_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_LOBBY)
 	else:
-		GameState.go_to_scene("res://scenes/menu_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_MENU)
 
 func _set_progress(v: float) -> void:
 	if _progress_bar != null:

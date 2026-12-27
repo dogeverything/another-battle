@@ -29,7 +29,7 @@ static func use_splitter_skill(board: Dictionary, target_unit_id: String) -> Dic
 	var size_b := int(floori(float(size) / 2.0))
 	var base_short := String(unit.get("shortName", unit.get("name", "Tàu")))
 
-	var part_a := {
+	var part_a := BoardEngine.create_unit_from_template(unit, {
 		"id": "%s_split_a" % unit["id"],
 		"type": "ship",
 		"name": "%s [A]" % base_short,
@@ -38,19 +38,10 @@ static func use_splitter_skill(board: Dictionary, target_unit_id: String) -> Dic
 		"rotatable": size_a > 1,
 		"isDecoy": false,
 		"isSplitPart": true,
-		"shape": _make_linear_shape(size_a),
-		"color": int(unit.get("color", 0x00b4d8)),
-		"placed": false,
-		"anchorX": -1,
-		"anchorY": -1,
-		"orientation": "H",
-		"cells": [],
-		"hitCells": [],
-		"isSunk": false,
-		"decoyRevealed": false
-	}
+		"shape": _make_linear_shape(size_a)
+	})
 
-	var part_b := {
+	var part_b := BoardEngine.create_unit_from_template(unit, {
 		"id": "%s_split_b" % unit["id"],
 		"type": "ship",
 		"name": "%s [B]" % base_short,
@@ -59,17 +50,8 @@ static func use_splitter_skill(board: Dictionary, target_unit_id: String) -> Dic
 		"rotatable": size_b > 1,
 		"isDecoy": false,
 		"isSplitPart": true,
-		"shape": _make_linear_shape(size_b),
-		"color": int(unit.get("color", 0x00b4d8)),
-		"placed": false,
-		"anchorX": -1,
-		"anchorY": -1,
-		"orientation": "H",
-		"cells": [],
-		"hitCells": [],
-		"isSunk": false,
-		"decoyRevealed": false
-	}
+		"shape": _make_linear_shape(size_b)
+	})
 
 	board["units"].remove_at(unit_idx)
 	board["units"].insert(unit_idx, part_b)
@@ -92,31 +74,10 @@ static func use_phantom_skill(board: Dictionary, auto_place: bool = true) -> Dic
 	if bool(board.get("skillUsed", false)):
 		return {"valid": false, "reason": "Thuyền Ma đã được triệu hồi!"}
 
-	var tpl := GameConstants.PHANTOM_SHIP_TEMPLATE
-	var shape_copy: Array = []
-	for pt in tpl["shape"]:
-		shape_copy.append({"dx": int(pt["dx"]), "dy": int(pt["dy"])})
-
-	var phantom_unit := {
-		"id": String(tpl["id"]),
-		"type": String(tpl["type"]),
-		"name": String(tpl["name"]),
-		"shortName": String(tpl["shortName"]),
-		"size": int(tpl["size"]),
-		"rotatable": bool(tpl["rotatable"]),
+	var phantom_unit := BoardEngine.create_unit_from_template(GameConstants.PHANTOM_SHIP_TEMPLATE, {
 		"isDecoy": true,
-		"isSplitPart": false,
-		"shape": shape_copy,
-		"color": int(tpl["color"]),
-		"placed": false,
-		"anchorX": -1,
-		"anchorY": -1,
-		"orientation": "H",
-		"cells": [],
-		"hitCells": [],
-		"isSunk": false,
-		"decoyRevealed": false
-	}
+		"isSplitPart": false
+	})
 
 	board["units"].append(phantom_unit)
 	board["skillUsed"] = true
@@ -362,12 +323,6 @@ static func restore_random_skill_on_base_sunk(board: Dictionary, rng: RandomNumb
 	if int(board["ammo"].get("FLARE", 0)) <= 0:
 		used_pool.append({"id": "FLARE", "label": "Pháo Sáng Trinh Sát"})
 
-	var cid := String(board.get("commanderId", ""))
-	var is_battle_cmd := cid == "EVACUATOR" or cid == "SONAR" or cid == "FOG"
-	if is_battle_cmd and bool(board.get("skillUsed", false)):
-		var cmd := GameConstants.get_commander(cid)
-		used_pool.append({"id": "COMMANDER_SKILL", "label": "Kỹ năng " + String(cmd["skillName"])})
-
 	var pool := used_pool
 	if pool.is_empty():
 		pool = [
@@ -378,10 +333,7 @@ static func restore_random_skill_on_base_sunk(board: Dictionary, rng: RandomNumb
 
 	var picked: Dictionary = pool[r.randi_range(0, pool.size() - 1)]
 	var pid := String(picked["id"])
-	if pid == "COMMANDER_SKILL":
-		board["skillUsed"] = false
-	else:
-		board["ammo"][pid] = int(board["ammo"].get(pid, 0)) + 1
+	board["ammo"][pid] = int(board["ammo"].get(pid, 0)) + 1
 
 	return {
 		"skillId": pid,

@@ -16,6 +16,14 @@ const AMMO_CLUSTER := "CLUSTER"
 const AMMO_RICOCHET := "RICOCHET"
 const SKILL_FLARE := "FLARE"
 
+const SCENE_SPLASH := "res://scenes/splash_scene.tscn"
+const SCENE_MENU := "res://scenes/menu_scene.tscn"
+const SCENE_LOBBY := "res://scenes/lobby_scene.tscn"
+const SCENE_COMMANDER := "res://scenes/commander_scene.tscn"
+const SCENE_DEPLOY := "res://scenes/deploy_scene.tscn"
+const SCENE_BATTLE := "res://scenes/battle_scene.tscn"
+const SCENE_RESULT := "res://scenes/result_scene.tscn"
+
 const UNIT_TEMPLATES := [
 	{
 		"id": "command_base",
@@ -188,6 +196,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/kael_vance.jpg",
 		"faceRect": Rect2(0.18, 0.03, 0.66, 0.66),
 		"voicePrefix": "kael_vance",
+		"language": "en",
 		"accentColor": Color("#00E5FF"),
 		"hullColor": Color("#9FB2C2"),
 		"deckColor": Color("#465461"),
@@ -213,6 +222,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/vespera_noctis.jpg",
 		"faceRect": Rect2(0.16, 0.02, 0.68, 0.68),
 		"voicePrefix": "vespera_noctis",
+		"language": "fr",
 		"accentColor": Color("#DF7BFF"),
 		"hullColor": Color("#4B4F5E"),
 		"deckColor": Color("#8A92A6"),
@@ -238,6 +248,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/tran_dai_nghia.jpg",
 		"faceRect": Rect2(0.16, 0.02, 0.68, 0.68),
 		"voicePrefix": "tran_dai_nghia",
+		"language": "vi",
 		"accentColor": Color("#FACC15"),
 		"hullColor": Color("#DCE3E8"),
 		"deckColor": Color("#384754"),
@@ -263,6 +274,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/akira_sato.jpg",
 		"faceRect": Rect2(0.16, 0.02, 0.68, 0.68),
 		"voicePrefix": "akira_sato",
+		"language": "ja",
 		"accentColor": Color("#FF595E"),
 		"hullColor": Color("#C7D1DA"),
 		"deckColor": Color("#4B5966"),
@@ -288,6 +300,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/lyra_chen.jpg",
 		"faceRect": Rect2(0.16, 0.02, 0.68, 0.68),
 		"voicePrefix": "lyra_chen",
+		"language": "zh",
 		"accentColor": Color("#FFD166"),
 		"hullColor": Color("#C7BDA4"),
 		"deckColor": Color("#6B5F4C"),
@@ -313,6 +326,7 @@ const COMMANDERS := {
 		"portraitPath": "res://assets/commanders/viktor_krane.jpg",
 		"faceRect": Rect2(0.15, 0.03, 0.70, 0.70),
 		"voicePrefix": "viktor_krane",
+		"language": "ru",
 		"accentColor": Color("#FF7A00"),
 		"hullColor": Color("#CFD9E0"),
 		"deckColor": Color("#556673"),
@@ -335,6 +349,12 @@ static func get_commander(cmd_id: String) -> Dictionary:
 	if COMMANDERS.has(cmd_id):
 		return COMMANDERS[cmd_id]
 	return COMMANDERS["SPLITTER"]
+
+static func is_deploy_skill_commander(cmd_id: String) -> bool:
+	return String(get_commander(cmd_id).get("phase", "")) == "DEPLOY"
+
+static func is_battle_skill_commander(cmd_id: String) -> bool:
+	return String(get_commander(cmd_id).get("phase", "")) == "BATTLE"
 
 static func coord_label(x: int, y: int) -> String:
 	if x < 0 or x >= GRID_SIZE or y < 0 or y >= GRID_SIZE:

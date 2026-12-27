@@ -20,6 +20,11 @@ import {
   useFogSkill,
   useFlareSkill
 } from '../src/shared/CommanderSkills.js';
+import {
+  sanitizeEnemyBoardForViewer,
+  sanitizeSkillResultForViewer
+} from '../server/boardSerializer.js';
+import { RoomManager } from '../server/roomManager.js';
 
 console.log('===============================================================');
 console.log('   ANOTHER BATTLE - AUTOMATED CORE LOGIC VERIFICATION SUITE    ');
@@ -225,12 +230,10 @@ console.log('===============================================================\n')
   for (const pt of [{ x: 2, y: 2 }, { x: 1, y: 2 }, { x: 3, y: 2 }, { x: 2, y: 1 }, { x: 2, y: 3 }]) {
     cbLast = resolveFireShot(pCbAtk, pCbDef, 'STANDARD', pt.x, pt.y);
   }
-  assert.ok(cbLast.restoredSkill && cbLast.restoredSkill.skillId, 'Command Base sunk must restore 1 random skill');
-  if (cbLast.restoredSkill.skillId === 'COMMANDER_SKILL') {
-    assert.equal(pCbAtk.skillUsed, false);
-  } else {
-    assert.equal(pCbAtk.ammo[cbLast.restoredSkill.skillId], 1);
-  }
+  assert.ok(cbLast.restoredSkill && cbLast.restoredSkill.skillId, 'Command Base sunk must restore 1 random universal skill');
+  assert.notEqual(cbLast.restoredSkill.skillId, 'COMMANDER_SKILL', 'Command Base sunk must never restore commander skill');
+  assert.equal(pCbAtk.skillUsed, true, 'Commander skill must remain used');
+  assert.equal(pCbAtk.ammo[cbLast.restoredSkill.skillId], 1);
 
   // Split Command Base: reward triggers ONLY when BOTH split parts are sunk
   const pScbAtk = createPlayerBoard('SONAR');
@@ -272,7 +275,77 @@ console.log('===============================================================\n')
   console.log('  ✓ [TEST 5] Chỉ huy Akira Sato (Di tản), Lyra Chen (Sonar), Viktor Krane (Sương mù), Trần Đại Nghĩa (6 Bẫy 1x1) hoạt động chuẩn xác.');
 }
 
+// 6. Verify Server Fog-of-War Serializer & RoomManager Lifecycle
+{
+  const enemy = createPlayerBoard('PHANTOM');
+  usePhantomSkill(enemy, false);
+  autoPlaceFleet(enemy, true);
+  const sanitized = sanitizeEnemyBoardForViewer(enemy);
+  // No unshot enemy cell may leak unitId or hiddenHit
+  for (const row of sanitized.cells) {
+    for (const c of row) {
+      assert.equal(c.unitId, undefined, 'Enemy cell must never leak unitId');
+      assert.equal(c.hiddenHit, undefined, 'Enemy cell must never leak hiddenHit');
+    }
+  }
+  // Unsunk Phantom decoy must masquerade as non-decoy with empty cells
+  const decoyView = sanitized.units.find((u) => u.id === 'phantom_decoy');
+  assert.ok(decoyView);
+  assert.equal(decoyView.isDecoy, false, 'Unsunk Phantom decoy must hide isDecoy flag');
+  assert.equal(decoyView.cells.length, 0, 'Unsunk enemy unit must hide cells');
+
+  // Evacuator result must strip newCells & unitId for opponent
+  const evacSanitized = sanitizeSkillResultForViewer(
+    'EVACUATOR',
+    { valid: true, skill: 'EVACUATOR', unitId: 'scout', oldCells: [{ x: 0, y: 0 }], newCells: [{ x: 5, y: 5 }] },
+    false
+  );
+  assert.equal(evacSanitized.unitId, undefined);
+  assert.equal(evacSanitized.newCells, undefined);
+  assert.equal(evacSanitized.oldCells.length, 1);
+
+  // RoomManager flow: create locked room, reject wrong password, join with right password, quick-match public room updates list
+  const mkWs = () => ({ readyState: 1, roomCode: null, playerIndex: -1, messages: [] });
+  const clients = [];
+  const rm = new RoomManager({
+    getClients: () => clients,
+    send: (ws, type, payload) => ws.messages.push({ type, payload }),
+    turnSafetyMs: 60000
+  });
+  const host = mkWs();
+  const guest = mkWs();
+  const watcher = mkWs();
+  clients.push(host, guest, watcher);
+
+  rm.createRoom(host, { playerName: 'Host', roomName: 'Alpha', password: '123' });
+  const roomCode = host.roomCode;
+  assert.ok(roomCode && rm.getPublicRoomList().length === 1);
+
+  rm.joinRoom(guest, { roomCode, playerName: 'Guest', password: 'wrong' });
+  assert.equal(guest.roomCode, null, 'Wrong password must not join room');
+  assert.equal(guest.messages.at(-1).type, 'ROOM_ERROR');
+
+  rm.joinRoom(guest, { roomCode, playerName: 'Guest', password: '123' });
+  assert.equal(guest.roomCode, roomCode);
+  assert.equal(rm.getPublicRoomList().length, 0, 'Full room must disappear from public list');
+
+  // Guest cannot start match; Host can
+  rm.startMatch(guest);
+  assert.equal(rm.rooms.get(roomCode).phase, 'LOBBY');
+  rm.startMatch(host);
+  assert.equal(rm.rooms.get(roomCode).phase, 'COMMANDER_SELECT');
+
+  // Disconnect cleans up room & notifies opponent
+  rm.handleDisconnect(host);
+  assert.equal(rm.activeRoomCount, 0);
+  assert.equal(guest.roomCode, null);
+  assert.ok(guest.messages.some((m) => m.type === 'OPPONENT_LEFT'), 'Guest must receive OPPONENT_LEFT');
+  assert.equal(guest.messages.at(-1).type, 'ROOM_LIST', 'Detached guest receives updated ROOM_LIST');
+
+  console.log('  ✓ [TEST 6] Server Fog-of-War Serializer & RoomManager (phòng, mật khẩu, phân quyền, ngắt kết nối) chuẩn xác.');
+}
+
 console.log('\n===============================================================');
-console.log('ALL 5/5 CORE LOGIC TEST SUITES PASSED (0 ERRORS)');
+console.log('ALL 6/6 CORE & SERVER TEST SUITES PASSED (0 ERRORS)');
 console.log('===============================================================');
 

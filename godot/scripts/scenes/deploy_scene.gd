@@ -43,10 +43,13 @@ func _ready() -> void:
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
+		NetworkManager.disconnected.connect(_on_net_disconnected)
 
 func _exit_tree() -> void:
 	if NetworkManager.message_received.is_connected(_on_net_message):
 		NetworkManager.message_received.disconnect(_on_net_message)
+	if NetworkManager.disconnected.is_connected(_on_net_disconnected):
+		NetworkManager.disconnected.disconnect(_on_net_disconnected)
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -140,7 +143,7 @@ func _build_ui() -> void:
 
 	# Deploy Skill Button (for Kael Vance SPLITTER, Vespera Noctis PHANTOM, or Trần Đại Nghĩa TRAPPER)
 	var cid := String(_board["commanderId"])
-	if cid == "SPLITTER" or cid == "PHANTOM" or cid == "TRAPPER":
+	if GameConstants.is_deploy_skill_commander(cid):
 		_skill_btn = Button.new()
 		_skill_btn.custom_minimum_size = Vector2(0, 42)
 		if cid == "SPLITTER":
@@ -236,11 +239,7 @@ func _build_ui() -> void:
 	wbox.add_child(wait_exit_btn)
 
 func _on_exit_pressed() -> void:
-	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
-		if NetworkManager.is_connected_to_server():
-			NetworkManager.send_message("LEAVE_ROOM", {})
-		NetworkManager.disconnect_from_server(false)
-	GameState.go_to_scene("res://scenes/menu_scene.tscn")
+	GameState.return_to_menu(true)
 
 func _rebuild_unit_list() -> void:
 	for child in _unit_list_box.get_children():
@@ -533,27 +532,33 @@ func _on_ready_pressed() -> void:
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		GameState.boards[0] = _board
 		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1])
-		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
-		CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
+		GameState.apply_planned_traps_for_match()
 		GameState.current_turn = randi() % 2
-		GameState.go_to_scene("res://scenes/battle_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_BATTLE)
 
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		GameState.boards[_player_idx] = _board
 		if _player_idx == 0:
 			GameState.active_setup_player = 1
-			GameState.go_to_scene("res://scenes/deploy_scene.tscn")
+			GameState.go_to_scene(GameConstants.SCENE_DEPLOY)
 		else:
-			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[0], GameState.boards[1])
-			CommanderSkills.apply_planned_traps_to_enemy(GameState.boards[1], GameState.boards[0])
+			GameState.apply_planned_traps_for_match()
 			GameState.current_turn = randi() % 2
-			GameState.go_to_scene("res://scenes/battle_scene.tscn")
+			GameState.go_to_scene(GameConstants.SCENE_BATTLE)
 
 	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
+		if not NetworkManager.send_message("SUBMIT_FLEET", {"board": _board}):
+			_status_lbl.text = "⚠ Mất kết nối máy chủ — không thể gửi đội hình!"
+			return
 		_waiting_online = true
 		_waiting_overlay.visible = true
 		_ready_btn.disabled = true
-		NetworkManager.send_message("SUBMIT_FLEET", {"board": _board})
+
+func _on_net_disconnected() -> void:
+	_waiting_online = false
+	_waiting_overlay.visible = false
+	_status_lbl.text = "⚠ Đã mất kết nối tới máy chủ!"
+	_refresh_all()
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "BATTLE_START":
@@ -563,8 +568,9 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.current_turn = int(payload.get("currentTurn", 0))
 		GameState.boards[my_idx] = BoardEngine.normalize_board(payload.get("myBoard", {}))
 		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
-		GameState.go_to_scene("res://scenes/battle_scene.tscn")
+		GameState.go_to_scene(GameConstants.SCENE_BATTLE)
 	elif msg_type == "OPPONENT_LEFT":
 		_waiting_online = false
 		_waiting_overlay.visible = false
 		_status_lbl.text = "⚠ Đối phương đã rời trận!"
+		_refresh_all()

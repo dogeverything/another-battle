@@ -177,6 +177,125 @@ COMMANDER_SCRIPTS = [
     },
 ]
 
+SOLDIER_SCRIPTS = [
+    # English (USA - Kael Vance crew)
+    {
+        "file": "soldier_en_cluster.mp3",
+        "voice": "Algenib",
+        "tone": "crisp, snappy young American naval weapons officer reporting to commander on radio",
+        "prompt": "Missiles ready, sir!",
+    },
+    {
+        "file": "soldier_en_ricochet.mp3",
+        "voice": "Algenib",
+        "tone": "crisp, snappy American naval torpedo gunner reporting to commander on radio",
+        "prompt": "Torpedoes ready, sir!",
+    },
+    {
+        "file": "soldier_en_flare.mp3",
+        "voice": "Algenib",
+        "tone": "sharp, alert American naval scout reporting to commander on comms",
+        "prompt": "Flare ready, sir!",
+    },
+    # French (France - Vespera Noctis crew)
+    {
+        "file": "soldier_fr_cluster.mp3",
+        "voice": "Umbriel",
+        "tone": "crisp, snappy French naval weapons officer reporting to captain on radio",
+        "prompt": "Missiles prêts, capitaine !",
+    },
+    {
+        "file": "soldier_fr_ricochet.mp3",
+        "voice": "Umbriel",
+        "tone": "focused, snappy French naval torpedo crewman reporting to captain on radio",
+        "prompt": "Torpilles prêtes, capitaine !",
+    },
+    {
+        "file": "soldier_fr_flare.mp3",
+        "voice": "Umbriel",
+        "tone": "alert, clear French naval recon officer reporting to captain on radio",
+        "prompt": "Fusée prête, capitaine !",
+    },
+    # Japanese (Japan - Akira Sato crew)
+    {
+        "file": "soldier_ja_cluster.mp3",
+        "voice": "Fenrir",
+        "tone": "sharp, snappy Japanese naval gunner reporting to captain on bridge",
+        "prompt": "艦長、ミサイルよし！",
+    },
+    {
+        "file": "soldier_ja_ricochet.mp3",
+        "voice": "Fenrir",
+        "tone": "crisp, energetic Japanese naval torpedo officer reporting to captain",
+        "prompt": "艦長、魚雷よし！",
+    },
+    {
+        "file": "soldier_ja_flare.mp3",
+        "voice": "Fenrir",
+        "tone": "alert, swift Japanese naval lookout reporting to captain",
+        "prompt": "艦長、照明弾よし！",
+    },
+    # Mandarin Chinese (China - Lyra Chen crew)
+    {
+        "file": "soldier_zh_cluster.mp3",
+        "voice": "Orus",
+        "tone": "firm, snappy Mandarin naval weapons officer reporting to commander on comms",
+        "prompt": "报告，导弹就绪！",
+    },
+    {
+        "file": "soldier_zh_ricochet.mp3",
+        "voice": "Orus",
+        "tone": "focused, decisive Mandarin naval torpedo operator reporting to commander",
+        "prompt": "报告，鱼雷就绪！",
+    },
+    {
+        "file": "soldier_zh_flare.mp3",
+        "voice": "Orus",
+        "tone": "crisp, alert Mandarin naval recon sailor reporting to commander",
+        "prompt": "报告，照明弹就绪！",
+    },
+    # Russian (Russia - Viktor Krane crew)
+    {
+        "file": "soldier_ru_cluster.mp3",
+        "voice": "Algenib",
+        "tone": "stern, snappy Russian naval weapons officer reporting to commander on radio",
+        "prompt": "Ракеты готовы, командир!",
+    },
+    {
+        "file": "soldier_ru_ricochet.mp3",
+        "voice": "Algenib",
+        "tone": "firm, rugged Russian naval torpedo crewman reporting to commander",
+        "prompt": "Торпеды готовы, командир!",
+    },
+    {
+        "file": "soldier_ru_flare.mp3",
+        "voice": "Algenib",
+        "tone": "sharp, alert Russian naval scout reporting to commander on radio",
+        "prompt": "Сигнальная готова, командир!",
+    },
+    # Vietnamese (Vietnam - Trần Đại Nghĩa crew)
+    {
+        "file": "soldier_vi_cluster.mp3",
+        "voice": "Puck",
+        "tone": "energetic, snappy young Vietnamese naval gunner reporting to commander on radio, Northern Vietnamese accent",
+        "prompt": "Báo cáo, tên lửa sẵn sàng!",
+    },
+    {
+        "file": "soldier_vi_ricochet.mp3",
+        "voice": "Puck",
+        "tone": "firm, snappy Vietnamese naval torpedo gunner reporting to commander, Northern Vietnamese accent",
+        "prompt": "Báo cáo, ngư lôi sẵn sàng!",
+    },
+    {
+        "file": "soldier_vi_flare.mp3",
+        "voice": "Puck",
+        "tone": "alert, crisp Vietnamese naval recon soldier reporting to commander, Northern Vietnamese accent",
+        "prompt": "Báo cáo, pháo sáng sẵn sàng!",
+    },
+]
+
+ALL_SCRIPTS = COMMANDER_SCRIPTS + SOLDIER_SCRIPTS
+
 
 def find_ffmpeg() -> str:
     found = shutil.which("ffmpeg")
@@ -291,6 +410,7 @@ def main():
 
     force = "--force" in sys.argv
     only_skill = "--only-skill" in sys.argv
+    only_soldier = "--only-soldier" in sys.argv
     filter_prefixes = None
     if "--prefixes" in sys.argv:
         idx = sys.argv.index("--prefixes")
@@ -306,8 +426,9 @@ def main():
     client = genai.Client(api_key=api_key)
     started = start_from is None
 
+    source_scripts = SOLDIER_SCRIPTS if only_soldier else ALL_SCRIPTS
     pending = []
-    for item in COMMANDER_SCRIPTS:
+    for item in source_scripts:
         if only_skill and "_skill." not in item["file"]:
             continue
         if filter_prefixes and not any(item["file"].startswith(p) for p in filter_prefixes):

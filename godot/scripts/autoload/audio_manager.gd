@@ -9,6 +9,7 @@ var _tick_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
+var _voice_cache: Dictionary = {}
 var _current_bgm_key: String = ""
 var _bgm_tween: Tween = null
 
@@ -234,16 +235,7 @@ func play_sfx(key: String, pitch_scale: float = 1.0, volume_db: float = -5.0) ->
 	_sfx_pool[0].volume_db = volume_db
 	_sfx_pool[0].play()
 
-var _voice_cache: Dictionary = {}
-
-func play_commander_voice(commander_id: String, variant: String = "select") -> void:
-	if muted:
-		return
-	var cmd := GameConstants.get_commander(commander_id)
-	var prefix := String(cmd.get("voicePrefix", "kael_vance"))
-	var path := "res://assets/sound/voices/%s_%s.mp3" % [prefix, variant]
-	if not ResourceLoader.exists(path) and variant == "skill":
-		path = "res://assets/sound/voices/%s_select.mp3" % prefix
+func _play_voice_path(path: String) -> bool:
 	var stream = _voice_cache.get(path, null)
 	if stream == null and ResourceLoader.exists(path):
 		stream = load(path)
@@ -253,3 +245,27 @@ func play_commander_voice(commander_id: String, variant: String = "select") -> v
 		_voice_player.stop()
 		_voice_player.stream = stream
 		_voice_player.play()
+		return true
+	return false
+
+func play_commander_voice(commander_id: String, variant: String = "select") -> void:
+	if muted:
+		return
+	var cmd := GameConstants.get_commander(commander_id)
+	var prefix := String(cmd.get("voicePrefix", "kael_vance"))
+	var path := "res://assets/sound/voices/%s_%s.mp3" % [prefix, variant]
+	if not ResourceLoader.exists(path) and variant == "skill":
+		path = "res://assets/sound/voices/%s_select.mp3" % prefix
+	_play_voice_path(path)
+
+func play_soldier_voice(commander_id: String, skill_key: String) -> void:
+	if muted:
+		return
+	var cmd := GameConstants.get_commander(commander_id)
+	var lang := String(cmd.get("language", "en"))
+	var key := skill_key.to_lower()
+	for ext in ["mp3", "wav"]:
+		var path := "res://assets/sound/voices/soldier_%s_%s.%s" % [lang, key, ext]
+		if _play_voice_path(path):
+			return
+	play_sfx("ui_click", 1.3, -8.0)
