@@ -38,7 +38,7 @@ func connect_to_server(url: String = "") -> void:
 	if err != OK:
 		_socket = null
 		_connecting = false
-		connection_error.emit("Không thể khởi tạo kết nối WebSocket (%s)." % server_url)
+		connection_error.emit(Loc.pick("Không thể khởi tạo kết nối WebSocket (%s).", "Unable to start WebSocket connection (%s).") % server_url)
 		return
 	_connecting = true
 	_was_connected = false
@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 		_connect_timer += delta
 		if _connect_timer > 45.0:
 			disconnect_from_server(false)
-			connection_error.emit("Hết thời gian kết nối tới %s. Vui lòng bấm Kết nối lại!" % server_url)
+			connection_error.emit(Loc.pick("Hết thời gian kết nối tới %s. Vui lòng bấm Kết nối lại!", "Connection timed out to %s. Please click Connect again!") % server_url)
 		return
 
 	if state == WebSocketPeer.STATE_OPEN:
@@ -105,8 +105,8 @@ func _process(delta: float) -> void:
 		_connecting = false
 		if was_trying:
 			if OS.has_feature("web"):
-				connection_error.emit("Không thể kết nối tới %s (máy chủ có thể đang khởi động, hãy thử Kết nối lại)." % server_url)
+				connection_error.emit(Loc.pick("Không thể kết nối tới %s (máy chủ có thể đang khởi động, hãy thử Kết nối lại).", "Cannot connect to %s (server may be waking up, please retry).") % server_url)
 			else:
-				connection_error.emit("Không thể kết nối tới %s. Hãy chạy `npm run dev:server`!" % server_url)
+				connection_error.emit(Loc.pick("Không thể kết nối tới %s. Hãy chạy `npm run dev:server`!", "Cannot connect to %s. Make sure `npm run dev:server` is running!") % server_url)
 		elif was_conn:
 			disconnected.emit()

@@ -52,12 +52,12 @@ func _exit_tree() -> void:
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "OPPONENT_LEFT" and _hint_lbl != null:
-		_hint_lbl.text = "⚠ " + String(payload.get("message", "Đối phương đã rời khỏi phòng!"))
+		_hint_lbl.text = "⚠ " + String(payload.get("message", Loc.pick("Đối phương đã rời khỏi phòng!", "Opponent left the room!")))
 		_hint_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 func _on_net_disconnected() -> void:
 	if _hint_lbl != null:
-		_hint_lbl.text = "⚠ Mất kết nối tới máy chủ! Hãy quay lại Menu."
+		_hint_lbl.text = Loc.pick("⚠ Mất kết nối tới máy chủ! Hãy quay lại Menu.", "⚠ Disconnected from server! Please return to Menu.")
 		_hint_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -112,7 +112,7 @@ func _build_ui() -> void:
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_v.add_child(_header_lbl)
 
-	_hint_lbl = ThemeHelper.make_label("Nhấn vào thẻ Chỉ huy để xem hồ sơ chi tiết & kỹ năng", 13, ThemeHelper.COL_TEXT_DIM)
+	_hint_lbl = ThemeHelper.make_label(Loc.pick("Nhấn vào thẻ Chỉ huy để xem hồ sơ chi tiết & kỹ năng", "Click a Commander card to inspect their dossier & skill"), 13, ThemeHelper.COL_TEXT_DIM)
 	title_v.add_child(_hint_lbl)
 
 	var back_btn := Button.new()
@@ -174,8 +174,8 @@ func _create_commander_card(cmd_id: String, interactive: bool) -> PanelContainer
 	return _build_card_shell(
 		cmd["accentColor"],
 		tex_rect,
-		String(cmd["name"]),
-		String(cmd["title"]),
+		Loc.commander_field(cmd_id, "name"),
+		Loc.commander_field(cmd_id, "title"),
 		cmd_id,
 		interactive,
 		Color("#0E151D"),
@@ -209,8 +209,8 @@ func _create_random_card(interactive: bool = true) -> PanelContainer:
 	return _build_card_shell(
 		accent,
 		art_wrap,
-		"NGẪU NHIÊN",
-		"Chỉ Huy Bí Ẩn",
+		Loc.pick("NGẪU NHIÊN", "RANDOM"),
+		Loc.pick("Chỉ Huy Bí Ẩn", "Mystery Commander"),
 		"__RANDOM__",
 		interactive,
 		Color("#0B1118"),
@@ -450,7 +450,7 @@ func _build_detail_overlay() -> void:
 	stv.add_theme_constant_override("separation", 4)
 	story_box.add_child(stv)
 
-	var story_hdr := ThemeHelper.make_label("HỒ SƠ TIỂU SỬ", 12, ThemeHelper.COL_BRASS)
+	var story_hdr := ThemeHelper.make_label(Loc.pick("HỒ SƠ TIỂU SỬ", "BIOGRAPHY DOSSIER"), 12, ThemeHelper.COL_BRASS)
 	stv.add_child(story_hdr)
 
 	_detail_story_lbl = ThemeHelper.make_label("", 13, Color("#CFDCE8"))
@@ -462,16 +462,16 @@ func _build_detail_overlay() -> void:
 	# General Tactical Stats Block
 	var stats_hdr := HBoxContainer.new()
 	body_v.add_child(stats_hdr)
-	var st_title := ThemeHelper.make_label("THÔNG SỐ CHIẾN THUẬT", 13, ThemeHelper.COL_TEXT)
+	var st_title := ThemeHelper.make_label(Loc.pick("THÔNG SỐ CHIẾN THUẬT", "TACTICAL RATINGS"), 13, ThemeHelper.COL_TEXT)
 	st_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_hdr.add_child(st_title)
-	_detail_diff_lbl = ThemeHelper.make_label("Độ khó: ★★★☆☆", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_detail_diff_lbl = ThemeHelper.make_label(Loc.pick("Độ khó: ★★★☆☆", "Difficulty: ★★★☆☆"), 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	stats_hdr.add_child(_detail_diff_lbl)
 
 	var stat_defs := [
-		["attack", "⚔ Tấn Công", ThemeHelper.COL_CRIMSON],
-		["defense", "★ Phòng Thủ", ThemeHelper.COL_CYAN],
-		["tactics", "⚡ Chiến Thuật", ThemeHelper.COL_AMBER]
+		["attack", Loc.pick("⚔ Tấn Công", "⚔ Attack"), ThemeHelper.COL_CRIMSON],
+		["defense", Loc.pick("★ Phòng Thủ", "★ Defense"), ThemeHelper.COL_CYAN],
+		["tactics", Loc.pick("⚡ Chiến Thuật", "⚡ Tactics"), ThemeHelper.COL_AMBER]
 	]
 	for sd in stat_defs:
 		var row := HBoxContainer.new()
@@ -514,7 +514,7 @@ func _build_detail_overlay() -> void:
 	dv.add_child(btn_row)
 
 	_return_btn = Button.new()
-	_return_btn.text = "← TRẢ THẺ"
+	_return_btn.text = Loc.pick("← TRẢ THẺ", "← BACK")
 	_return_btn.custom_minimum_size = Vector2(170, 52)
 	_return_btn.add_theme_font_size_override("font_size", 15)
 	ThemeHelper.style_button(_return_btn, ThemeHelper.COL_BRASS, false)
@@ -525,7 +525,7 @@ func _build_detail_overlay() -> void:
 	btn_row.add_child(_return_btn)
 
 	_confirm_btn = Button.new()
-	_confirm_btn.text = "XÁC NHẬN CHỈ HUY →"
+	_confirm_btn.text = Loc.pick("XÁC NHẬN CHỈ HUY →", "CONFIRM COMMANDER →")
 	_confirm_btn.custom_minimum_size = Vector2(0, 52)
 	_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_confirm_btn.add_theme_font_size_override("font_size", 16)
@@ -536,7 +536,7 @@ func _build_detail_overlay() -> void:
 	# Left / Right Quick-Switch Arrow Buttons flanking the detail view
 	_prev_btn = Button.new()
 	_prev_btn.text = "◀"
-	_prev_btn.tooltip_text = "Chỉ huy trước [←]"
+	_prev_btn.tooltip_text = Loc.pick("Chỉ huy trước [←]", "Previous Commander [←]")
 	_prev_btn.custom_minimum_size = Vector2(54, 92)
 	_prev_btn.size = Vector2(54, 92)
 	_prev_btn.add_theme_font_size_override("font_size", 24)
@@ -550,7 +550,7 @@ func _build_detail_overlay() -> void:
 
 	_next_btn = Button.new()
 	_next_btn.text = "▶"
-	_next_btn.tooltip_text = "Chỉ huy tiếp theo [→]"
+	_next_btn.tooltip_text = Loc.pick("Chỉ huy tiếp theo [→]", "Next Commander [→]")
 	_next_btn.custom_minimum_size = Vector2(54, 92)
 	_next_btn.size = Vector2(54, 92)
 	_next_btn.add_theme_font_size_override("font_size", 24)
@@ -565,33 +565,33 @@ func _build_detail_overlay() -> void:
 func _populate_detail_content(cmd_id: String) -> Dictionary:
 	var is_random := (cmd_id == "__RANDOM__")
 	var accent: Color = ThemeHelper.COL_BRASS
-	var stats: Dictionary = {"difficulty": "Ngẫu nhiên", "difficultyStars": 3, "attack": 50, "defense": 50, "tactics": 50}
+	var stats: Dictionary = {"difficulty": Loc.pick("Ngẫu nhiên", "Random"), "difficultyStars": 3, "attack": 50, "defense": 50, "tactics": 50}
 
 	if is_random:
-		_detail_name.text = "CHỈ HUY NGẪU NHIÊN"
+		_detail_name.text = Loc.pick("CHỈ HUY NGẪU NHIÊN", "RANDOM COMMANDER")
 		_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT)
-		_detail_title_faction.text = "Hồ Sơ Tuyệt Mật  •  6 Hạm Đội"
-		_detail_quote.text = "\"Thử thách bản lĩnh chỉ huy — thích ứng với mọi chiến thuật bất ngờ!\""
-		_detail_skill_name.text = "★ Kỹ năng:"
+		_detail_title_faction.text = Loc.pick("Hồ Sơ Tuyệt Mật  •  6 Hạm Đội", "Classified Dossier  •  6 Fleets")
+		_detail_quote.text = Loc.pick("\"Thử thách bản lĩnh chỉ huy — thích ứng với mọi chiến thuật bất ngờ!\"", "\"Test your command instincts — adapt to any surprise strategy!\"")
+		_detail_skill_name.text = Loc.pick("★ Kỹ năng:", "★ Skill:")
 		_detail_skill_phase.text = ""
 		_detail_skill_desc.text = ""
 		_detail_story_lbl.text = ""
-		_detail_diff_lbl.text = "Độ khó: ???"
+		_detail_diff_lbl.text = Loc.pick("Độ khó: ???", "Difficulty: ???")
 	else:
 		var cmd := GameConstants.get_commander(cmd_id)
 		accent = cmd["accentColor"]
 		stats = cmd.get("stats", {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 75, "defense": 75, "tactics": 75})
-		_detail_name.text = String(cmd["name"]).to_upper()
+		_detail_name.text = Loc.commander_field(cmd_id, "name").to_upper()
 		_detail_name.add_theme_color_override("font_color", ThemeHelper.COL_TEXT)
-		_detail_title_faction.text = "%s  •  %s" % [cmd["title"], cmd["faction"]]
-		_detail_quote.text = String(cmd["quote"])
-		_detail_skill_name.text = "★ Kỹ năng: " + String(cmd["skillName"])
-		_detail_skill_phase.text = "[ %s ]" % cmd["phaseLabel"]
-		_detail_skill_desc.text = String(cmd["description"])
-		_detail_story_lbl.text = String(cmd.get("story", ""))
+		_detail_title_faction.text = "%s  •  %s" % [Loc.commander_field(cmd_id, "title"), Loc.commander_field(cmd_id, "faction")]
+		_detail_quote.text = Loc.commander_field(cmd_id, "quote")
+		_detail_skill_name.text = Loc.pick("★ Kỹ năng: ", "★ Skill: ") + Loc.commander_field(cmd_id, "skillName")
+		_detail_skill_phase.text = "[ %s ]" % Loc.commander_field(cmd_id, "phaseLabel")
+		_detail_skill_desc.text = Loc.commander_field(cmd_id, "description")
+		_detail_story_lbl.text = Loc.commander_field(cmd_id, "story")
 		var stars_n := clampi(int(stats.get("difficultyStars", 3)), 1, 5)
 		var stars_str := "★".repeat(stars_n) + "○".repeat(5 - stars_n)
-		_detail_diff_lbl.text = "Độ khó: %s (%s)" % [stars_str, String(stats.get("difficulty", "Trung bình"))]
+		_detail_diff_lbl.text = "%s: %s (%s)" % [Loc.pick("Độ khó", "Difficulty"), stars_str, Loc.commander_field(cmd_id, "difficulty")]
 
 	if _detail_body_scroll != null:
 		_detail_body_scroll.scroll_vertical = 0
@@ -837,10 +837,10 @@ func _update_card_widths() -> void:
 
 func _get_header_text() -> String:
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
-		return "CHỌN CHỈ HUY — NGƯỜI CHƠI %d" % (_selecting_player + 1)
+		return Loc.pick("CHỌN CHỈ HUY — NGƯỜI CHƠI %d", "SELECT COMMANDER — PLAYER %d") % (_selecting_player + 1)
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
-		return "CHỌN CHỈ HUY — PHÒNG [%s]" % GameState.online_room_code
-	return "CHỌN CHỈ HUY HẠM ĐỘI"
+		return Loc.pick("CHỌN CHỈ HUY — PHÒNG [%s]", "SELECT COMMANDER — ROOM [%s]") % GameState.online_room_code
+	return Loc.pick("CHỌN CHỈ HUY HẠM ĐỘI", "SELECT FLEET COMMANDER")
 
 func _on_confirm() -> void:
 	if _selected_id == "" or _animating:

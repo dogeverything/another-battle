@@ -149,7 +149,7 @@ export const COMMANDERS = {
   },
   SONAR: {
     id: 'SONAR',
-    name: 'Lyra Chen',
+    name: 'Tử Phi Linh',
     skillName: 'Quét Sonar',
     phase: 'BATTLE'
   },

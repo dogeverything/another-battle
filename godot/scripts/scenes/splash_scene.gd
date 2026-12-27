@@ -41,7 +41,7 @@ func _ready() -> void:
 	var label_row := HBoxContainer.new()
 	bar_box.add_child(label_row)
 
-	_status_lbl = ThemeHelper.make_label("ĐANG KHỞI TẠO HỆ THỐNG RADAR...", 13, ThemeHelper.COL_TEXT_DIM)
+	_status_lbl = ThemeHelper.make_label(Loc.pick("ĐANG KHỞI TẠO HỆ THỐNG RADAR...", "INITIALIZING RADAR SYSTEMS..."), 13, ThemeHelper.COL_TEXT_DIM)
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_row.add_child(_status_lbl)
 
@@ -75,7 +75,7 @@ func _ready() -> void:
 	tw_bar.tween_method(_set_progress, 0.0, 100.0, MIN_SPLASH_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 	# Stage 1: Fonts & UI icons
-	_status_lbl.text = "ĐANG NẠP GIAO DIỆN & FONT CHIẾN THUẬT..."
+	_status_lbl.text = Loc.pick("ĐANG NẠP GIAO DIỆN & FONT CHIẾN THUẬT...", "LOADING TACTICAL UI & FONTS...")
 	ThemeHelper.get_display_font()
 	ThemeHelper.get_button_font()
 	ThemeHelper.get_body_font()
@@ -83,7 +83,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	# Stage 2: Pre-warm 3D shaders, shared meshes & procedural noise across frames
-	_status_lbl.text = "ĐANG KHỞI TẠO SHADER & SA BÀN 3D..."
+	_status_lbl.text = Loc.pick("ĐANG KHỞI TẠO SHADER & SA BÀN 3D...", "WARMING UP 3D SHADERS & DIORAMA...")
 	DioramaBoard3D.prewarm_shared_resources()
 	DioramaStage3D.prewarm_shared_resources()
 	await get_tree().process_frame
@@ -101,7 +101,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 
 	# Stage 3: Pre-warm core scenes into GameState._scene_cache
-	_status_lbl.text = "ĐANG NẠP CÁC MÀN CHƠI..."
+	_status_lbl.text = Loc.pick("ĐANG NẠP CÁC MÀN CHƠI...", "LOADING GAME SCENES...")
 	for spath in [
 		GameConstants.SCENE_MENU,
 		GameConstants.SCENE_COMMANDER,
@@ -113,7 +113,7 @@ func _ready() -> void:
 			GameState.precache_scene(spath, ps)
 		await get_tree().process_frame
 
-	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
+	_status_lbl.text = Loc.pick("SẴN SÀNG TÁC CHIẾN!", "BATTLE STATIONS READY!")
 
 	var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
 	var wait_time := maxf(0.0, MIN_SPLASH_TIME - elapsed)
@@ -123,7 +123,7 @@ func _ready() -> void:
 	if tw_bar.is_valid():
 		tw_bar.kill()
 	_set_progress(100.0)
-	_status_lbl.text = "SẴN SÀNG TÁC CHIẾN!"
+	_status_lbl.text = Loc.pick("SẴN SÀNG TÁC CHIẾN!", "BATTLE STATIONS READY!")
 
 	# Smooth fade-out into Main Menu
 	var tw_out := create_tween()

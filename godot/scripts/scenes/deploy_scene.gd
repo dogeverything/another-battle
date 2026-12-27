@@ -39,7 +39,7 @@ func _ready() -> void:
 		GameState.commander_was_random[_player_idx] = false
 		var cmd := GameConstants.get_commander(cmd_id)
 		AudioManager.play_commander_voice(cmd_id, "select")
-		_status_lbl.text = "🎲 CHỈ HUY BÍ ẨN LỘ DIỆN: %s (%s)!" % [String(cmd["name"]), String(cmd["title"])]
+		_status_lbl.text = Loc.pick("🎲 CHỈ HUY BÍ ẨN LỘ DIỆN: %s (%s)!", "🎲 MYSTERY COMMANDER REVEALED: %s (%s)!") % [Loc.commander_field(cmd_id, "name"), Loc.commander_field(cmd_id, "title")]
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
@@ -77,16 +77,17 @@ func _build_ui() -> void:
 	th.add_theme_constant_override("separation", 12)
 	top_panel.add_child(th)
 
-	var cmd := GameConstants.get_commander(String(_board["commanderId"]))
-	var title_prefix := "NGƯỜI CHƠI %d — " % (_player_idx + 1) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else ""
+	var cmd_id := String(_board["commanderId"])
+	var cmd := GameConstants.get_commander(cmd_id)
+	var title_prefix := (Loc.pick("NGƯỜI CHƠI %d — ", "PLAYER %d — ") % (_player_idx + 1)) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else ""
 	_header_lbl = ThemeHelper.make_label(
-		"%sTHIẾT KẾ ĐỘI HÌNH" % title_prefix,
+		"%s%s" % [title_prefix, Loc.pick("THIẾT KẾ ĐỘI HÌNH", "FLEET DEPLOYMENT")],
 		19,
 		cmd["accentColor"]
 	)
 	th.add_child(_header_lbl)
 
-	_status_lbl = ThemeHelper.make_label("Click tàu trên bàn cờ để nhấc lên • [R]/Chuột phải xoay • [Esc] hủy", 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	_status_lbl = ThemeHelper.make_label(Loc.pick("Click tàu trên bàn cờ để nhấc lên • [R]/Chuột phải xoay • [Esc] hủy", "Click a ship to lift • [R]/Right-click to rotate • [Esc] cancel"), 13, ThemeHelper.COL_TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(_status_lbl)
 
@@ -116,13 +117,13 @@ func _build_ui() -> void:
 	cmd_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cmd_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	cmd_row.add_child(cmd_info)
-	cmd_info.add_child(ThemeHelper.make_label(String(cmd["name"]), 17, cmd["accentColor"]))
-	cmd_info.add_child(ThemeHelper.make_label(String(cmd["faction"]), 12, ThemeHelper.COL_TEXT_DIM))
-	cmd_info.add_child(ThemeHelper.make_label("★ %s" % cmd["skillName"], 13, ThemeHelper.COL_AMBER))
+	cmd_info.add_child(ThemeHelper.make_label(Loc.commander_field(cmd_id, "name"), 17, cmd["accentColor"]))
+	cmd_info.add_child(ThemeHelper.make_label(Loc.commander_field(cmd_id, "faction"), 12, ThemeHelper.COL_TEXT_DIM))
+	cmd_info.add_child(ThemeHelper.make_label("★ %s" % Loc.commander_field(cmd_id, "skillName"), 13, ThemeHelper.COL_AMBER))
 
 	var exit_btn := Button.new()
 	exit_btn.text = "✕"
-	exit_btn.tooltip_text = "Thoát về Menu"
+	exit_btn.tooltip_text = Loc.pick("Thoát về Menu", "Return to Menu")
 	exit_btn.custom_minimum_size = Vector2(38, 38)
 	exit_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	ThemeHelper.style_button(exit_btn, ThemeHelper.COL_CRIMSON, false)
@@ -130,7 +131,7 @@ func _build_ui() -> void:
 	cmd_row.add_child(exit_btn)
 
 	sv.add_child(HSeparator.new())
-	sv.add_child(ThemeHelper.make_label("DANH SÁCH ĐƠN VỊ (22 Ô):", 13, ThemeHelper.COL_BRASS))
+	sv.add_child(ThemeHelper.make_label(Loc.pick("DANH SÁCH ĐƠN VỊ (22 Ô):", "FLEET ROSTER (22 CELLS):"), 13, ThemeHelper.COL_BRASS))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -147,18 +148,18 @@ func _build_ui() -> void:
 		_skill_btn = Button.new()
 		_skill_btn.custom_minimum_size = Vector2(0, 42)
 		if cid == "SPLITTER":
-			_skill_btn.text = "⚡ PHÂN TÁCH ĐƠN VỊ ĐANG CHỌN"
+			_skill_btn.text = Loc.pick("⚡ PHÂN TÁCH ĐƠN VỊ ĐANG CHỌN", "⚡ SPLIT SELECTED UNIT")
 		elif cid == "PHANTOM":
-			_skill_btn.text = "👻 TRIỆU HỒI THUYỀN MA (3 Ô)"
+			_skill_btn.text = Loc.pick("👻 TRIỆU HỒI THUYỀN MA (3 Ô)", "👻 SUMMON PHANTOM SHIP (3 CELLS)")
 		else:
-			_skill_btn.text = "★ ĐẶT BẪY CẢM BIẾN (0/%d)" % GameConstants.TRAP_MAX_COUNT
+			_skill_btn.text = Loc.pick("★ ĐẶT BẪY CẢM BIẾN (0/%d)", "★ PLACE SENSOR TRAPS (0/%d)") % GameConstants.TRAP_MAX_COUNT
 		ThemeHelper.style_button(_skill_btn, cmd["accentColor"], false)
 		_skill_btn.pressed.connect(_on_use_deploy_skill)
 		sv.add_child(_skill_btn)
 
 	# Controls row
 	_ori_btn = Button.new()
-	_ori_btn.text = "↻ Hướng đặt [R]: NGANG (H)"
+	_ori_btn.text = Loc.pick("↻ Hướng đặt [R]: NGANG (H)", "↻ Orientation [R]: HORIZ (H)")
 	ThemeHelper.style_button(_ori_btn, ThemeHelper.COL_BRASS, false)
 	_ori_btn.pressed.connect(_toggle_orientation)
 	sv.add_child(_ori_btn)
@@ -168,7 +169,7 @@ func _build_ui() -> void:
 	sv.add_child(util_row)
 
 	var auto_btn := Button.new()
-	auto_btn.text = "🎲 Xếp Tự Động"
+	auto_btn.text = Loc.pick("🎲 Xếp Tự Động", "🎲 Auto-Place")
 	auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(auto_btn, ThemeHelper.COL_CYAN, false)
 	auto_btn.pressed.connect(func() -> void:
@@ -178,13 +179,13 @@ func _build_ui() -> void:
 		_picked_origin.clear()
 		BoardEngine.auto_place_fleet(_board, true)
 		_selected_unit_id = ""
-		_status_lbl.text = "✓ Đã xếp tự động! Click thẳng vào tàu trên bàn cờ để nhấc lên chỉnh lại."
+		_status_lbl.text = Loc.pick("✓ Đã xếp tự động! Click thẳng vào tàu trên bàn cờ để nhấc lên chỉnh lại.", "✓ Auto-placed! Click any ship on the board to lift & adjust.")
 		_refresh_all()
 	)
 	util_row.add_child(auto_btn)
 
 	var clear_btn := Button.new()
-	clear_btn.text = "🗑 Xóa Hết"
+	clear_btn.text = Loc.pick("🗑 Xóa Hết", "🗑 Clear All")
 	clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(clear_btn, ThemeHelper.COL_CRIMSON, false)
 	clear_btn.pressed.connect(func() -> void:
@@ -192,7 +193,7 @@ func _build_ui() -> void:
 			_planned_traps.clear()
 			_board["plannedTraps"] = []
 			_board["skillUsed"] = false
-			_status_lbl.text = "Đã xóa toàn bộ bẫy cảm biến. Click chọn lại tối đa %d ô!" % GameConstants.TRAP_MAX_COUNT
+			_status_lbl.text = Loc.pick("Đã xóa toàn bộ bẫy cảm biến. Click chọn lại tối đa %d ô!", "Cleared all traps. Click up to %d cells to place!") % GameConstants.TRAP_MAX_COUNT
 			_refresh_all()
 			return
 		_picked_origin.clear()
@@ -203,7 +204,7 @@ func _build_ui() -> void:
 	util_row.add_child(clear_btn)
 
 	_ready_btn = Button.new()
-	_ready_btn.text = "⚔  SẴN SÀNG CHIẾN ĐẤU →"
+	_ready_btn.text = Loc.pick("⚔  SẴN SÀNG CHIẾN ĐẤU →", "⚔  READY FOR BATTLE →")
 	_ready_btn.custom_minimum_size = Vector2(0, 50)
 	_ready_btn.add_theme_font_size_override("font_size", 16)
 	ThemeHelper.style_button(_ready_btn, ThemeHelper.COL_CYAN, true)
@@ -226,12 +227,12 @@ func _build_ui() -> void:
 	wbox.add_theme_constant_override("separation", 14)
 	_waiting_overlay.add_child(wbox)
 
-	var wlbl := ThemeHelper.make_label("✓ ĐÃ GỬI ĐỘI HÌNH!\nĐang chờ đối thủ hoàn tất dàn trận...", 18, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	var wlbl := ThemeHelper.make_label(Loc.pick("✓ ĐÃ GỬI ĐỘI HÌNH!\nĐang chờ đối thủ hoàn tất dàn trận...", "✓ FLEET SUBMITTED!\nWaiting for opponent to finish deployment..."), 18, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	wlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wbox.add_child(wlbl)
 
 	var wait_exit_btn := Button.new()
-	wait_exit_btn.text = "← Thoát ra Menu"
+	wait_exit_btn.text = Loc.pick("← Thoát ra Menu", "← Return to Menu")
 	wait_exit_btn.custom_minimum_size = Vector2(180, 40)
 	wait_exit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(wait_exit_btn, ThemeHelper.COL_CRIMSON, false)
@@ -251,8 +252,9 @@ func _rebuild_unit_list() -> void:
 		var placed := bool(u["placed"])
 		var btn := Button.new()
 		var mark := "✓ " if placed else "○ "
-		var tag := " [Mồi]" if bool(u.get("isDecoy", false)) else ""
-		btn.text = "%s%s (%d ô)%s" % [mark, u["shortName"], int(u["size"]), tag]
+		var tag := Loc.pick(" [Mồi]", " [Decoy]") if bool(u.get("isDecoy", false)) else ""
+		var uname := Loc.unit_name(uid, true, String(u["shortName"]))
+		btn.text = "%s%s (%d %s)%s" % [mark, uname, int(u["size"]), Loc.pick("ô", "c"), tag]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var col := ThemeHelper.COL_PURPLE if bool(u.get("isDecoy", false)) else (ThemeHelper.COL_CYAN if placed else ThemeHelper.COL_AMBER)
 		ThemeHelper.style_button(btn, col, uid == _selected_unit_id or (_selected_unit_id == "" and uid == _last_focused_unit_id))
@@ -294,13 +296,13 @@ func _pickup_or_select_unit(unit_id: String, from_board: bool) -> void:
 			"ori": String(unit["orientation"])
 		}
 		_orientation = String(unit["orientation"])
-		_ori_btn.text = "↻ Hướng đặt [R]: DỌC (V)" if _orientation == "V" else "↻ Hướng đặt [R]: NGANG (H)"
+		_ori_btn.text = Loc.pick("↻ Hướng đặt [R]: DỌC (V)", "↻ Orientation [R]: VERT (V)") if _orientation == "V" else Loc.pick("↻ Hướng đặt [R]: NGANG (H)", "↻ Orientation [R]: HORIZ (H)")
 		BoardEngine.remove_unit_from_grid(_board, unit_id)
 
 	_selected_unit_id = unit_id
 	_last_focused_unit_id = unit_id
 	AudioManager.play_sfx("splash", 1.65, -12.0)
-	_status_lbl.text = "⚓ Đang nhấc %s — Click ô mới để thả • [R]/Chuột phải xoay • [Esc] hủy" % unit["shortName"]
+	_status_lbl.text = Loc.pick("⚓ Đang nhấc %s — Click ô mới để thả • [R]/Chuột phải xoay • [Esc] hủy", "⚓ Lifting %s — Click to place • [R]/Right-click rotate • [Esc] cancel") % Loc.unit_name(unit_id, true, String(unit["shortName"]))
 	_refresh_all(from_board)
 
 func _restore_picked_unit() -> void:
@@ -312,21 +314,21 @@ func _restore_picked_unit() -> void:
 	BoardEngine.place_unit_on_grid(_board, oid, int(_picked_origin["x"]), int(_picked_origin["y"]), String(_picked_origin["ori"]))
 	_picked_origin.clear()
 	_selected_unit_id = ""
-	_status_lbl.text = "Đã trả tàu về vị trí cũ."
+	_status_lbl.text = Loc.pick("Đã trả tàu về vị trí cũ.", "Ship returned to previous position.")
 	_refresh_all()
 
 func _toggle_orientation() -> void:
 	_orientation = "V" if _orientation == "H" else "H"
-	_ori_btn.text = "↻ Hướng đặt [R]: DỌC (V)" if _orientation == "V" else "↻ Hướng đặt [R]: NGANG (H)"
+	_ori_btn.text = Loc.pick("↻ Hướng đặt [R]: DỌC (V)", "↻ Orientation [R]: VERT (V)") if _orientation == "V" else Loc.pick("↻ Hướng đặt [R]: NGANG (H)", "↻ Orientation [R]: HORIZ (H)")
 	_update_hover_preview(false)
 
 func _refresh_all(animate_lift: bool = false) -> void:
 	var cid := String(_board["commanderId"])
 	if _trap_mode:
-		_stage.allied_board.configure(true, "ĐẶT BẪY LÊN BÀN ĐỊCH (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT], false)
+		_stage.allied_board.configure(true, Loc.pick("ĐẶT BẪY LÊN BÀN ĐỊCH (%d/%d)", "PLACE TRAPS ON ENEMY GRID (%d/%d)") % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT], false)
 		_stage.allied_board.show_trap_planning(_planned_traps)
 	else:
-		_stage.allied_board.configure(false, "TRIỂN KHAI HẠM ĐỘI 10x10", true)
+		_stage.allied_board.configure(false, Loc.pick("TRIỂN KHAI HẠM ĐỘI 10x10", "DEPLOY FLEET 10x10"), true)
 		_stage.allied_board.sync_from_board(_board, true, false)
 	_rebuild_unit_list()
 	_ready_btn.disabled = not BoardEngine.are_all_units_placed(_board) or _waiting_online
@@ -335,14 +337,14 @@ func _refresh_all(animate_lift: bool = false) -> void:
 			var cmd := GameConstants.get_commander("TRAPPER")
 			_skill_btn.disabled = _waiting_online
 			if _trap_mode:
-				_skill_btn.text = "✓ XONG ĐẶT BẪY (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+				_skill_btn.text = Loc.pick("✓ XONG ĐẶT BẪY (%d/%d)", "✓ DONE TRAPS (%d/%d)") % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
 			else:
-				_skill_btn.text = "★ ĐẶT BẪY CẢM BIẾN (%d/%d)" % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+				_skill_btn.text = Loc.pick("★ ĐẶT BẪY CẢM BIẾN (%d/%d)", "★ PLACE SENSOR TRAPS (%d/%d)") % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
 			ThemeHelper.style_button(_skill_btn, cmd["accentColor"], _trap_mode)
 		else:
 			_skill_btn.disabled = bool(_board.get("skillUsed", false)) or _waiting_online
 			if bool(_board.get("skillUsed", false)):
-				_skill_btn.text = "✓ KỸ NĂNG ĐÃ KÍCH HOẠT"
+				_skill_btn.text = Loc.pick("✓ KỸ NĂNG ĐÃ KÍCH HOẠT", "✓ SKILL ACTIVATED")
 	_update_hover_preview(animate_lift)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -356,7 +358,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _trap_mode:
 				_trap_mode = false
 				_commit_traps_to_board()
-				_status_lbl.text = "Đã quay lại dàn trận hạm đội."
+				_status_lbl.text = Loc.pick("Đã quay lại dàn trận hạm đội.", "Returned to fleet deployment.")
 				_refresh_all()
 			elif _selected_unit_id != "":
 				_restore_picked_unit()
@@ -399,12 +401,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh_all(false)
 				_stage.allied_board.play_unit_drop_animation(placed_id, 0.94)
 				if _selected_unit_id == "":
-					_status_lbl.text = "✓ Đã đặt đủ đội hình! Click bất kỳ tàu nào trên bàn cờ để nhấc lên chỉnh lại."
+					_status_lbl.text = Loc.pick("✓ Đã đặt đủ đội hình! Click bất kỳ tàu nào trên bàn cờ để nhấc lên chỉnh lại.", "✓ Fleet deployed! Click any ship on the board to lift & adjust.")
 			elif clicked_uid != null and String(clicked_uid) != "":
 				# Clicked directly on another placed ship -> swap & lift that ship right off the board!
 				_pickup_or_select_unit(String(clicked_uid), true)
 			else:
-				_status_lbl.text = "⚠ Không thể thả tàu tại %s!" % GameConstants.coord_label(cell.x, cell.y)
+				_status_lbl.text = Loc.pick("⚠ Không thể thả tàu tại %s!", "⚠ Cannot place ship at %s!") % GameConstants.coord_label(cell.x, cell.y)
 
 func _update_hover_preview(animate_lift: bool = false) -> void:
 	if _hover_cell.x < 0 or _hover_cell.y < 0:
@@ -422,7 +424,7 @@ func _update_hover_preview(animate_lift: bool = false) -> void:
 			var hu := BoardEngine.find_unit(_board, String(hovered_uid))
 			if not hu.is_empty():
 				_stage.allied_board.show_hover_cells(hu["cells"], ThemeHelper.COL_CYAN)
-				_status_lbl.text = "👆 Click để nhấc %s lên di chuyển" % hu["shortName"]
+				_status_lbl.text = Loc.pick("👆 Click để nhấc %s lên di chuyển", "👆 Click to lift %s and move") % Loc.unit_name(String(hovered_uid), true, String(hu["shortName"]))
 				return
 		_stage.allied_board.clear_hover()
 		return
@@ -452,7 +454,7 @@ func _on_use_deploy_skill() -> void:
 		var res := CommanderSkills.use_splitter_skill(_board, target_id)
 		if bool(res.get("valid", false)):
 			AudioManager.play_commander_voice("SPLITTER", "skill")
-			_status_lbl.text = "✓ Đã phân tách đơn vị thành 2 phần độc lập!"
+			_status_lbl.text = Loc.pick("✓ Đã phân tách đơn vị thành 2 phần độc lập!", "✓ Unit split into 2 independent vessels!")
 			_select_first_unplaced()
 			_refresh_all()
 		else:
@@ -461,7 +463,7 @@ func _on_use_deploy_skill() -> void:
 		var res := CommanderSkills.use_phantom_skill(_board, false)
 		if bool(res.get("valid", false)):
 			AudioManager.play_commander_voice("PHANTOM", "skill")
-			_status_lbl.text = "👻 Đã triệu hồi Thuyền Ma 3 ô! Hãy đặt lên sa bàn."
+			_status_lbl.text = Loc.pick("👻 Đã triệu hồi Thuyền Ma 3 ô! Hãy đặt lên sa bàn.", "👻 Summoned 3-cell Phantom Ship! Place it on the board.")
 			_selected_unit_id = "phantom_decoy"
 			_refresh_all()
 		else:
@@ -470,13 +472,13 @@ func _on_use_deploy_skill() -> void:
 		if _trap_mode:
 			_trap_mode = false
 			_commit_traps_to_board()
-			_status_lbl.text = "✓ Đã lưu %d/%d bẫy cảm biến! Tiếp tục xếp hạm đội." % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+			_status_lbl.text = Loc.pick("✓ Đã lưu %d/%d bẫy cảm biến! Tiếp tục xếp hạm đội.", "✓ Saved %d/%d sensor traps! Continue deploying fleet.") % [_planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
 		else:
 			if not _picked_origin.is_empty():
 				_restore_picked_unit()
 			AudioManager.play_commander_voice("TRAPPER", "skill")
 			_trap_mode = true
-			_status_lbl.text = "★ Click chọn tối đa %d ô trên bản đồ địch để đặt Bẫy Cảm Biến 1x1!" % GameConstants.TRAP_MAX_COUNT
+			_status_lbl.text = Loc.pick("★ Click chọn tối đa %d ô trên bản đồ địch để đặt Bẫy Cảm Biến 1x1!", "★ Click up to %d cells on the enemy grid to arm 1x1 Sensor Traps!") % GameConstants.TRAP_MAX_COUNT
 		_refresh_all()
 
 func _toggle_trap_cell(x: int, y: int) -> void:
@@ -485,16 +487,16 @@ func _toggle_trap_cell(x: int, y: int) -> void:
 			_planned_traps.remove_at(i)
 			AudioManager.play_sfx("splash", 1.5, -12.0)
 			_commit_traps_to_board()
-			_status_lbl.text = "Đã gỡ bẫy tại %s (%d/%d)." % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+			_status_lbl.text = Loc.pick("Đã gỡ bẫy tại %s (%d/%d).", "Removed trap at %s (%d/%d).") % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
 			_refresh_all()
 			return
 	if _planned_traps.size() >= GameConstants.TRAP_MAX_COUNT:
-		_status_lbl.text = "⚠ Đã đặt đủ %d bẫy! Click vào ô đã đặt để gỡ bớt." % GameConstants.TRAP_MAX_COUNT
+		_status_lbl.text = Loc.pick("⚠ Đã đặt đủ %d bẫy! Click vào ô đã đặt để gỡ bớt.", "⚠ All %d traps placed! Click a trap to remove it.") % GameConstants.TRAP_MAX_COUNT
 		return
 	_planned_traps.append({"x": x, "y": y})
 	AudioManager.play_sfx("cannon", 1.8, -10.0)
 	_commit_traps_to_board()
-	_status_lbl.text = "★ Đã đặt bẫy tại %s (%d/%d)." % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
+	_status_lbl.text = Loc.pick("★ Đã đặt bẫy tại %s (%d/%d).", "★ Armed trap at %s (%d/%d).") % [GameConstants.coord_label(x, y), _planned_traps.size(), GameConstants.TRAP_MAX_COUNT]
 	_refresh_all()
 
 func _auto_pick_traps() -> void:
@@ -509,7 +511,7 @@ func _auto_pick_traps() -> void:
 		pool.remove_at(idx)
 	_commit_traps_to_board()
 	AudioManager.play_sfx("cannon", 1.7, -9.0)
-	_status_lbl.text = "✓ Đã rải ngẫu nhiên %d bẫy cảm biến!" % _planned_traps.size()
+	_status_lbl.text = Loc.pick("✓ Đã rải ngẫu nhiên %d bẫy cảm biến!", "✓ Randomly armed %d sensor traps!") % _planned_traps.size()
 	_refresh_all()
 
 func _commit_traps_to_board() -> void:
@@ -548,7 +550,7 @@ func _on_ready_pressed() -> void:
 
 	elif GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		if not NetworkManager.send_message("SUBMIT_FLEET", {"board": _board}):
-			_status_lbl.text = "⚠ Mất kết nối máy chủ — không thể gửi đội hình!"
+			_status_lbl.text = Loc.pick("⚠ Mất kết nối máy chủ — không thể gửi đội hình!", "⚠ Disconnected from server — unable to submit fleet!")
 			return
 		_waiting_online = true
 		_waiting_overlay.visible = true
@@ -557,7 +559,7 @@ func _on_ready_pressed() -> void:
 func _on_net_disconnected() -> void:
 	_waiting_online = false
 	_waiting_overlay.visible = false
-	_status_lbl.text = "⚠ Đã mất kết nối tới máy chủ!"
+	_status_lbl.text = Loc.pick("⚠ Đã mất kết nối tới máy chủ!", "⚠ Disconnected from server!")
 	_refresh_all()
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
@@ -572,5 +574,5 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	elif msg_type == "OPPONENT_LEFT":
 		_waiting_online = false
 		_waiting_overlay.visible = false
-		_status_lbl.text = "⚠ Đối phương đã rời trận!"
+		_status_lbl.text = Loc.pick("⚠ Đối phương đã rời trận!", "⚠ Opponent left the match!")
 		_refresh_all()

@@ -291,7 +291,7 @@ const COMMANDERS := {
 	},
 	"SONAR": {
 		"id": "SONAR",
-		"name": "Lyra Chen",
+		"name": "Tử Phi Linh",
 		"title": "Mắt Thần Sonar",
 		"faction": "Biệt Đội Trinh Sát Viễn Đông",
 		"skillName": "Quét Sonar",
@@ -312,7 +312,7 @@ const COMMANDERS := {
 		"frameTrimColor": Color("#DEC074"),
 		"quote": "\"Sóng âm đã khóa mục tiêu. Khai hỏa chính xác!\"",
 		"description": "Gọi phi cơ AWACS quét Sonar phát hiện chính xác mọi ô có đơn vị địch trong vùng 3x3 mà không mất lượt bắn.",
-		"story": "Xuất thân là chuyên gia âm học hải dương hàng đầu của Biệt Đội Trinh Sát Viễn Đông, Lyra Chen có thể phân biệt tiếng chân vịt của từng lớp tàu qua hàng chục hải lý nước sâu. Kết hợp cùng phi đội AWACS tầm cao, cô biến đại dương mênh mông thành một bàn cờ trong suốt dưới làn sóng âm. Chỉ cần một nhịp quét chính xác, mọi chiến hạm địch đang ẩn mình đều hiện nguyên hình trước họng pháo.",
+		"story": "Xuất thân là chuyên gia âm học hải dương hàng đầu của Biệt Đội Trinh Sát Viễn Đông, Tử Phi Linh có thể phân biệt tiếng chân vịt của từng lớp tàu qua hàng chục hải lý nước sâu. Kết hợp cùng phi đội AWACS tầm cao, cô biến đại dương mênh mông thành một bàn cờ trong suốt dưới làn sóng âm. Chỉ cần một nhịp quét chính xác, mọi chiến hạm địch đang ẩn mình đều hiện nguyên hình trước họng pháo.",
 		"stats": {"difficulty": "Dễ", "difficultyStars": 2, "attack": 95, "defense": 62, "tactics": 86}
 	},
 	"FOG": {

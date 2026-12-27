@@ -31,5 +31,5 @@
   - **Vespera Noctis (Deep-Sea Phantom)** — *Phantom Ship (Deploy)*: Adds a 3-cell decoy ship; hits register as normal hits, and destroying all 3 cells reveals the decoy and forces the opponent to lose their turn.
   - **Trần Đại Nghĩa (Ordnance Master)** — *Sensor Traps (Deploy)*: Places up to 6 1×1 sensor traps on the opponent's grid during deployment; any trap overlapping an enemy unit (including units relocated via Evacuate) lights up to reveal it.
   - **Akira Sato (Master of Mobility)** — *Evacuate (Battle)*: Relocates an unsunk friendly unit (even if damaged) to unshot cells, clearing previous shot traces and hiding prior hit marks until the unit is struck again.
-  - **Lyra Chen (Sonar Oracle)** — *Sonar Scan (Battle)*: Calls an AWACS flyby to scan a 3×3 area and pinpoint every unshot enemy unit cell inside it without spending your shot.
+  - **Zi Feiling / Tử Phi Linh (紫菲灵, Sonar Oracle)** — *Sonar Scan (Battle)*: Calls an AWACS flyby to scan a 3×3 area and pinpoint every unshot enemy unit cell inside it without spending your shot.
   - **Viktor Krane (Arctic Night)** — *Arctic Fog (Battle)*: Shrouds the opponent's radar for 2 turns, clearing active tracking markers, blocking Flare Recon, and deflecting enemy shots into misses.

@@ -52,7 +52,7 @@ func _ready() -> void:
 		NetworkManager.disconnected.connect(_on_net_disconnected)
 
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
-		_hud.show_privacy_overlay("CHUYỂN MÁY CHO NGƯỜI CHƠI %d" % (GameState.current_turn + 1))
+		_hud.show_privacy_overlay(Loc.pick("CHUYỂN MÁY CHO NGƯỜI CHƠI %d", "PASS DEVICE TO PLAYER %d") % (GameState.current_turn + 1))
 
 	_sync_view()
 	_play_opening_coin_toss()
@@ -102,8 +102,8 @@ func _play_opening_coin_toss() -> void:
 	var front_cmd_id := String(GameState.boards[front_idx].get("commanderId", GameState.commanders[front_idx]))
 	var back_cmd_id := String(GameState.boards[back_idx].get("commanderId", GameState.commanders[back_idx]))
 
-	var front_lbl := "BẠN"
-	var back_lbl := "ĐỐI PHƯƠNG"
+	var front_lbl := Loc.pick("BẠN", "YOU")
+	var back_lbl := Loc.pick("ĐỐI PHƯƠNG", "OPPONENT")
 	var front_wins := true
 	var res_text := ""
 	var res_col := ThemeHelper.COL_CYAN
@@ -112,11 +112,11 @@ func _play_opening_coin_toss() -> void:
 		front_lbl = "P1"
 		back_lbl = "P2"
 		front_wins = GameState.current_turn == 0
-		res_text = "NGƯỜI CHƠI 1 ĐI TRƯỚC!" if front_wins else "NGƯỜI CHƠI 2 ĐI TRƯỚC!"
+		res_text = Loc.pick("NGƯỜI CHƠI 1 ĐI TRƯỚC!", "PLAYER 1 GOES FIRST!") if front_wins else Loc.pick("NGƯỜI CHƠI 2 ĐI TRƯỚC!", "PLAYER 2 GOES FIRST!")
 		res_col = ThemeHelper.COL_CYAN if front_wins else ThemeHelper.COL_AMBER
 	else:
 		front_wins = GameState.current_turn == front_idx
-		res_text = "BẠN ĐI TRƯỚC!" if front_wins else "ĐỐI PHƯƠNG ĐI TRƯỚC!"
+		res_text = Loc.pick("BẠN ĐI TRƯỚC!", "YOU GO FIRST!") if front_wins else Loc.pick("ĐỐI PHƯƠNG ĐI TRƯỚC!", "OPPONENT GOES FIRST!")
 		res_col = ThemeHelper.COL_CYAN if front_wins else ThemeHelper.COL_CRIMSON
 
 	var coin := CoinTossWidget.new()
@@ -145,7 +145,7 @@ func _notify_initial_triggered_traps() -> void:
 			if bool(c.get("trapTriggered", false)) and not bool(c.get("isShot", false)):
 				triggered_count += 1
 	if triggered_count > 0:
-		_hud.show_event_banner("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!" % triggered_count, ThemeHelper.COL_AMBER, 4.0)
+		_hud.show_event_banner(Loc.pick("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!", "★ SENSOR TRAPS: Detected %d enemy ship cells!") % triggered_count, ThemeHelper.COL_AMBER, 4.0)
 
 func _process(delta: float) -> void:
 	if _match_ended or _coin_toss_active or _hud == null:
@@ -158,7 +158,7 @@ func _process(delta: float) -> void:
 			_busy = false
 			_optimistic_pending = false
 			_online_busy_since_ms = 0
-			_hud.show_event_banner("⚠ Máy chủ không phản hồi kịp — đã mở khóa điều khiển!", ThemeHelper.COL_CRIMSON, 3.0)
+			_hud.show_event_banner(Loc.pick("⚠ Máy chủ không phản hồi kịp — đã mở khóa điều khiển!", "⚠ Server response timed out — controls unlocked!"), ThemeHelper.COL_CRIMSON, 3.0)
 			_sync_hud()
 
 	var enemy_turn := _is_enemy_turn_visual()
@@ -200,11 +200,11 @@ func _on_turn_timeout() -> void:
 
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		if not NetworkManager.send_message("TURN_TIMEOUT", {}):
-			_hud.show_event_banner("⚠ Mất kết nối máy chủ!", ThemeHelper.COL_CRIMSON, 3.0)
+			_hud.show_event_banner(Loc.pick("⚠ Mất kết nối máy chủ!", "⚠ Disconnected from server!"), ThemeHelper.COL_CRIMSON, 3.0)
 			return
 		_busy = true
 		_online_busy_since_ms = Time.get_ticks_msec()
-		_hud.show_event_banner("⏳ HẾT GIỜ 15 GIÂY — CHUYỂN LƯỢT!", ThemeHelper.COL_CRIMSON, 3.0)
+		_hud.show_event_banner(Loc.pick("⏳ HẾT GIỜ 15 GIÂY — CHUYỂN LƯỢT!", "⏳ TIME UP (15s) — TURN SWITCHED!"), ThemeHelper.COL_CRIMSON, 3.0)
 		return
 
 	var v_idx := _viewer_idx()
@@ -213,7 +213,7 @@ func _on_turn_timeout() -> void:
 	if int(my_board.get("fogTurnsRemaining", 0)) > 0:
 		my_board["fogTurnsRemaining"] = maxi(0, int(my_board["fogTurnsRemaining"]) - 1)
 
-	_hud.show_event_banner("⏳ HẾT GIỜ 15 GIÂY — MẤT LƯỢT BẮN!", ThemeHelper.COL_CRIMSON, 3.2)
+	_hud.show_event_banner(Loc.pick("⏳ HẾT GIỜ 15 GIÂY — MẤT LƯỢT BẮN!", "⏳ TIME UP (15s) — TURN FORFEITED!"), ThemeHelper.COL_CRIMSON, 3.2)
 	_hit_streaks[v_idx] = 0
 	_refresh_streak_badges(-1)
 	GameState.current_turn = e_idx
@@ -225,7 +225,7 @@ func _on_turn_timeout() -> void:
 		await _run_ai_turn()
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		_busy = false
-		_hud.show_privacy_overlay("HẾT GIỜ! CHUYỂN MÁY CHO NGƯỜI CHƠI %d" % (e_idx + 1))
+		_hud.show_privacy_overlay(Loc.pick("HẾT GIỜ! CHUYỂN MÁY CHO NGƯỜI CHƠI %d", "TIME UP! PASS DEVICE TO PLAYER %d") % (e_idx + 1))
 
 # --- View & HUD Synchronization ---
 
@@ -309,7 +309,7 @@ func _on_flare_button_pressed() -> void:
 	_selected_ammo = GameConstants.AMMO_STANDARD
 	_evac_unit_id = ""
 	AudioManager.play_soldier_voice(String(my_board.get("commanderId", "SPLITTER")), "flare")
-	_hud.show_event_banner("★ PHÁO SÁNG 3x3: Click vùng biển địch để soi!", ThemeHelper.COL_AMBER, 2.6)
+	_hud.show_event_banner(Loc.pick("★ PHÁO SÁNG 3x3: Click vùng biển địch để soi!", "★ RECON FLARE 3x3: Click enemy grid to scan!"), ThemeHelper.COL_AMBER, 2.6)
 	_sync_hud()
 
 func _on_skill_button_pressed() -> void:
@@ -329,12 +329,12 @@ func _on_skill_button_pressed() -> void:
 		_execute_skill("FOG", {})
 	elif cid == "SONAR":
 		_skill_mode = "SONAR"
-		_hud.show_event_banner("📡 QUÉT SONAR: Click vùng biển địch để quét 3x3!", ThemeHelper.COL_CYAN, 2.6)
+		_hud.show_event_banner(Loc.pick("📡 QUÉT SONAR: Click vùng biển địch để quét 3x3!", "📡 SONAR SCAN: Click enemy grid for 3x3 scan!"), ThemeHelper.COL_CYAN, 2.6)
 		_sync_hud()
 	elif cid == "EVACUATOR":
 		_skill_mode = "EVAC_PICK"
 		_evac_unit_id = ""
-		_hud.show_event_banner("⚓ DI TẢN: Click tàu chưa chìm bên trái để di dời!", ThemeHelper.COL_AMBER, 2.8)
+		_hud.show_event_banner(Loc.pick("⚓ DI TẢN: Click tàu chưa chìm bên trái để di dời!", "⚓ EVACUATE: Click an unsunk allied ship on the left!"), ThemeHelper.COL_AMBER, 2.8)
 		_sync_hud()
 
 # --- Input & Hover Targeting ---
@@ -389,10 +389,10 @@ func _handle_board_left_click(screen_pos: Vector2) -> void:
 					_evac_unit_id = String(uid)
 					_evac_orientation = String(unit.get("orientation", "H"))
 					_skill_mode = "EVAC_PLACE"
-					_hud.show_event_banner("⚓ Di dời %s — Click ô trống bên trái ([R] xoay)!" % unit["shortName"], ThemeHelper.COL_AMBER, 2.8)
+					_hud.show_event_banner(Loc.pick("⚓ Di dời %s — Click ô trống bên trái ([R] xoay)!", "⚓ Relocating %s — Click unshot cells on left ([R] rotate)!") % Loc.unit_name(String(uid), true, String(unit["shortName"])), ThemeHelper.COL_AMBER, 2.8)
 					_update_hovers()
 				else:
-					_hud.show_event_banner("⚠ Tàu này đã bị đánh chìm, không thể di tản!", ThemeHelper.COL_CRIMSON, 2.4)
+					_hud.show_event_banner(Loc.pick("⚠ Tàu này đã bị đánh chìm, không thể di tản!", "⚠ This ship is already sunk and cannot evacuate!"), ThemeHelper.COL_CRIMSON, 2.4)
 		return
 
 	if _skill_mode == "EVAC_PLACE":
@@ -445,7 +445,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		_clear_targeting_mode()
 		if not NetworkManager.send_message("USE_SKILL", {"skillType": skill_type, "params": params}):
-			_hud.show_event_banner("⚠ Mất kết nối máy chủ — không thể dùng kỹ năng!", ThemeHelper.COL_CRIMSON, 2.8)
+			_hud.show_event_banner(Loc.pick("⚠ Mất kết nối máy chủ — không thể dùng kỹ năng!", "⚠ Disconnected — cannot activate skill!"), ThemeHelper.COL_CRIMSON, 2.8)
 			_sync_hud()
 			return
 		_busy = true
@@ -512,7 +512,7 @@ func _fire_player_shot(x: int, y: int) -> void:
 		await _run_ai_turn()
 	elif GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		_busy = false
-		_hud.show_privacy_overlay("CHUYỂN MÁY CHO NGƯỜI CHƠI %d" % (e_idx + 1))
+		_hud.show_privacy_overlay(Loc.pick("CHUYỂN MÁY CHO NGƯỜI CHƠI %d", "PASS DEVICE TO PLAYER %d") % (e_idx + 1))
 
 func _fire_online_shot(x: int, y: int) -> void:
 	var en_board: Dictionary = GameState.boards[_enemy_idx()]
@@ -521,14 +521,14 @@ func _fire_online_shot(x: int, y: int) -> void:
 
 	if not under_fog and (_selected_ammo == GameConstants.AMMO_STANDARD or _selected_ammo == GameConstants.AMMO_RICOCHET):
 		if bool(en_board["cells"][y][x].get("isShot", false)):
-			_hud.show_event_banner("⚠ Ô này đã bị bắn trước đó!", ThemeHelper.COL_CRIMSON, 1.8)
+			_hud.show_event_banner(Loc.pick("⚠ Ô này đã bị bắn trước đó!", "⚠ This cell was already targeted!"), ThemeHelper.COL_CRIMSON, 1.8)
 			return
 	elif _selected_ammo == GameConstants.AMMO_CLUSTER and int(my_board["ammo"].get("CLUSTER", 0)) <= 0:
-		_hud.show_event_banner("⚠ Đã hết Tên Lửa 3x3!", ThemeHelper.COL_CRIMSON, 1.8)
+		_hud.show_event_banner(Loc.pick("⚠ Đã hết Tên Lửa 3x3!", "⚠ Out of 3x3 Missiles!"), ThemeHelper.COL_CRIMSON, 1.8)
 		return
 
 	if not NetworkManager.send_message("FIRE_SHOT", {"ammoType": _selected_ammo, "x": x, "y": y}):
-		_hud.show_event_banner("⚠ Mất kết nối máy chủ — không thể khai hỏa!", ThemeHelper.COL_CRIMSON, 2.8)
+		_hud.show_event_banner(Loc.pick("⚠ Mất kết nối máy chủ — không thể khai hỏa!", "⚠ Disconnected — unable to fire!"), ThemeHelper.COL_CRIMSON, 2.8)
 		return
 
 	_busy = true
@@ -636,7 +636,7 @@ func _on_quick_chat_selected(text: String) -> void:
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.send_message("QUICK_CHAT", {"text": text})
 	elif GameState.game_mode == GameConstants.MODE_PVE_AI and randf() < 0.55:
-		var replies := ["🫡 Hay lắm!", "🔥 Căng đấy!", "😏 Yếu vậy sao?", "😱 Ôi bạn ơi!", "😤 Không phụt!", "🏆 GG!"]
+		var replies := Loc.quick_chat_lines()
 		var reply: String = replies[randi() % replies.size()]
 		if await _wait_sec(0.85):
 			_hud.show_chat_bubble(reply, false)
@@ -659,13 +659,13 @@ func _finish_match(winner_idx: int) -> void:
 	var banner_text: String
 	var banner_col: Color
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
-		banner_text = "🏆 NGƯỜI CHƠI %d CHIẾN THẮNG! LẬT MỞ TOÀN BỘ SA BÀN!" % (winner_idx + 1)
+		banner_text = Loc.pick("🏆 NGƯỜI CHƠI %d CHIẾN THẮNG! LẬT MỞ TOÀN BỘ SA BÀN!", "🏆 PLAYER %d WINS! REVEALING ALL FLEETS!") % (winner_idx + 1)
 		banner_col = ThemeHelper.COL_AMBER
 	elif winner_idx == v_idx:
-		banner_text = "🏆 CHIẾN THẮNG! ĐÃ LẬT MỞ TOÀN BỘ HẠM ĐỘI ĐỊCH!"
+		banner_text = Loc.pick("🏆 CHIẾN THẮNG! ĐÃ LẬT MỞ TOÀN BỘ HẠM ĐỘI ĐỊCH!", "🏆 VICTORY! ENEMY FLEET REVEALED!")
 		banner_col = ThemeHelper.COL_AMBER
 	else:
-		banner_text = "💀 THẤT BẠI! LẬT MỞ VỊ TRÍ HẠM ĐỘI ĐỊCH..."
+		banner_text = Loc.pick("💀 THẤT BẠI! LẬT MỞ VỊ TRÍ HẠM ĐỘI ĐỊCH...", "💀 DEFEAT! REVEALING ENEMY POSITIONS...")
 		banner_col = ThemeHelper.COL_CRIMSON
 	_hud.show_event_banner(banner_text, banner_col, 2.8)
 
@@ -688,7 +688,7 @@ func _on_net_disconnected() -> void:
 	_online_busy_since_ms = 0
 	_optimistic_pending = false
 	_busy = false
-	_hud.show_event_banner("⚠ Đã mất kết nối tới máy chủ!", ThemeHelper.COL_CRIMSON, 4.5)
+	_hud.show_event_banner(Loc.pick("⚠ Đã mất kết nối tới máy chủ!", "⚠ Disconnected from server!"), ThemeHelper.COL_CRIMSON, 4.5)
 	_sync_hud()
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
@@ -726,7 +726,7 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_busy = false
 		_reset_turn_timer()
 		if timed_out_idx != my_idx:
-			_hud.show_event_banner("⏳ ĐỐI PHƯƠNG HẾT GIỜ — ĐẾN LƯỢT BẠN!", ThemeHelper.COL_CYAN, 3.2)
+			_hud.show_event_banner(Loc.pick("⏳ ĐỐI PHƯƠNG HẾT GIỜ — ĐẾN LƯỢT BẠN!", "⏳ OPPONENT TIMED OUT — YOUR TURN!"), ThemeHelper.COL_CYAN, 3.2)
 		_sync_view()
 
 	elif msg_type == "SKILL_USED":
@@ -761,4 +761,4 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		_online_busy_since_ms = 0
 		_optimistic_pending = false
 		_busy = false
-		_hud.show_event_banner("⚠ Đối phương đã rời khỏi trận đấu!", ThemeHelper.COL_CRIMSON, 4.5)
+		_hud.show_event_banner(Loc.pick("⚠ Đối phương đã rời khỏi trận đấu!", "⚠ Opponent left the match!"), ThemeHelper.COL_CRIMSON, 4.5)

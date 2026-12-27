@@ -197,7 +197,7 @@ func _draw() -> void:
 		var dots := ".".repeat(int(floor(_pulse_time * 2.4)) % 3 + 1)
 		var dim_col := Color(ThemeHelper.COL_TEXT_DIM.r, ThemeHelper.COL_TEXT_DIM.g, ThemeHelper.COL_TEXT_DIM.b, 0.65 + 0.25 * sin(_pulse_time * 3.2))
 		draw_string(body_font, Vector2(right_text_x, cy - 11.0), _challenger_role, HORIZONTAL_ALIGNMENT_RIGHT, right_text_w, 12, Color(ThemeHelper.COL_AMBER.r, ThemeHelper.COL_AMBER.g, ThemeHelper.COL_AMBER.b, 0.65))
-		draw_string(body_font, Vector2(right_text_x, cy + 15.0), "Đang chờ" + dots, HORIZONTAL_ALIGNMENT_RIGHT, right_text_w, 17, dim_col)
+		draw_string(body_font, Vector2(right_text_x, cy + 15.0), Loc.pick("Đang chờ", "Waiting") + dots, HORIZONTAL_ALIGNMENT_RIGHT, right_text_w, 17, dim_col)
 
 	# --- CENTER VS MEDALLION & CLASH SHOCKWAVE ---
 	var center := Vector2(cx, cy) + shake

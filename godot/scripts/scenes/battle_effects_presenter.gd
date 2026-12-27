@@ -23,7 +23,7 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 		AudioManager.play_commander_voice("FOG", "skill")
 		AudioManager.play_sfx("smoke")
 		_hud.show_event_banner(
-			"☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!" if by_me else "☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!",
+			Loc.pick("☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!", "☁ ARCTIC FOG ACTIVE — SHROUDS RADAR & DEFLECTS ENEMY SHOTS (2 TURNS)!") if by_me else Loc.pick("☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!", "☁ ENEMY DEPLOYED FOG — RADAR BLINDED & SHOTS DEFLECTED (2 TURNS)!"),
 			ThemeHelper.COL_PURPLE,
 			3.2
 		)
@@ -43,9 +43,9 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 		target_board.play_flare_zone_flash(scanned, detected)
 		if by_me:
 			if detected:
-				_hud.show_event_banner("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
+				_hud.show_event_banner(Loc.pick("★ PHÁO SÁNG 3x3 [%s]: CÓ ĐỊCH TRONG KHU VỰC!", "★ RECON FLARE 3x3 [%s]: ENEMY DETECTED IN SECTOR!") % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CRIMSON, 3.6)
 			else:
-				_hud.show_event_banner("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!" % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
+				_hud.show_event_banner(Loc.pick("★ PHÁO SÁNG 3x3 [%s]: KHÔNG CÓ ĐỊCH TRONG KHU VỰC!", "★ RECON FLARE 3x3 [%s]: SECTOR CLEAR — NO ENEMY!") % GameConstants.coord_label(cx, cy), ThemeHelper.COL_CYAN, 3.2)
 		await _wait_sec(0.55)
 
 	elif skill_type == "SONAR":
@@ -64,7 +64,7 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 			return
 		var detected: Array = res.get("detectedCells", [])
 		if by_me:
-			_hud.show_event_banner("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!" % [GameConstants.coord_label(cx, cy), detected.size()], ThemeHelper.COL_CYAN, 3.0)
+			_hud.show_event_banner(Loc.pick("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!", "📡 SONAR SCAN [%s]: Detected %d target cells!") % [GameConstants.coord_label(cx, cy), detected.size()], ThemeHelper.COL_CYAN, 3.0)
 
 	elif skill_type == "EVACUATOR":
 		AudioManager.play_commander_voice("EVACUATOR", "skill")
@@ -76,7 +76,7 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 			for pt in old_cells:
 				old_worlds.append(evac_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.05))
 			_stage.spawn_evac_water_disturbance(old_worlds)
-		_hud.show_event_banner("⚓ ĐÃ DI TẢN THÀNH CÔNG!" if by_me else "⚓ Đối phương vừa kích hoạt Di Tản!", ThemeHelper.COL_AMBER, 2.6)
+		_hud.show_event_banner(Loc.pick("⚓ ĐÃ DI TẢN THÀNH CÔNG!", "⚓ EVACUATION COMPLETE!") if by_me else Loc.pick("⚓ Đối phương vừa kích hoạt Di Tản!", "⚓ Opponent activated Evacuate!"), ThemeHelper.COL_AMBER, 2.6)
 		await _wait_sec(0.50)
 
 func animate_shot_result(
@@ -88,7 +88,7 @@ func animate_shot_result(
 ) -> void:
 	if bool(shot_res.get("fogDeflected", false)):
 		_hud.show_event_banner(
-			"☁ SƯƠNG MÙ LÀM LỆCH ĐƯỜNG ĐẠN!" if fired_by_viewer else "☁ ĐẠN ĐỊCH BỊ SƯƠNG MÙ LÀM LỆCH!",
+			Loc.pick("☁ SƯƠNG MÙ LÀM LỆCH ĐƯỜNG ĐẠN!", "☁ ARCTIC FOG DEFLECTED YOUR SHOT!") if fired_by_viewer else Loc.pick("☁ ĐẠN ĐỊCH BỊ SƯƠNG MÙ LÀM LỆCH!", "☁ ENEMY SHOT DEFLECTED BY FOG!"),
 			ThemeHelper.COL_PURPLE,
 			2.4
 		)
@@ -118,8 +118,10 @@ func animate_shot_result(
 	if not sunk_units.is_empty():
 		AudioManager.play_sfx("sunk")
 		_stage.add_camera_shake(0.55)
+		var sunk0: Dictionary = sunk_units[0]
+		var sunk_name := Loc.unit_name(String(sunk0.get("id", "")), false, String(sunk0.get("name", Loc.pick("Tàu địch", "Enemy Ship"))))
 		_hud.show_event_banner(
-			"💀 ĐÃ ĐÁNH CHÌM: %s!" % String(sunk_units[0].get("name", "Tàu địch")),
+			Loc.pick("💀 ĐÃ ĐÁNH CHÌM: %s!", "💀 SUNK: %s!") % sunk_name,
 			ThemeHelper.COL_AMBER if fired_by_viewer else ThemeHelper.COL_CRIMSON,
 			2.8
 		)
@@ -140,7 +142,7 @@ func animate_shot_result(
 				_stage.spawn_sunk_smoke_burst(sunk_worlds)
 
 		if GameState.game_mode == GameConstants.MODE_PVE_AI and randf() < 0.65:
-			_hud.show_chat_bubble("🔥 Căng đấy!" if fired_by_viewer else "😎 Quá dễ!", false)
+			_hud.show_chat_bubble(Loc.pick("🔥 Căng đấy!", "🔥 Getting intense!") if fired_by_viewer else Loc.pick("😎 Quá dễ!", "😎 Too easy!"), false)
 
 		if not await _wait_sec(0.98):
 			return
@@ -158,7 +160,7 @@ func animate_shot_result(
 	if not decoys.is_empty():
 		AudioManager.play_sfx("smoke")
 		_hud.show_event_banner(
-			"👻 BẮN HẠ THUYỀN MA MỒI NHỬ — BẠN BỊ MẤT LƯỢT!" if fired_by_viewer else "👻 ĐỊCH BẮN HẠ THUYỀN MA — ĐỐI PHƯƠNG MẤT LƯỢT!",
+			Loc.pick("👻 BẮN HẠ THUYỀN MA MỒI NHỬ — BẠN BỊ MẤT LƯỢT!", "👻 PHANTOM DECOY DESTROYED — YOU LOSE YOUR TURN!") if fired_by_viewer else Loc.pick("👻 ĐỊCH BẮN HẠ THUYỀN MA — ĐỐI PHƯƠNG MẤT LƯỢT!", "👻 ENEMY HIT PHANTOM DECOY — OPPONENT LOSES TURN!"),
 			ThemeHelper.COL_PURPLE,
 			3.2
 		)

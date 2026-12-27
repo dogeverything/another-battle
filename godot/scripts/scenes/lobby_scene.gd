@@ -62,7 +62,7 @@ func _ready() -> void:
 		_code_input.text = invite_code
 		_last_join_room_code = invite_code
 		GameState.player_name = _get_player_name("Chỉ Huy 2")
-		_status_label.text = "🌐 Đang tự động vào phòng %s từ link mời..." % invite_code
+		_status_label.text = Loc.pick("🌐 Đang tự động vào phòng %s từ link mời...", "🌐 Joining room %s from invite link...") % invite_code
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 		_send_or_queue("JOIN_ROOM", {
 			"roomCode": invite_code,
@@ -105,14 +105,14 @@ func _build_ui() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	vbox.add_child(header)
-	var title := ThemeHelper.make_label("🌐 PHÒNG CHỜ ONLINE PvP", 24, ThemeHelper.COL_PURPLE)
+	var title := ThemeHelper.make_label(Loc.pick("🌐 PHÒNG CHỜ ONLINE PvP", "🌐 ONLINE PvP LOBBY"), 24, ThemeHelper.COL_PURPLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
-	var name_lbl := ThemeHelper.make_label("Tên Chỉ Huy:", 13, ThemeHelper.COL_TEXT_DIM)
+	var name_lbl := ThemeHelper.make_label(Loc.pick("Tên Chỉ Huy:", "Commander:"), 13, ThemeHelper.COL_TEXT_DIM)
 	header.add_child(name_lbl)
 	_name_input = LineEdit.new()
-	_name_input.text = GameState.player_name
+	_name_input.text = GameState.player_name if not (Loc.is_en() and GameState.player_name == "Chỉ Huy") else "Commander"
 	_name_input.custom_minimum_size = Vector2(165, 34)
 	header.add_child(_name_input)
 
@@ -135,12 +135,12 @@ func _build_ui() -> void:
 	_server_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	srv_row.add_child(_server_input)
 	var connect_btn := Button.new()
-	connect_btn.text = "Kết nối"
+	connect_btn.text = Loc.pick("Kết nối", "Connect")
 	ThemeHelper.style_button(connect_btn, ThemeHelper.COL_CYAN, false)
 	connect_btn.pressed.connect(_connect_now)
 	srv_row.add_child(connect_btn)
 
-	_status_label = ThemeHelper.make_label("Đang kết nối tới máy chủ WebSocket...", 13, ThemeHelper.COL_AMBER)
+	_status_label = ThemeHelper.make_label(Loc.pick("Đang kết nối tới máy chủ WebSocket...", "Connecting to WebSocket server..."), 13, ThemeHelper.COL_AMBER)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(_status_label)
 
@@ -161,11 +161,11 @@ func _build_ui() -> void:
 
 	var list_hdr := HBoxContainer.new()
 	left_col.add_child(list_hdr)
-	var lh_lbl := ThemeHelper.make_label("📋 PHÒNG ĐANG CHỜ", 16, ThemeHelper.COL_CYAN)
+	var lh_lbl := ThemeHelper.make_label(Loc.pick("📋 PHÒNG ĐANG CHỜ", "📋 OPEN ROOMS"), 16, ThemeHelper.COL_CYAN)
 	lh_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_hdr.add_child(lh_lbl)
 	var refresh_btn := Button.new()
-	refresh_btn.text = "↻ Làm mới"
+	refresh_btn.text = Loc.pick("↻ Làm mới", "↻ Refresh")
 	ThemeHelper.style_button(refresh_btn, ThemeHelper.COL_BRASS, false)
 	refresh_btn.pressed.connect(func() -> void:
 		_send_or_queue("LIST_ROOMS", {})
@@ -196,34 +196,34 @@ func _build_ui() -> void:
 	_main_columns.add_child(right_col)
 
 	var quick_btn := Button.new()
-	quick_btn.text = "⚡  GHÉP NHANH (TỰ ĐỘNG)"
+	quick_btn.text = Loc.pick("⚡  GHÉP NHANH (TỰ ĐỘNG)", "⚡  QUICK MATCH (AUTO)")
 	quick_btn.custom_minimum_size = Vector2(0, 48)
 	quick_btn.add_theme_font_size_override("font_size", 15)
 	ThemeHelper.style_button(quick_btn, ThemeHelper.COL_AMBER, true)
 	quick_btn.pressed.connect(func() -> void:
-		GameState.player_name = _get_player_name("Chỉ Huy")
+		GameState.player_name = _get_player_name(Loc.pick("Chỉ Huy", "Commander"))
 		_send_or_queue("QUICK_MATCH", {"playerName": GameState.player_name})
 	)
 	right_col.add_child(quick_btn)
 
 	right_col.add_child(HSeparator.new())
-	right_col.add_child(ThemeHelper.make_label("➕ TẠO PHÒNG MỚI", 15, ThemeHelper.COL_CYAN))
+	right_col.add_child(ThemeHelper.make_label(Loc.pick("➕ TẠO PHÒNG MỚI", "➕ CREATE ROOM"), 15, ThemeHelper.COL_CYAN))
 
 	_room_name_input = LineEdit.new()
-	_room_name_input.placeholder_text = "Tên phòng (VD: Hạm đội Sài Gòn)..."
+	_room_name_input.placeholder_text = Loc.pick("Tên phòng (VD: Hạm đội Sài Gòn)...", "Room name (e.g. Pacific Fleet)...")
 	right_col.add_child(_room_name_input)
 
 	_room_pass_input = LineEdit.new()
-	_room_pass_input.placeholder_text = "Mật khẩu (để trống nếu công khai)..."
+	_room_pass_input.placeholder_text = Loc.pick("Mật khẩu (để trống nếu công khai)...", "Password (blank for public)...")
 	_room_pass_input.secret = true
 	right_col.add_child(_room_pass_input)
 
 	var create_btn := Button.new()
-	create_btn.text = "TẠO PHÒNG"
+	create_btn.text = Loc.pick("TẠO PHÒNG", "CREATE ROOM")
 	create_btn.custom_minimum_size = Vector2(0, 44)
 	ThemeHelper.style_button(create_btn, ThemeHelper.COL_CYAN, true)
 	create_btn.pressed.connect(func() -> void:
-		GameState.player_name = _get_player_name("Chỉ Huy 1")
+		GameState.player_name = _get_player_name(Loc.pick("Chỉ Huy 1", "Commander 1"))
 		_send_or_queue("CREATE_ROOM", {
 			"playerName": GameState.player_name,
 			"roomName": _room_name_input.text.strip_edges(),
@@ -233,26 +233,26 @@ func _build_ui() -> void:
 	right_col.add_child(create_btn)
 
 	right_col.add_child(HSeparator.new())
-	right_col.add_child(ThemeHelper.make_label("🔑 VÀO NHANH BẰNG MÃ", 14, ThemeHelper.COL_PURPLE))
+	right_col.add_child(ThemeHelper.make_label(Loc.pick("🔑 VÀO NHANH BẰNG MÃ", "🔑 JOIN BY CODE"), 14, ThemeHelper.COL_PURPLE))
 
 	var join_row := HBoxContainer.new()
 	join_row.add_theme_constant_override("separation", 8)
 	right_col.add_child(join_row)
 	_code_input = LineEdit.new()
-	_code_input.placeholder_text = "Mã phòng (VD: AB12)"
+	_code_input.placeholder_text = Loc.pick("Mã phòng (VD: AB12)", "Room code (e.g. AB12)")
 	_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join_row.add_child(_code_input)
 	var join_btn := Button.new()
-	join_btn.text = "VÀO"
+	join_btn.text = Loc.pick("VÀO", "JOIN")
 	join_btn.custom_minimum_size = Vector2(90, 38)
 	ThemeHelper.style_button(join_btn, ThemeHelper.COL_PURPLE, true)
 	join_btn.pressed.connect(func() -> void:
 		var code := _code_input.text.strip_edges().to_upper()
 		if code == "":
-			_status_label.text = "⚠ Hãy nhập mã phòng!"
+			_status_label.text = Loc.pick("⚠ Hãy nhập mã phòng!", "⚠ Please enter a room code!")
 			return
 		_last_join_room_code = code
-		GameState.player_name = _get_player_name("Chỉ Huy 2")
+		GameState.player_name = _get_player_name(Loc.pick("Chỉ Huy 2", "Commander 2"))
 		_send_or_queue("JOIN_ROOM", {
 			"roomCode": code,
 			"playerName": GameState.player_name,
@@ -273,7 +273,7 @@ func _build_ui() -> void:
 	rvbox.add_theme_constant_override("separation", 14)
 	_room_panel.add_child(rvbox)
 
-	_room_title_lbl = ThemeHelper.make_label("PHÒNG CHỜ", 24, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_room_title_lbl = ThemeHelper.make_label(Loc.pick("PHÒNG CHỜ", "WAITING ROOM"), 24, ThemeHelper.COL_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	rvbox.add_child(_room_title_lbl)
 
 	var code_row := HBoxContainer.new()
@@ -281,11 +281,11 @@ func _build_ui() -> void:
 	code_row.add_theme_constant_override("separation", 12)
 	rvbox.add_child(code_row)
 
-	_room_code_lbl = ThemeHelper.make_label("MÃ PHÒNG: ----", 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_room_code_lbl = ThemeHelper.make_label(Loc.pick("MÃ PHÒNG: ----", "ROOM CODE: ----"), 20, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	code_row.add_child(_room_code_lbl)
 
 	_copy_invite_btn = Button.new()
-	_copy_invite_btn.text = "📋 Copy Link Mời"
+	_copy_invite_btn.text = Loc.pick("📋 Copy Link Mời", "📋 Copy Invite Link")
 	_copy_invite_btn.custom_minimum_size = Vector2(158, 34)
 	ThemeHelper.style_button(_copy_invite_btn, ThemeHelper.COL_CYAN, false)
 	_copy_invite_btn.pressed.connect(_copy_invite_link)
@@ -301,7 +301,7 @@ func _build_ui() -> void:
 	rvbox.add_child(room_btns)
 
 	_start_btn = Button.new()
-	_start_btn.text = "▶  VÀO GAME"
+	_start_btn.text = Loc.pick("▶  VÀO GAME", "▶  START MATCH")
 	_start_btn.custom_minimum_size = Vector2(240, 48)
 	_start_btn.disabled = true
 	ThemeHelper.style_button(_start_btn, ThemeHelper.COL_CYAN, true)
@@ -311,7 +311,7 @@ func _build_ui() -> void:
 	room_btns.add_child(_start_btn)
 
 	var leave_btn := Button.new()
-	leave_btn.text = "← Rời phòng"
+	leave_btn.text = Loc.pick("← Rời phòng", "← Leave Room")
 	leave_btn.custom_minimum_size = Vector2(140, 48)
 	ThemeHelper.style_button(leave_btn, ThemeHelper.COL_CRIMSON, false)
 	leave_btn.pressed.connect(func() -> void:
@@ -331,18 +331,18 @@ func _build_ui() -> void:
 	qv.add_theme_constant_override("separation", 14)
 	_quick_panel.add_child(qv)
 
-	_quick_title_lbl = ThemeHelper.make_label("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", 24, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_quick_title_lbl = ThemeHelper.make_label(Loc.pick("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", "⚡ SEARCHING FOR QUICK MATCH..."), 24, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	qv.add_child(_quick_title_lbl)
 
 	_quick_versus = VersusBannerWidget.new()
 	_quick_versus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	qv.add_child(_quick_versus)
 
-	_quick_sub_lbl = ThemeHelper.make_label("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_quick_sub_lbl = ThemeHelper.make_label(Loc.pick("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", "Finding an opponent... Match starts automatically when paired!"), 15, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	qv.add_child(_quick_sub_lbl)
 
 	_cancel_quick_btn = Button.new()
-	_cancel_quick_btn.text = "✕  HỦY TÌM TRẬN"
+	_cancel_quick_btn.text = Loc.pick("✕  HỦY TÌM TRẬN", "✕  CANCEL SEARCH")
 	_cancel_quick_btn.custom_minimum_size = Vector2(220, 46)
 	_cancel_quick_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(_cancel_quick_btn, ThemeHelper.COL_CRIMSON, false)
@@ -366,11 +366,11 @@ func _build_ui() -> void:
 	pmv.add_theme_constant_override("separation", 10)
 	_pass_modal.add_child(pmv)
 
-	_pass_modal_lbl = ThemeHelper.make_label("🔒 Nhập mật khẩu phòng", 17, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
+	_pass_modal_lbl = ThemeHelper.make_label(Loc.pick("🔒 Nhập mật khẩu phòng", "🔒 Enter Room Password"), 17, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	pmv.add_child(_pass_modal_lbl)
 
 	_pass_modal_input = LineEdit.new()
-	_pass_modal_input.placeholder_text = "Mật khẩu..."
+	_pass_modal_input.placeholder_text = Loc.pick("Mật khẩu...", "Password...")
 	_pass_modal_input.secret = true
 	pmv.add_child(_pass_modal_input)
 
@@ -379,13 +379,13 @@ func _build_ui() -> void:
 	pmv.add_child(pm_btns)
 
 	var pm_ok := Button.new()
-	pm_ok.text = "Vào phòng"
+	pm_ok.text = Loc.pick("Vào phòng", "Join Room")
 	pm_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(pm_ok, ThemeHelper.COL_CYAN, true)
 	pm_ok.pressed.connect(func() -> void:
 		var pw := _pass_modal_input.text.strip_edges()
 		_pass_modal.visible = false
-		GameState.player_name = _get_player_name("Chỉ Huy 2")
+		GameState.player_name = _get_player_name(Loc.pick("Chỉ Huy 2", "Commander 2"))
 		_send_or_queue("JOIN_ROOM", {
 			"roomCode": _pass_modal_room_code,
 			"playerName": GameState.player_name,
@@ -395,7 +395,7 @@ func _build_ui() -> void:
 	pm_btns.add_child(pm_ok)
 
 	var pm_cancel := Button.new()
-	pm_cancel.text = "Hủy"
+	pm_cancel.text = Loc.pick("Hủy", "Cancel")
 	pm_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ThemeHelper.style_button(pm_cancel, ThemeHelper.COL_CRIMSON, false)
 	pm_cancel.pressed.connect(func() -> void:
@@ -419,13 +419,13 @@ func _copy_invite_link() -> void:
 		var safe_js := invite_text.replace("\\", "\\\\").replace("'", "\\'")
 		JavaScriptBridge.eval("try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText('%s'); } } catch(e) {}" % safe_js)
 	DisplayServer.clipboard_set(invite_text)
-	_status_label.text = "✓ Đã copy link mời phòng %s! Gửi cho bạn bè để vào thẳng phòng." % code
+	_status_label.text = Loc.pick("✓ Đã copy link mời phòng %s! Gửi cho bạn bè để vào thẳng phòng.", "✓ Copied invite link for room %s! Share with a friend to join.") % code
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	if is_instance_valid(_copy_invite_btn):
-		_copy_invite_btn.text = "✓ Đã copy!"
+		_copy_invite_btn.text = Loc.pick("✓ Đã copy!", "✓ Copied!")
 		await get_tree().create_timer(1.8).timeout
 		if is_instance_valid(_copy_invite_btn):
-			_copy_invite_btn.text = "📋 Copy Link Mời"
+			_copy_invite_btn.text = Loc.pick("📋 Copy Link Mời", "📋 Copy Invite Link")
 
 func _render_room_list(rooms_arr: Array) -> void:
 	for child in _rooms_list_box.get_children():
@@ -433,7 +433,7 @@ func _render_room_list(rooms_arr: Array) -> void:
 
 	if rooms_arr.is_empty():
 		var empty_lbl := ThemeHelper.make_label(
-			"Chưa có phòng nào đang chờ.\nHãy tạo phòng mới bên phải hoặc bấm ⚡ Ghép Nhanh!",
+			Loc.pick("Chưa có phòng nào đang chờ.\nHãy tạo phòng mới bên phải hoặc bấm ⚡ Ghép Nhanh!", "No open rooms yet.\nCreate a room on the right or press ⚡ Quick Match!"),
 			14,
 			ThemeHelper.COL_TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_CENTER
@@ -444,8 +444,8 @@ func _render_room_list(rooms_arr: Array) -> void:
 
 	for r in rooms_arr:
 		var code := String(r.get("roomCode", ""))
-		var rname := String(r.get("roomName", "Phòng " + code))
-		var host := String(r.get("hostName", "Chỉ Huy"))
+		var rname := String(r.get("roomName", Loc.pick("Phòng ", "Room ") + code))
+		var host := String(r.get("hostName", Loc.pick("Chỉ Huy", "Commander")))
 		var locked := bool(r.get("hasPassword", false))
 
 		var row_panel := PanelContainer.new()
@@ -462,21 +462,21 @@ func _render_room_list(rooms_arr: Array) -> void:
 
 		var icon := "🔒 " if locked else "🌐 "
 		info_v.add_child(ThemeHelper.make_label(icon + rname, 15, ThemeHelper.COL_TEXT))
-		info_v.add_child(ThemeHelper.make_label("Chủ phòng: %s  •  Mã: %s  •  1/2" % [host, code], 12, ThemeHelper.COL_TEXT_DIM))
+		info_v.add_child(ThemeHelper.make_label(Loc.pick("Chủ phòng: %s  •  Mã: %s  •  1/2", "Host: %s  •  Code: %s  •  1/2") % [host, code], 12, ThemeHelper.COL_TEXT_DIM))
 
 		var join_b := Button.new()
-		join_b.text = "VÀO"
+		join_b.text = Loc.pick("VÀO", "JOIN")
 		join_b.custom_minimum_size = Vector2(78, 36)
 		ThemeHelper.style_button(join_b, ThemeHelper.COL_AMBER if locked else ThemeHelper.COL_CYAN, true)
 		join_b.pressed.connect(func() -> void:
 			if locked:
 				_pass_modal_room_code = code
-				_pass_modal_lbl.text = "🔒 Mật khẩu phòng: %s" % rname
+				_pass_modal_lbl.text = Loc.pick("🔒 Mật khẩu phòng: %s", "🔒 Password for: %s") % rname
 				_pass_modal_input.text = ""
 				_pass_modal.visible = true
 				_pass_modal_input.grab_focus()
 			else:
-				GameState.player_name = _get_player_name("Chỉ Huy 2")
+				GameState.player_name = _get_player_name(Loc.pick("Chỉ Huy 2", "Commander 2"))
 				_send_or_queue("JOIN_ROOM", {
 					"roomCode": code,
 					"playerName": GameState.player_name,
@@ -491,19 +491,19 @@ func _send_or_queue(msg_type: String, payload: Dictionary) -> void:
 		return
 	_pending_msg_type = msg_type
 	_pending_payload = payload
-	_status_label.text = "⏳ Đang kết nối máy chủ (Render có thể mất 15–30s đánh thức)..."
+	_status_label.text = Loc.pick("⏳ Đang kết nối máy chủ (Render có thể mất 15–30s đánh thức)...", "⏳ Connecting to server (Render may take 15–30s to wake)...")
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
 	var target_url := _server_input.text.strip_edges()
 	if not NetworkManager.is_connecting() or target_url != NetworkManager.server_url:
 		NetworkManager.connect_to_server(target_url)
 
 func _connect_now() -> void:
-	_status_label.text = "Đang kết nối tới %s..." % _server_input.text.strip_edges()
+	_status_label.text = Loc.pick("Đang kết nối tới %s...", "Connecting to %s...") % _server_input.text.strip_edges()
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
 	NetworkManager.connect_to_server(_server_input.text.strip_edges())
 
 func _on_connected() -> void:
-	_status_label.text = "✓ Đã kết nối máy chủ Online PvP! Chọn phòng đang chờ, tạo phòng hoặc Ghép Nhanh."
+	_status_label.text = Loc.pick("✓ Đã kết nối máy chủ Online PvP! Chọn phòng đang chờ, tạo phòng hoặc Ghép Nhanh.", "✓ Connected to Online PvP server! Join a room, create one, or Quick Match.")
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	_list_refresh_timer = 0.0
 	NetworkManager.send_message("LIST_ROOMS", {})
@@ -519,7 +519,7 @@ func _on_disconnected() -> void:
 	_pending_payload = {}
 	_last_room_players_count = 0
 	_transitioning_match = false
-	_status_label.text = "Đã ngắt kết nối khỏi máy chủ."
+	_status_label.text = Loc.pick("Đã ngắt kết nối khỏi máy chủ.", "Disconnected from server.")
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 	_room_panel.visible = false
 	_quick_panel.visible = false
@@ -533,6 +533,8 @@ func _on_connection_error(reason: String) -> void:
 	_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 func _on_message(msg_type: String, payload: Dictionary) -> void:
+	var host_role := Loc.pick("CHỦ PHÒNG", "HOST")
+	var chal_role := Loc.pick("NGƯỜI THÁCH ĐẤU", "CHALLENGER")
 	if msg_type == "ROOM_LIST":
 		_render_room_list(payload.get("rooms", []))
 
@@ -541,56 +543,56 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.online_room_code = String(payload.get("roomCode", ""))
 		GameState.online_player_index = int(payload.get("playerIndex", 0))
 		GameState.online_is_host = bool(payload.get("isHost", false))
-		var rname := String(payload.get("roomName", "Phòng " + GameState.online_room_code))
+		var rname := String(payload.get("roomName", Loc.pick("Phòng ", "Room ") + GameState.online_room_code))
 		var locked := bool(payload.get("hasPassword", false))
 		_main_columns.visible = false
 		_quick_panel.visible = false
 		_pass_modal.visible = false
 		_room_panel.visible = true
 		_room_title_lbl.text = ("🔒 " if locked else "🌐 ") + rname
-		_room_code_lbl.text = "MÃ PHÒNG: %s  (%s)" % [GameState.online_room_code, "Có mật khẩu" if locked else "Công khai"]
+		_room_code_lbl.text = Loc.pick("MÃ PHÒNG: %s  (%s)", "ROOM CODE: %s  (%s)") % [GameState.online_room_code, Loc.pick("Có mật khẩu", "Locked") if locked else Loc.pick("Công khai", "Public")]
 		if msg_type == "ROOM_CREATED":
-			_room_versus.set_waiting(GameState.player_name, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			_room_versus.set_waiting(GameState.player_name, host_role, chal_role)
 
 	elif msg_type == "ROOM_UPDATED":
 		var count := int(payload.get("playersCount", 1))
 		var players: Array = payload.get("players", [])
 		GameState.online_players = players
-		var p1 := String(players[0].get("name", "Chỉ Huy 1")) if players.size() > 0 and players[0] is Dictionary else "Chỉ Huy 1"
-		var p2 := String(players[1].get("name", "Chỉ Huy 2")) if players.size() > 1 and players[1] is Dictionary else ""
+		var p1 := String(players[0].get("name", Loc.pick("Chỉ Huy 1", "Commander 1"))) if players.size() > 0 and players[0] is Dictionary else Loc.pick("Chỉ Huy 1", "Commander 1")
+		var p2 := String(players[1].get("name", Loc.pick("Chỉ Huy 2", "Commander 2"))) if players.size() > 1 and players[1] is Dictionary else ""
 		var just_matched := _last_room_players_count < 2 and count >= 2
 		_last_room_players_count = count
 		if count >= 2:
-			_room_versus.set_matched(p1, p2, just_matched, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			_room_versus.set_matched(p1, p2, just_matched, host_role, chal_role)
 			if just_matched:
 				AudioManager.play_sfx("match_found", 1.0, -2.0)
 		else:
-			_room_versus.set_waiting(p1, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			_room_versus.set_waiting(p1, host_role, chal_role)
 		if GameState.online_is_host:
 			_start_btn.visible = true
 			_start_btn.disabled = count < 2
-			_start_btn.text = "▶  VÀO GAME" if count >= 2 else "Đang chờ người chơi thứ 2..."
+			_start_btn.text = Loc.pick("▶  VÀO GAME", "▶  START MATCH") if count >= 2 else Loc.pick("Đang chờ người chơi thứ 2...", "Waiting for Player 2...")
 		else:
 			_start_btn.visible = true
 			_start_btn.disabled = true
-			_start_btn.text = "Đang chờ Chủ phòng bấm Bắt đầu..."
+			_start_btn.text = Loc.pick("Đang chờ Chủ phòng bấm Bắt đầu...", "Waiting for Host to start...")
 
 	elif msg_type == "ROOM_LEFT":
 		_last_room_players_count = 0
 		_room_panel.visible = false
 		_quick_panel.visible = false
 		_main_columns.visible = true
-		_status_label.text = "Đã rời phòng. Chọn phòng khác hoặc tạo phòng mới!"
+		_status_label.text = Loc.pick("Đã rời phòng. Chọn phòng khác hoặc tạo phòng mới!", "Left room. Join another room or create a new one!")
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 		NetworkManager.send_message("LIST_ROOMS", {})
 
 	elif msg_type == "ROOM_ERROR":
-		var err_msg := String(payload.get("message", "Lỗi phòng"))
+		var err_msg := String(payload.get("message", Loc.pick("Lỗi phòng", "Room error")))
 		_status_label.text = "⚠ " + err_msg
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 		if err_msg.to_lower().find("mật khẩu") != -1 and _last_join_room_code != "" and not _pass_modal.visible:
 			_pass_modal_room_code = _last_join_room_code
-			_pass_modal_lbl.text = "🔒 Nhập mật khẩu phòng: %s" % _last_join_room_code
+			_pass_modal_lbl.text = Loc.pick("🔒 Nhập mật khẩu phòng: %s", "🔒 Enter password for: %s") % _last_join_room_code
 			_pass_modal_input.text = ""
 			_pass_modal.visible = true
 			_pass_modal_input.grab_focus()
@@ -599,18 +601,18 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_main_columns.visible = false
 		_room_panel.visible = false
 		_quick_panel.visible = true
-		_quick_title_lbl.text = "⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN..."
-		_quick_sub_lbl.text = "Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!"
+		_quick_title_lbl.text = Loc.pick("⚡ ĐANG GHÉP TRẬN NGẪU NHIÊN...", "⚡ SEARCHING FOR QUICK MATCH...")
+		_quick_sub_lbl.text = Loc.pick("Đang tìm đối thủ... Trận đấu sẽ tự động bắt đầu ngay khi ghép được!", "Finding an opponent... Match starts automatically when paired!")
 		_cancel_quick_btn.visible = true
 		_cancel_quick_btn.disabled = false
-		_quick_versus.set_waiting(GameState.player_name, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
-		_status_label.text = "⚡ Đang tìm đối thủ Ghép Nhanh..."
+		_quick_versus.set_waiting(GameState.player_name, host_role, chal_role)
+		_status_label.text = Loc.pick("⚡ Đang tìm đối thủ Ghép Nhanh...", "⚡ Searching for Quick Match opponent...")
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_AMBER)
 
 	elif msg_type == "QUICK_MATCH_CANCELLED":
 		_quick_panel.visible = false
 		_main_columns.visible = true
-		_status_label.text = "Đã hủy tìm trận."
+		_status_label.text = Loc.pick("Đã hủy tìm trận.", "Match search cancelled.")
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 
 	elif msg_type == "MATCH_STARTED":
@@ -625,16 +627,16 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		AudioManager.play_sfx("match_found", 1.0, -2.0)
 
 		if bool(payload.get("isQuickMatch", false)):
-			var p1 := String(players[0].get("name", "Chỉ Huy 1")) if players.size() > 0 and players[0] is Dictionary else "Chỉ Huy 1"
-			var p2 := String(players[1].get("name", "Chỉ Huy 2")) if players.size() > 1 and players[1] is Dictionary else "Chỉ Huy 2"
+			var p1 := String(players[0].get("name", Loc.pick("Chỉ Huy 1", "Commander 1"))) if players.size() > 0 and players[0] is Dictionary else Loc.pick("Chỉ Huy 1", "Commander 1")
+			var p2 := String(players[1].get("name", Loc.pick("Chỉ Huy 2", "Commander 2"))) if players.size() > 1 and players[1] is Dictionary else Loc.pick("Chỉ Huy 2", "Commander 2")
 			_main_columns.visible = false
 			_room_panel.visible = false
 			_pass_modal.visible = false
 			_quick_panel.visible = true
-			_quick_title_lbl.text = "⚔  ĐÃ TÌM THẤY ĐỐI THỦ!"
-			_quick_sub_lbl.text = "Chuẩn bị bước vào giai đoạn Chọn Chỉ Huy..."
+			_quick_title_lbl.text = Loc.pick("⚔  ĐÃ TÌM THẤY ĐỐI THỦ!", "⚔  OPPONENT FOUND!")
+			_quick_sub_lbl.text = Loc.pick("Chuẩn bị bước vào giai đoạn Chọn Chỉ Huy...", "Entering Commander Selection...")
 			_cancel_quick_btn.disabled = true
-			_quick_versus.set_matched(p1, p2, true, "CHỦ PHÒNG", "NGƯỜI THÁCH ĐẤU")
+			_quick_versus.set_matched(p1, p2, true, host_role, chal_role)
 			await get_tree().create_timer(1.35).timeout
 			if not is_inside_tree():
 				return
@@ -642,7 +644,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 
 	elif msg_type == "OPPONENT_LEFT":
 		_last_room_players_count = 0
-		_status_label.text = "⚠ " + String(payload.get("message", "Đối phương đã rời phòng."))
+		_status_label.text = "⚠ " + String(payload.get("message", Loc.pick("Đối phương đã rời phòng.", "Opponent left the room.")))
 		_status_label.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 		_room_panel.visible = false
 		_quick_panel.visible = false

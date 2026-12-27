@@ -46,13 +46,13 @@ func play_toss(
 	var back_cmd := GameConstants.get_commander(back_cmd_id)
 	_front_tex = ThemeHelper.load_texture_safe(String(front_cmd.get("portraitPath", "")))
 	_back_tex = ThemeHelper.load_texture_safe(String(back_cmd.get("portraitPath", "")))
-	_front_cmd_name = String(front_cmd.get("name", ""))
-	_back_cmd_name = String(back_cmd.get("name", ""))
+	_front_cmd_name = Loc.commander_field(front_cmd_id, "name")
+	_back_cmd_name = Loc.commander_field(back_cmd_id, "name")
 	_front_label = front_label
 	_back_label = back_label
 	_front_wins = front_wins
 	_result_text = result_text
-	_result_sub = "Chỉ huy: %s" % (_front_cmd_name if front_wins else _back_cmd_name)
+	_result_sub = Loc.pick("Chỉ huy: %s", "Commander: %s") % (_front_cmd_name if front_wins else _back_cmd_name)
 	_result_color = result_color
 
 	_stage = 0
@@ -203,7 +203,7 @@ func _draw() -> void:
 	var body_font := ThemeHelper.get_body_font()
 
 	# Header label
-	var header := "TUNG ĐỒNG XU CHỌN BÊN ĐI TRƯỚC" if _stage < 2 else "KẾT QUẢ TUNG ĐỒNG XU"
+	var header := Loc.pick("TUNG ĐỒNG XU CHỌN BÊN ĐI TRƯỚC", "COIN TOSS — FIRST TURN") if _stage < 2 else Loc.pick("KẾT QUẢ TUNG ĐỒNG XU", "COIN TOSS RESULT")
 	draw_string(body_font, Vector2(cx - 260.0, h * 0.09), header, HORIZONTAL_ALIGNMENT_CENTER, 520.0, 15, ThemeHelper.COL_BRASS)
 
 	# Flat tabletop landing pad (visible during flick & landing on the plane)

@@ -253,7 +253,7 @@ func _build_bottom_arsenal_bar() -> void:
 
 	var chat_btn := Button.new()
 	chat_btn.text = "💬"
-	chat_btn.tooltip_text = "Câu chat nhanh"
+	chat_btn.tooltip_text = Loc.pick("Câu chat nhanh", "Quick Chat")
 	chat_btn.custom_minimum_size = Vector2(50, 50)
 	chat_btn.add_theme_font_size_override("font_size", 20)
 	ThemeHelper.style_button(chat_btn, ThemeHelper.COL_BRASS, false)
@@ -281,7 +281,7 @@ func _build_chat_widgets() -> void:
 	chat_grid.add_theme_constant_override("v_separation", 8)
 	_chat_popup.add_child(chat_grid)
 
-	for line in QUICK_CHAT_LINES:
+	for line in Loc.quick_chat_lines():
 		var qbtn := Button.new()
 		qbtn.text = line
 		qbtn.custom_minimum_size = Vector2(142, 36)
@@ -340,7 +340,7 @@ func _build_privacy_overlay() -> void:
 	pv.add_child(_privacy_lbl)
 
 	var p_btn := Button.new()
-	p_btn.text = "▶  TÔI ĐÃ SẴN SÀNG"
+	p_btn.text = Loc.pick("▶  TÔI ĐÃ SẴN SÀNG", "▶  I'M READY")
 	p_btn.custom_minimum_size = Vector2(280, 56)
 	p_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(p_btn, ThemeHelper.COL_CYAN, true)
@@ -391,15 +391,19 @@ func sync_hud(
 	selected_ammo: String,
 	skill_mode: String
 ) -> void:
-	var my_cmd := GameConstants.get_commander(String(my_board.get("commanderId", "SPLITTER")))
-	var en_cmd := GameConstants.get_commander(String(en_board.get("commanderId", "SONAR")))
+	var my_cmd_id := String(my_board.get("commanderId", "SPLITTER"))
+	var en_cmd_id := String(en_board.get("commanderId", "SONAR"))
+	var my_cmd := GameConstants.get_commander(my_cmd_id)
+	var en_cmd := GameConstants.get_commander(en_cmd_id)
+	var my_cmd_name := Loc.commander_field(my_cmd_id, "name")
+	var en_cmd_name := Loc.commander_field(en_cmd_id, "name")
 
 	_allied_portrait.texture = ThemeHelper.load_texture_safe(String(my_cmd["portraitPath"]))
 	_enemy_portrait.texture = ThemeHelper.load_texture_safe(String(en_cmd["portraitPath"]))
 
-	_allied_name_lbl.text = String(my_cmd["name"])
+	_allied_name_lbl.text = my_cmd_name
 	_allied_name_lbl.add_theme_color_override("font_color", my_cmd["accentColor"])
-	_enemy_name_lbl.text = String(en_cmd["name"])
+	_enemy_name_lbl.text = en_cmd_name
 
 	var my_hp := BoardEngine.get_remaining_real_cells(my_board)
 	var en_hp := BoardEngine.get_remaining_real_cells(en_board)
@@ -415,16 +419,16 @@ func sync_hud(
 		_enemy_hp_bar.set_hp(en_hp, viewer_changed)
 
 	var fog_left := int(my_board.get("fogTurnsRemaining", 0))
-	_fog_banner.text = "☁ SƯƠNG MÙ BẮC CỰC CHE PHỦ RADAR (%d LƯỢT)" % fog_left if fog_left > 0 else ""
+	_fog_banner.text = (Loc.pick("☁ SƯƠNG MÙ BẮC CỰC CHE PHỦ RADAR (%d LƯỢT)", "☁ ARCTIC FOG SHROUDING RADAR (%d TURNS)") % fog_left) if fog_left > 0 else ""
 
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
-		_turn_lbl.text = "⚔ LƯỢT NGƯỜI CHƠI %d (%s)" % [viewer_idx + 1, my_cmd["name"]]
+		_turn_lbl.text = Loc.pick("⚔ LƯỢT NGƯỜI CHƠI %d (%s)", "⚔ PLAYER %d TURN (%s)") % [viewer_idx + 1, my_cmd_name]
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	elif not enemy_turn_vis:
-		_turn_lbl.text = "⚔ LƯỢT CỦA BẠN"
+		_turn_lbl.text = Loc.pick("⚔ LƯỢT CỦA BẠN", "⚔ YOUR TURN")
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
 	else:
-		_turn_lbl.text = "⏳ ĐỐI THỦ ĐANG TÍNH TOÁN"
+		_turn_lbl.text = Loc.pick("⏳ ĐỐI THỦ ĐANG TÍNH TOÁN", "⏳ OPPONENT THINKING")
 		_turn_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 
 	if _turn_stopwatch != null:
@@ -437,7 +441,8 @@ func sync_hud(
 		var info: Dictionary = GameConstants.AMMO_TYPES[ammo_id]
 		var charges: int = int(my_board["ammo"].get(ammo_id, 0))
 		var active: bool = (skill_mode == "" and selected_ammo == String(ammo_id))
-		btn.text = ("✕ %s [%d]" if active else "%s [%d]") % [info["shortName"], charges]
+		var short_name := Loc.ammo_short_name(String(ammo_id))
+		btn.text = ("✕ %s [%d]" if active else "%s [%d]") % [short_name, charges]
 		btn.disabled = (not my_turn) or (charges <= 0 and not active)
 		ThemeHelper.style_button(btn, info["color"], active)
 
@@ -445,31 +450,32 @@ func sync_hud(
 	var flare_blocked_by_fog := fog_left > 0
 	_flare_btn.disabled = (not my_turn) or flare_blocked_by_fog or (flare_charges <= 0 and skill_mode != "FLARE")
 	if flare_blocked_by_fog:
-		_flare_btn.text = "☁ Pháo Sáng (Bị Mù)"
+		_flare_btn.text = Loc.pick("☁ Pháo Sáng (Bị Mù)", "☁ Flare (Fogged)")
 		ThemeHelper.style_button(_flare_btn, ThemeHelper.COL_TEXT_DIM, false)
 	elif skill_mode == "FLARE":
-		_flare_btn.text = "✕ HỦY PHÁO SÁNG"
+		_flare_btn.text = Loc.pick("✕ HỦY PHÁO SÁNG", "✕ CANCEL FLARE")
 		ThemeHelper.style_button(_flare_btn, Color("#FACC15"), true)
 	else:
-		_flare_btn.text = "Pháo Sáng 3x3 [%d]" % flare_charges
+		_flare_btn.text = Loc.pick("Pháo Sáng 3x3 [%d]", "Recon Flare 3x3 [%d]") % flare_charges
 		ThemeHelper.style_button(_flare_btn, Color("#FACC15"), false)
 
 	var cid := String(my_board.get("commanderId", ""))
 	var is_battle_skill := GameConstants.is_battle_skill_commander(cid)
 	var used := bool(my_board.get("skillUsed", false))
 	var cmd_skill_active := skill_mode != "" and skill_mode != "FLARE"
+	var skill_name := Loc.commander_field(cid, "skillName")
 	if is_battle_skill:
 		_skill_btn.disabled = (not my_turn) or used
 		if used:
-			_skill_btn.text = "✓ %s (ĐÃ DÙNG)" % my_cmd["skillName"]
+			_skill_btn.text = Loc.pick("✓ %s (ĐÃ DÙNG)", "✓ %s (USED)") % skill_name
 		elif cmd_skill_active:
-			_skill_btn.text = "✕ HỦY %s" % my_cmd["skillName"]
+			_skill_btn.text = Loc.pick("✕ HỦY %s", "✕ CANCEL %s") % skill_name
 		else:
-			_skill_btn.text = "★ %s" % my_cmd["skillName"]
+			_skill_btn.text = "★ %s" % skill_name
 		ThemeHelper.style_button(_skill_btn, my_cmd["accentColor"], cmd_skill_active)
 	else:
 		_skill_btn.disabled = true
-		_skill_btn.text = "★ %s (Dàn trận)" % my_cmd["skillName"]
+		_skill_btn.text = Loc.pick("★ %s (Dàn trận)", "★ %s (Deploy)") % skill_name
 		ThemeHelper.style_button(_skill_btn, ThemeHelper.COL_TEXT_DIM, false)
 
 func show_event_banner(text: String, accent: Color = ThemeHelper.COL_AMBER, duration: float = 4.2) -> void:
@@ -541,26 +547,26 @@ func _apply_streak_label(lbl: Label, streak: int, is_enemy: bool, animate_pop: b
 	if is_enemy:
 		col = ThemeHelper.COL_CRIMSON
 		if streak >= 9:
-			title = "🏆 ĐỊCH %d× HUYỀN THOẠI!" % streak
+			title = Loc.pick("🏆 ĐỊCH %d× HUYỀN THOẠI!", "🏆 ENEMY %d× LEGENDARY!") % streak
 		elif streak >= 7:
-			title = "💥 ĐỊCH %d× KHÔNG THỂ CẢN PHÁ!" % streak
+			title = Loc.pick("💥 ĐỊCH %d× KHÔNG THỂ CẢN PHÁ!", "💥 ENEMY %d× UNSTOPPABLE!") % streak
 		elif streak >= 5:
-			title = "⚡ ĐỊCH %d× ÁP ĐẢO!" % streak
+			title = Loc.pick("⚡ ĐỊCH %d× ÁP ĐẢO!", "⚡ ENEMY %d× DOMINATING!") % streak
 		else:
-			title = "🔥 ĐỊCH %d× TRÚNG LIÊN TIẾP" % streak
+			title = Loc.pick("🔥 ĐỊCH %d× TRÚNG LIÊN TIẾP", "🔥 ENEMY %d× HIT STREAK") % streak
 	else:
 		if streak >= 9:
 			col = Color("#FFD166")
-			title = "🏆 %d× HUYỀN THOẠI HẢI CHIẾN!" % streak
+			title = Loc.pick("🏆 %d× HUYỀN THOẠI HẢI CHIẾN!", "🏆 %d× NAVAL LEGEND!") % streak
 		elif streak >= 7:
 			col = Color("#E85D4A")
-			title = "💥 %d× KHÔNG THỂ CẢN PHÁ!" % streak
+			title = Loc.pick("💥 %d× KHÔNG THỂ CẢN PHÁ!", "💥 %d× UNSTOPPABLE!") % streak
 		elif streak >= 5:
 			col = ThemeHelper.COL_AMBER
-			title = "⚡ %d× KHAI HỎA ÁP ĐẢO!" % streak
+			title = Loc.pick("⚡ %d× KHAI HỎA ÁP ĐẢO!", "⚡ %d× DOMINATING BARRAGE!") % streak
 		else:
 			col = ThemeHelper.COL_CYAN
-			title = "🔥 %d× TRÚNG LIÊN TIẾP" % streak
+			title = Loc.pick("🔥 %d× TRÚNG LIÊN TIẾP", "🔥 %d× HIT STREAK") % streak
 
 	if prev_tw != null and prev_tw.is_valid():
 		prev_tw.kill()
@@ -620,13 +626,14 @@ func _get_skill_button_for_id(skill_id: String) -> Button:
 	return null
 
 func play_skill_restore_animation(skill_id: String, skill_label: String, is_mine: bool, on_sync_hud: Callable) -> void:
+	var disp_label := Loc.skill_restore_label(skill_id, skill_label)
 	if not is_mine or ui_root == null:
-		show_event_banner("★ HẠ ĐÀI CHỈ HUY — ĐỐI PHƯƠNG HỒI PHỤC: %s!" % skill_label.to_upper(), ThemeHelper.COL_AMBER, 4.2)
+		show_event_banner(Loc.pick("★ HẠ ĐÀI CHỈ HUY — ĐỐI PHƯƠNG HỒI PHỤC: %s!", "★ COMMAND BASE SUNK — ENEMY RESTORED: %s!") % disp_label.to_upper(), ThemeHelper.COL_AMBER, 4.2)
 		return
 
 	var target_btn := _get_skill_button_for_id(skill_id)
 	if target_btn == null or not is_instance_valid(target_btn):
-		show_event_banner("★ HẠ ĐÀI CHỈ HUY — BẠN HỒI PHỤC: %s!" % skill_label.to_upper(), ThemeHelper.COL_CYAN, 4.2)
+		show_event_banner(Loc.pick("★ HẠ ĐÀI CHỈ HUY — BẠN HỒI PHỤC: %s!", "★ COMMAND BASE SUNK — RESTORED: %s!") % disp_label.to_upper(), ThemeHelper.COL_CYAN, 4.2)
 		if on_sync_hud.is_valid():
 			on_sync_hud.call()
 		return
@@ -634,7 +641,7 @@ func play_skill_restore_animation(skill_id: String, skill_label: String, is_mine
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_theme_stylebox_override("panel", ThemeHelper.make_panel_style(Color(0.06, 0.14, 0.24, 0.96), Color("#FFD166"), 12, 2))
-	var lbl := ThemeHelper.make_label("★ HẠ ĐÀI CHỈ HUY — HỒI PHỤC: %s!" % skill_label.to_upper(), 18, Color("#FFE66D"), HORIZONTAL_ALIGNMENT_CENTER)
+	var lbl := ThemeHelper.make_label(Loc.pick("★ HẠ ĐÀI CHỈ HUY — HỒI PHỤC: %s!", "★ COMMAND BASE SUNK — RESTORED: %s!") % disp_label.to_upper(), 18, Color("#FFE66D"), HORIZONTAL_ALIGNMENT_CENTER)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(lbl)
 	ui_root.add_child(pill)

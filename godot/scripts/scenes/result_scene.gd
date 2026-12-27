@@ -83,21 +83,21 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	var title_col := border_col
 	if GameState.game_mode == GameConstants.MODE_LOCAL_PVP:
 		if loser_never_acted:
-			headline = "⚡ NGƯỜI CHƠI %d TOÀN THẮNG!" % (winner_idx + 1)
+			headline = Loc.pick("⚡ NGƯỜI CHƠI %d TOÀN THẮNG!", "⚡ PLAYER %d FLAWLESS VICTORY!") % (winner_idx + 1)
 			title_col = ThemeHelper.COL_AMBER
 		else:
-			headline = "🏆 NGƯỜI CHƠI %d CHIẾN THẮNG!" % (winner_idx + 1)
+			headline = Loc.pick("🏆 NGƯỜI CHƠI %d CHIẾN THẮNG!", "🏆 PLAYER %d WINS!") % (winner_idx + 1)
 	elif i_won:
 		if loser_never_acted:
-			headline = "⚡ CHIẾN THẮNG TUYỆT ĐỐI!"
+			headline = Loc.pick("⚡ CHIẾN THẮNG TUYỆT ĐỐI!", "⚡ FLAWLESS VICTORY!")
 			title_col = ThemeHelper.COL_AMBER
 		else:
-			headline = "🏆 CHIẾN THẮNG!"
+			headline = Loc.pick("🏆 CHIẾN THẮNG!", "🏆 VICTORY!")
 	else:
 		if enemy_sunk_real == 0:
-			headline = "💀 THẢM BẠI TOÀN DIỆN!"
+			headline = Loc.pick("💀 THẢM BẠI TOÀN DIỆN!", "💀 TOTAL DEFEAT!")
 		else:
-			headline = "💥 THẤT BẠI!"
+			headline = Loc.pick("💥 THẤT BẠI!", "💥 DEFEAT!")
 
 	v.add_child(ThemeHelper.make_title_label(headline, 32, title_col))
 
@@ -112,7 +112,7 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	avatar_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cmd_box.add_child(avatar_box)
 
-	cmd_box.add_child(ThemeHelper.make_label(String(disp_cmd["name"]), 20, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	cmd_box.add_child(ThemeHelper.make_label(Loc.commander_field(win_cmd_id, "name"), 20, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 
 	# 3. Thống kê trận chiến (dạng gạch đầu dòng)
 	var my_f := int(fired[my_idx])
@@ -122,8 +122,8 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	var my_acc := int(round(float(my_h) / maxf(1.0, float(my_f)) * 100.0))
 	var en_acc := int(round(float(en_h) / maxf(1.0, float(en_f)) * 100.0))
 
-	var lbl_side_a := "Người chơi 1" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "Hạm đội ta"
-	var lbl_side_b := "Người chơi 2" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "Hạm đội địch"
+	var lbl_side_a := Loc.pick("Người chơi 1", "Player 1") if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("Hạm đội ta", "Allied Fleet")
+	var lbl_side_b := Loc.pick("Người chơi 2", "Player 2") if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("Hạm đội địch", "Enemy Fleet")
 
 	var stats_panel := PanelContainer.new()
 	var sp_sb := StyleBoxFlat.new()
@@ -144,10 +144,10 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 
 	var max_streaks: Array = GameState.match_stats.get("maxStreak", [0, 0])
 	var bullet_lines := [
-		"• Tổng số lượt: %d" % int(GameState.match_stats.get("turnsPlayed", 0)),
-		"• %s: %d phát bắn — %d trúng (%d%%)" % [lbl_side_a, my_f, my_h, my_acc],
-		"• %s: %d phát bắn — %d trúng (%d%%)" % [lbl_side_b, en_f, en_h, en_acc],
-		"• Chuỗi trúng dài nhất: %s %d×  |  %s %d×" % [lbl_side_a, int(max_streaks[my_idx]), lbl_side_b, int(max_streaks[en_idx])]
+		Loc.pick("• Tổng số lượt: %d", "• Total Turns: %d") % int(GameState.match_stats.get("turnsPlayed", 0)),
+		Loc.pick("• %s: %d phát bắn — %d trúng (%d%%)", "• %s: %d shots — %d hits (%d%%)") % [lbl_side_a, my_f, my_h, my_acc],
+		Loc.pick("• %s: %d phát bắn — %d trúng (%d%%)", "• %s: %d shots — %d hits (%d%%)") % [lbl_side_b, en_f, en_h, en_acc],
+		Loc.pick("• Chuỗi trúng dài nhất: %s %d×  |  %s %d×", "• Best Hit Streak: %s %d×  |  %s %d×") % [lbl_side_a, int(max_streaks[my_idx]), lbl_side_b, int(max_streaks[en_idx])]
 	]
 	for line in bullet_lines:
 		stats_v.add_child(ThemeHelper.make_label(line, 14, ThemeHelper.COL_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
@@ -157,7 +157,7 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	v.add_child(_status_lbl)
 
 	var review_btn := Button.new()
-	review_btn.text = "🗺  XEM LẠI THẾ TRẬN 2 BÊN"
+	review_btn.text = Loc.pick("🗺  XEM LẠI THẾ TRẬN 2 BÊN", "🗺  REVIEW FINAL BOARDS")
 	review_btn.custom_minimum_size = Vector2(412, 44)
 	review_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ThemeHelper.style_button(review_btn, ThemeHelper.COL_AMBER, false)
@@ -170,14 +170,14 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	v.add_child(btn_row)
 
 	_rematch_btn = Button.new()
-	_rematch_btn.text = "↻  TÁI ĐẤU"
+	_rematch_btn.text = Loc.pick("↻  TÁI ĐẤU", "↻  REMATCH")
 	_rematch_btn.custom_minimum_size = Vector2(200, 48)
 	ThemeHelper.style_button(_rematch_btn, ThemeHelper.COL_CYAN, true)
 	_rematch_btn.pressed.connect(_on_rematch)
 	btn_row.add_child(_rematch_btn)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "⌂  MENU CHÍNH"
+	menu_btn.text = Loc.pick("⌂  MENU CHÍNH", "⌂  MAIN MENU")
 	menu_btn.custom_minimum_size = Vector2(200, 48)
 	ThemeHelper.style_button(menu_btn, ThemeHelper.COL_BRASS, false)
 	menu_btn.pressed.connect(func() -> void:
@@ -202,7 +202,7 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	top_pill.offset_bottom = 62
 	_review_overlay.add_child(top_pill)
 
-	var top_title := "THẾ TRẬN CUỐI TRẬN — %s (TRÁI)  |  %s (PHẢI)" % [lbl_side_a.to_upper(), lbl_side_b.to_upper()]
+	var top_title := Loc.pick("THẾ TRẬN CUỐI TRẬN — %s (TRÁI)  |  %s (PHẢI)", "FINAL BATTLEFIELD — %s (LEFT)  |  %s (RIGHT)") % [lbl_side_a.to_upper(), lbl_side_b.to_upper()]
 	var top_lbl := ThemeHelper.make_label(top_title, 15, ThemeHelper.COL_AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	top_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top_pill.add_child(top_lbl)
@@ -217,7 +217,7 @@ func _build_ui(i_won: bool, win_cmd_id: String) -> void:
 	_review_overlay.add_child(back_bar)
 
 	var back_btn := Button.new()
-	back_btn.text = "←  QUAY LẠI BẢNG KẾT QUẢ [Esc]"
+	back_btn.text = Loc.pick("←  QUAY LẠI BẢNG KẾT QUẢ [Esc]", "←  BACK TO RESULTS [Esc]")
 	back_btn.custom_minimum_size = Vector2(360, 46)
 	ThemeHelper.style_button(back_btn, ThemeHelper.COL_CYAN, true)
 	back_btn.pressed.connect(func() -> void: _set_review_mode(false))
@@ -251,7 +251,7 @@ func _on_rematch() -> void:
 		if _rematch_btn != null:
 			_rematch_btn.disabled = true
 		if _status_lbl != null:
-			_status_lbl.text = "⏳ Đang gửi yêu cầu tái đấu..."
+			_status_lbl.text = Loc.pick("⏳ Đang gửi yêu cầu tái đấu...", "⏳ Sending rematch request...")
 			_status_lbl.visible = true
 		NetworkManager.send_message("REQUEST_REMATCH", {})
 	else:
@@ -272,6 +272,6 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		if _rematch_btn != null:
 			_rematch_btn.disabled = true
 		if _status_lbl != null:
-			_status_lbl.text = "⚠ Đối phương đã rời khỏi phòng."
+			_status_lbl.text = Loc.pick("⚠ Đối phương đã rời khỏi phòng.", "⚠ Opponent left the room.")
 			_status_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CRIMSON)
 			_status_lbl.visible = true
