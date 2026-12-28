@@ -179,7 +179,7 @@ func ammo_short_name(ammo_id: String) -> String:
 		return String(EN_AMMO[ammo_id]["shortName"])
 	return String(GameConstants.AMMO_TYPES.get(ammo_id, {}).get("shortName", ammo_id))
 
-func skill_restore_label(skill_id: String, fallback: String = "") -> String:
+func skill_restore_label(skill_id: String, fallback: String = "", commander_id: String = "") -> String:
 	if current_lang == LANG_EN:
 		if skill_id == "CLUSTER":
 			return "3x3 Missile"
@@ -187,6 +187,10 @@ func skill_restore_label(skill_id: String, fallback: String = "") -> String:
 			return "Torpedo +2"
 		if skill_id == "FLARE":
 			return "Recon Flare 3x3"
+		if skill_id == "COMMANDER_SKILL":
+			if commander_id != "":
+				return commander_field(commander_id, "skillName") + " Skill"
+			return "Commander Skill"
 	return fallback if fallback != "" else skill_id
 
 func quick_chat_lines() -> Array[String]:

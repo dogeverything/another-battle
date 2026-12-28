@@ -22,7 +22,8 @@ import {
 } from '../src/shared/CommanderSkills.js';
 import {
   sanitizeEnemyBoardForViewer,
-  sanitizeSkillResultForViewer
+  sanitizeSkillResultForViewer,
+  sanitizeShotResultForViewer
 } from '../server/boardSerializer.js';
 import { RoomManager } from '../server/roomManager.js';
 
@@ -329,11 +330,52 @@ console.log('===============================================================\n')
   assert.equal(guest.roomCode, roomCode);
   assert.equal(rm.getPublicRoomList().length, 0, 'Full room must disappear from public list');
 
+  // Shot result sanitizer must strip unitId from unsunk hits/decoys for attacker, but keep for defender & sunk units
+  const rawShot = {
+    valid: true,
+    gameOver: false,
+    impacts: [
+      { x: 1, y: 1, isHit: true, unitId: 'phantom_decoy', unitSunk: null, decoyRevealed: null },
+      { x: 2, y: 2, isHit: true, unitId: 'scout', unitSunk: { id: 'scout' }, decoyRevealed: null }
+    ]
+  };
+  const atkShotView = sanitizeShotResultForViewer(rawShot, false);
+  assert.equal(atkShotView.impacts[0].unitId, undefined, 'Attacker must not see unitId of unsunk/unrevealed hit');
+  assert.equal(atkShotView.impacts[1].unitId, 'scout', 'Attacker may see unitId when unit is sunk');
+  const defShotView = sanitizeShotResultForViewer(rawShot, true);
+  assert.equal(defShotView.impacts[0].unitId, 'phantom_decoy', 'Defender keeps unitId for allied ship hit recoil');
+
   // Guest cannot start match; Host can
   rm.startMatch(guest);
   assert.equal(rm.rooms.get(roomCode).phase, 'LOBBY');
   rm.startMatch(host);
   assert.equal(rm.rooms.get(roomCode).phase, 'COMMANDER_SELECT');
+
+  // Submit fleet rejects unplaced/invalid board, clamps cheated ammo/traps, and blocks re-submit in BATTLE
+  const badBoard = createPlayerBoard('TRAPPER'); // unplaced!
+  rm.submitFleet(host, { board: badBoard });
+  assert.equal(rm.rooms.get(roomCode).players[0].ready, false, 'Unplaced board must be rejected');
+  assert.equal(host.messages.at(-1).type, 'ACTION_ERROR');
+
+  const hostBoard = createPlayerBoard('TRAPPER');
+  autoPlaceFleet(hostBoard, true);
+  hostBoard.ammo = { STANDARD: 999, CLUSTER: 99, RICOCHET: 99, FLARE: 99 };
+  hostBoard.plannedTraps = Array.from({ length: 12 }, (_, i) => ({ x: i % 10, y: Math.floor(i / 10) }));
+  rm.submitFleet(host, { board: hostBoard });
+  const savedHostBoard = rm.rooms.get(roomCode).players[0].board;
+  assert.equal(savedHostBoard.ammo.CLUSTER, 1, 'Server must reset cheated CLUSTER ammo to 1');
+  assert.equal(savedHostBoard.plannedTraps.length, 6, 'Server must cap plannedTraps at 6');
+
+  const guestBoard = createPlayerBoard('PHANTOM');
+  usePhantomSkill(guestBoard, false);
+  autoPlaceFleet(guestBoard, true);
+  rm.submitFleet(guest, { board: guestBoard });
+  assert.equal(rm.rooms.get(roomCode).phase, 'BATTLE');
+
+  // Re-submitting fleet mid-battle must be ignored
+  const msgCountBefore = host.messages.length;
+  rm.submitFleet(host, { board: hostBoard });
+  assert.equal(host.messages.length, msgCountBefore, 'Duplicate SUBMIT_FLEET during BATTLE must be ignored');
 
   // Disconnect cleans up room & notifies opponent
   rm.handleDisconnect(host);

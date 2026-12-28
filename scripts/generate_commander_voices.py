@@ -155,7 +155,7 @@ COMMANDER_SCRIPTS = [
         "file": "tran_dai_nghia_select.mp3",
         "voice": "Algenib",
         "tone": "very deep bass, gravelly, slow, dignified, resonant older Vietnamese male naval general tone, Northern Vietnamese Hanoi accent, calm and commanding",
-        "prompt": "Trăm trận, trăm thắng.",
+        "prompt": "Biết địch biết ta, trăm trận trăm thắng.",
     },
     {
         "file": "tran_dai_nghia_skill.mp3",

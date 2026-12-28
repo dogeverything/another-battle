@@ -8,19 +8,9 @@ signal quick_chat_selected(text: String)
 signal menu_pressed()
 signal privacy_confirmed()
 
-const QUICK_CHAT_LINES := [
-	"🫡 Hay lắm!",
-	"🔥 Căng đấy!",
-	"😅 Hú hồn!",
-	"🎯 Trúng phóc!",
-	"😎 Quá dễ!",
-	"🏆 GG!",
-	"😤 Không phụt!",
-	"😏 Yếu vậy sao?",
-	"😱 Ôi bạn ơi!"
-]
-
 var ui_root: Control
+var _my_cmd_id: String = "SPLITTER"
+var _en_cmd_id: String = "SONAR"
 
 var _turn_lbl: Label
 var _enemy_dots_lbl: Label
@@ -393,6 +383,8 @@ func sync_hud(
 ) -> void:
 	var my_cmd_id := String(my_board.get("commanderId", "SPLITTER"))
 	var en_cmd_id := String(en_board.get("commanderId", "SONAR"))
+	_my_cmd_id = my_cmd_id
+	_en_cmd_id = en_cmd_id
 	var my_cmd := GameConstants.get_commander(my_cmd_id)
 	var en_cmd := GameConstants.get_commander(en_cmd_id)
 	var my_cmd_name := Loc.commander_field(my_cmd_id, "name")
@@ -626,7 +618,8 @@ func _get_skill_button_for_id(skill_id: String) -> Button:
 	return null
 
 func play_skill_restore_animation(skill_id: String, skill_label: String, is_mine: bool, on_sync_hud: Callable) -> void:
-	var disp_label := Loc.skill_restore_label(skill_id, skill_label)
+	var owner_cmd_id := _my_cmd_id if is_mine else _en_cmd_id
+	var disp_label := Loc.skill_restore_label(skill_id, skill_label, owner_cmd_id)
 	if not is_mine or ui_root == null:
 		show_event_banner(Loc.pick("★ HẠ ĐÀI CHỈ HUY — ĐỐI PHƯƠNG HỒI PHỤC: %s!", "★ COMMAND BASE SUNK — ENEMY RESTORED: %s!") % disp_label.to_upper(), ThemeHelper.COL_AMBER, 4.2)
 		return

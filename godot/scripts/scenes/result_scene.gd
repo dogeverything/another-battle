@@ -232,8 +232,8 @@ func _set_review_mode(active: bool) -> void:
 		_stage.setup_layout(DioramaStage3D.StageLayout.DUAL_BATTLE)
 		_stage.allied_board.set_focus_dimmed(false, true)
 		_stage.enemy_board.set_focus_dimmed(false, true)
-		var p_title := "HẠM ĐỘI P1" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "HẠM ĐỘI TA"
-		var e_title := "VÙNG BIỂN P2" if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "VÙNG BIỂN ĐỊCH"
+		var p_title := Loc.pick("HẠM ĐỘI P1", "P1 FLEET") if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("HẠM ĐỘI TA", "ALLIED FLEET")
+		var e_title := Loc.pick("VÙNG BIỂN P2", "P2 WATERS") if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("VÙNG BIỂN ĐỊCH", "ENEMY WATERS")
 		_stage.allied_board.configure(false, p_title, true)
 		_stage.enemy_board.configure(true, e_title, true)
 		if GameState.boards[my_idx] is Dictionary and not GameState.boards[my_idx].is_empty():

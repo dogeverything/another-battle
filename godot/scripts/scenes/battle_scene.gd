@@ -236,8 +236,8 @@ func _sync_view() -> void:
 	var en_board: Dictionary = GameState.boards[e_idx]
 	var under_fog := int(my_board.get("fogTurnsRemaining", 0)) > 0
 
-	var p_title := "HẠM ĐỘI P%d" % (v_idx + 1) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "HẠM ĐỘI TA"
-	var e_title := "VÙNG BIỂN P%d" % (e_idx + 1) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else "VÙNG BIỂN ĐỊCH"
+	var p_title := (Loc.pick("HẠM ĐỘI P%d", "P%d FLEET") % (v_idx + 1)) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("HẠM ĐỘI TA", "ALLIED FLEET")
+	var e_title := (Loc.pick("VÙNG BIỂN P%d", "P%d WATERS") % (e_idx + 1)) if GameState.game_mode == GameConstants.MODE_LOCAL_PVP else Loc.pick("VÙNG BIỂN ĐỊCH", "ENEMY WATERS")
 	_stage.allied_board.configure(false, p_title, true)
 	_stage.enemy_board.configure(true, e_title, false)
 	_stage.allied_board.sync_from_board(my_board, true, false)

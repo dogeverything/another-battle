@@ -29,7 +29,7 @@ func _ready() -> void:
 	_stage = DioramaStage3D.new()
 	add_child(_stage)
 	_stage.setup_layout(DioramaStage3D.StageLayout.SINGLE_DEPLOY)
-	_stage.allied_board.configure(false, "TRIỂN KHAI HẠM ĐỘI 10x10", true)
+	_stage.allied_board.configure(false, Loc.pick("TRIỂN KHAI HẠM ĐỘI 10x10", "DEPLOY FLEET 10x10"), true)
 
 	_build_ui()
 	_select_first_unplaced()

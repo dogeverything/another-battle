@@ -74,3 +74,24 @@ export function sanitizeSkillResultForViewer(skillType, result, isActor) {
   }
   return result;
 }
+
+/**
+ * Strips hidden ship identity (`unitId`) from unsunk impacts when broadcasting SHOT_RESULT
+ * to the attacker so unrevealed Phantom decoys and enemy ship classes cannot be inspected over WS.
+ * Defender keeps `unitId` so visible allied ships can play hit-recoil animations.
+ */
+export function sanitizeShotResultForViewer(shotRes, isDefender) {
+  if (isDefender || shotRes?.gameOver || !Array.isArray(shotRes?.impacts)) {
+    return shotRes;
+  }
+  return {
+    ...shotRes,
+    impacts: shotRes.impacts.map((imp) => {
+      if (imp.unitSunk || imp.decoyRevealed) {
+        return imp;
+      }
+      const { unitId: _hiddenUnitId, ...safeImp } = imp;
+      return safeImp;
+    })
+  };
+}

@@ -1,3 +1,5 @@
+import { GRID_SIZE, TRAP_MAX_COUNT, COMMANDERS } from '../src/shared/constants.js';
+import { areAllUnitsPlaced, isInBounds } from '../src/shared/BoardEngine.js';
 import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
   useEvacuatorSkill,
@@ -9,7 +11,8 @@ import {
 import {
   compactOwnBoardForOwner,
   sanitizeEnemyBoardForViewer,
-  sanitizeSkillResultForViewer
+  sanitizeSkillResultForViewer,
+  sanitizeShotResultForViewer
 } from './boardSerializer.js';
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -381,10 +384,46 @@ export class RoomManager {
   submitFleet(ws, payload = {}) {
     const room = this.rooms.get(ws.roomCode);
     const player = room?.players[ws.playerIndex];
-    if (!room || !player || !payload.board || !Array.isArray(payload.board.cells)) return;
+    if (!room || !player || room.phase !== 'COMMANDER_SELECT' || player.ready) return;
 
-    player.board = payload.board;
-    player.commanderId = payload.board.commanderId;
+    const board = payload.board;
+    if (
+      !board ||
+      !Array.isArray(board.cells) ||
+      board.cells.length !== GRID_SIZE ||
+      !Array.isArray(board.units) ||
+      !areAllUnitsPlaced(board)
+    ) {
+      this._send(ws, 'ACTION_ERROR', { message: 'Đội hình không hợp lệ! Hãy xếp đủ 22 ô đơn vị trước khi sẵn sàng.' });
+      return;
+    }
+
+    // Enforce server-authoritative starting resources & sanitized traps
+    const cmdId = COMMANDERS[board.commanderId] ? board.commanderId : 'SPLITTER';
+    board.commanderId = cmdId;
+    board.ammo = { STANDARD: Infinity, CLUSTER: 1, RICOCHET: 1, FLARE: 1 };
+    board.fogTurnsRemaining = 0;
+    if (cmdId === 'TRAPPER' && Array.isArray(board.plannedTraps)) {
+      const cleanTraps = [];
+      const seen = new Set();
+      for (const pt of board.plannedTraps) {
+        const tx = Number(pt?.x);
+        const ty = Number(pt?.y);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty) || !isInBounds(tx, ty)) continue;
+        const key = `${tx},${ty}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          cleanTraps.push({ x: tx, y: ty });
+          if (cleanTraps.length >= TRAP_MAX_COUNT) break;
+        }
+      }
+      board.plannedTraps = cleanTraps;
+    } else {
+      board.plannedTraps = [];
+    }
+
+    player.board = board;
+    player.commanderId = cmdId;
     player.ready = true;
 
     const opp = room.players[1 - ws.playerIndex];
@@ -477,7 +516,7 @@ export class RoomManager {
 
     this.broadcastRoom(room, 'SHOT_RESULT', (idx) => ({
       shooterIndex: ws.playerIndex,
-      shotResult: shotRes,
+      shotResult: sanitizeShotResultForViewer(shotRes, idx !== ws.playerIndex),
       currentTurn: room.currentTurn,
       winnerIndex: shotRes.gameOver ? ws.playerIndex : null,
       ...this.buildBoardsForViewer(room, idx, shotRes.gameOver)
