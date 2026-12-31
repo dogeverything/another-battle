@@ -7,6 +7,48 @@ export const GRID_SIZE = 10;
 export const TOTAL_BASE_CELLS = 22;
 export const TRAP_MAX_COUNT = 6;
 
+export const TERRAIN_NONE = 'NONE';
+export const TERRAIN_ICEBERG = 'ICEBERG';
+
+export const MAP_CLASSIC_10X10 = 'CLASSIC_10X10';
+export const MAP_CLASSIC_12X12 = 'CLASSIC_12X12';
+export const MAP_FROZEN_SEA_12X26 = 'FROZEN_SEA_12X26';
+export const DEFAULT_MAP_ID = MAP_CLASSIC_10X10;
+
+export const MAPS = {
+  CLASSIC_10X10: {
+    id: 'CLASSIC_10X10',
+    name: 'Biển Cổ Điển 10×10',
+    gridWidth: 10,
+    gridHeight: 10,
+    seamless: false,
+    theme: 'OCEAN',
+    icebergCells: 0
+  },
+  CLASSIC_12X12: {
+    id: 'CLASSIC_12X12',
+    name: 'Biển Mở 12×12',
+    gridWidth: 12,
+    gridHeight: 12,
+    seamless: false,
+    theme: 'OCEAN',
+    icebergCells: 0
+  },
+  FROZEN_SEA_12X26: {
+    id: 'FROZEN_SEA_12X26',
+    name: 'Biển Băng 12×26',
+    gridWidth: 13,
+    gridHeight: 12,
+    seamless: true,
+    theme: 'ARCTIC',
+    icebergCells: 8
+  }
+};
+
+export function getMapConfig(mapId) {
+  return MAPS[mapId] || MAPS[DEFAULT_MAP_ID];
+}
+
 /**
  * 6 Base Units totaling 22 cells per side:
  * - 1 Command Base (cross '+', 5 cells)

@@ -6,6 +6,7 @@
 
 export function compactCell(cell, includeOwnerFields) {
   const out = {};
+  if (cell.terrain && cell.terrain !== 'NONE') out.terrain = cell.terrain;
   if (cell.isShot) out.isShot = true;
   if (cell.isHit) out.isHit = true;
   if (cell.sonarDetected) out.sonarDetected = true;
@@ -23,6 +24,9 @@ export function compactCell(cell, includeOwnerFields) {
 export function compactOwnBoardForOwner(myBoard) {
   return {
     commanderId: myBoard.commanderId,
+    mapId: myBoard.mapId || 'CLASSIC_10X10',
+    gridWidth: myBoard.gridWidth || (myBoard.cells?.[0]?.length || 10),
+    gridHeight: myBoard.gridHeight || (myBoard.cells?.length || 10),
     cells: myBoard.cells.map((row) => row.map((cell) => compactCell(cell, true))),
     units: myBoard.units,
     ammo: myBoard.ammo,
@@ -56,6 +60,9 @@ export function sanitizeEnemyBoardForViewer(enemyBoard) {
 
   return {
     commanderId: enemyBoard.commanderId,
+    mapId: enemyBoard.mapId || 'CLASSIC_10X10',
+    gridWidth: enemyBoard.gridWidth || (enemyBoard.cells?.[0]?.length || 10),
+    gridHeight: enemyBoard.gridHeight || (enemyBoard.cells?.length || 10),
     cells: safeCells,
     units: safeUnits,
     ammo: enemyBoard.ammo,

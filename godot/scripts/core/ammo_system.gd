@@ -2,7 +2,9 @@ class_name AmmoSystem
 extends RefCounted
 
 static func apply_cell_impact(target_board: Dictionary, x: int, y: int) -> Dictionary:
-	if not BoardEngine.is_in_bounds(x, y):
+	if not BoardEngine.is_in_bounds(x, y, target_board):
+		return {}
+	if BoardEngine.is_terrain_blocked(target_board, x, y):
 		return {}
 	var cell: Dictionary = target_board["cells"][y][x]
 	if bool(cell["isShot"]):
@@ -83,8 +85,12 @@ static func _pick_fog_deflected_target(defender_board: Dictionary, target_x: int
 	var empty_unshot_other: Array = []
 	var empty_unshot_all: Array = []
 	var any_unshot: Array = []
-	for fy in range(GameConstants.GRID_SIZE):
-		for fx in range(GameConstants.GRID_SIZE):
+	var h := BoardEngine.get_grid_height(defender_board)
+	var w := BoardEngine.get_grid_width(defender_board)
+	for fy in range(h):
+		for fx in range(w):
+			if BoardEngine.is_terrain_blocked(defender_board, fx, fy):
+				continue
 			var fcell: Dictionary = defender_board["cells"][fy][fx]
 			if bool(fcell["isShot"]):
 				continue
@@ -106,21 +112,25 @@ static func _collect_cluster_coords(defender_board: Dictionary, center_x: int, c
 		for dx in range(-1, 2):
 			var cx := center_x + dx
 			var cy := center_y + dy
-			if not BoardEngine.is_in_bounds(cx, cy) or bool(defender_board["cells"][cy][cx]["isShot"]):
+			if not BoardEngine.is_in_bounds(cx, cy, defender_board) or BoardEngine.is_terrain_blocked(defender_board, cx, cy) or bool(defender_board["cells"][cy][cx]["isShot"]):
 				continue
 			if fog_deflected:
 				var cuid = defender_board["cells"][cy][cx].get("unitId", null)
 				if cuid != null and String(cuid) != "":
 					continue
 			coords.append({"x": cx, "y": cy})
-	if coords.is_empty() and fog_deflected and not bool(defender_board["cells"][center_y][center_x]["isShot"]):
+	if coords.is_empty() and fog_deflected and not BoardEngine.is_terrain_blocked(defender_board, center_x, center_y) and not bool(defender_board["cells"][center_y][center_x]["isShot"]):
 		coords.append({"x": center_x, "y": center_y})
 	return coords
 
 static func _collect_unshot_bounce_pool(defender_board: Dictionary, fog_deflected: bool) -> Array:
 	var pool: Array = []
-	for y in range(GameConstants.GRID_SIZE):
-		for x in range(GameConstants.GRID_SIZE):
+	var h := BoardEngine.get_grid_height(defender_board)
+	var w := BoardEngine.get_grid_width(defender_board)
+	for y in range(h):
+		for x in range(w):
+			if BoardEngine.is_terrain_blocked(defender_board, x, y):
+				continue
 			var rc: Dictionary = defender_board["cells"][y][x]
 			if bool(rc["isShot"]):
 				continue
@@ -160,7 +170,7 @@ static func resolve_fire_shot(
 	target_y: int,
 	rng: RandomNumberGenerator = null
 ) -> Dictionary:
-	if not BoardEngine.is_in_bounds(target_x, target_y):
+	if not BoardEngine.is_in_bounds(target_x, target_y, defender_board):
 		return {"valid": false, "reason": "Tọa độ nằm ngoài bản đồ."}
 
 	var r := rng
@@ -182,6 +192,8 @@ static func resolve_fire_shot(
 			fog_deflected = true
 
 	if type == GameConstants.AMMO_STANDARD:
+		if BoardEngine.is_terrain_blocked(defender_board, eff_x, eff_y):
+			return {"valid": false, "reason": "Không thể bắn vào tảng băng!"}
 		if bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
 			return {"valid": false, "reason": "Ô này đã bị bắn trước đó!"}
 		var res := apply_cell_impact(defender_board, eff_x, eff_y)
@@ -204,6 +216,8 @@ static func resolve_fire_shot(
 	elif type == GameConstants.AMMO_RICOCHET:
 		if int(attacker_board["ammo"].get("RICOCHET", 0)) <= 0:
 			return {"valid": false, "reason": "Đã hết Ngư Lôi!"}
+		if BoardEngine.is_terrain_blocked(defender_board, eff_x, eff_y):
+			return {"valid": false, "reason": "Không thể bắn ngư lôi vào tảng băng!"}
 		if bool(defender_board["cells"][eff_y][eff_x]["isShot"]):
 			return {"valid": false, "reason": "Ô mục tiêu đầu tiên đã bị bắn trước đó!"}
 

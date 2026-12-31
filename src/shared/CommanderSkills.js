@@ -2,6 +2,7 @@ import { PHANTOM_SHIP_TEMPLATE, TRAP_MAX_COUNT } from './constants.js';
 import {
   createUnitFromTemplate,
   isInBounds,
+  isTerrainBlocked,
   canPlaceUnit,
   placeUnitOnGrid,
   removeUnitFromGrid,
@@ -139,7 +140,7 @@ export function useTrapperSkill(board, trapCoords = []) {
   for (const pt of trapCoords) {
     const tx = Number(pt.x);
     const ty = Number(pt.y);
-    if (!isInBounds(tx, ty)) {
+    if (!isInBounds(tx, ty, board)) {
       return { valid: false, reason: 'Tọa độ đặt bẫy nằm ngoài bản đồ.' };
     }
     const key = `${tx},${ty}`;
@@ -168,7 +169,7 @@ export function applyPlannedTrapsToEnemy(trapperBoard, enemyBoard) {
   for (const pt of traps) {
     const tx = Number(pt.x);
     const ty = Number(pt.y);
-    if (!isInBounds(tx, ty)) continue;
+    if (!isInBounds(tx, ty, enemyBoard) || isTerrainBlocked(enemyBoard, tx, ty)) continue;
     const cell = enemyBoard.cells[ty][tx];
     if (cell.isShot) continue;
     cell.trapArmed = true;
@@ -289,7 +290,7 @@ export function useSonarSkill(attackerBoard, defenderBoard, centerX, centerY) {
   if (attackerBoard.skillUsed) {
     return { valid: false, reason: 'Kỹ năng Quét Sonar đã được sử dụng!' };
   }
-  if (!isInBounds(centerX, centerY)) {
+  if (!isInBounds(centerX, centerY, defenderBoard)) {
     return { valid: false, reason: 'Tọa độ quét Sonar nằm ngoài bản đồ.' };
   }
 
@@ -300,10 +301,10 @@ export function useSonarSkill(attackerBoard, defenderBoard, centerX, centerY) {
     for (let dx = -1; dx <= 1; dx++) {
       const cx = centerX + dx;
       const cy = centerY + dy;
-      if (isInBounds(cx, cy)) {
+      if (isInBounds(cx, cy, defenderBoard)) {
         const cell = defenderBoard.cells[cy][cx];
         cell.sonarScanned = true;
-        const hasUnit = Boolean(cell.unitId) && !cell.isShot;
+        const hasUnit = !isTerrainBlocked(defenderBoard, cx, cy) && Boolean(cell.unitId) && !cell.isShot;
         if (hasUnit) {
           cell.sonarDetected = true;
           detectedCells.push({ x: cx, y: cy });
@@ -364,7 +365,7 @@ export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
   if ((attackerBoard.ammo.FLARE || 0) <= 0) {
     return { valid: false, reason: 'Đã hết Pháo Sáng Trinh Sát!' };
   }
-  if (!isInBounds(centerX, centerY)) {
+  if (!isInBounds(centerX, centerY, defenderBoard)) {
     return { valid: false, reason: 'Tọa độ pháo sáng nằm ngoài bản đồ.' };
   }
 
@@ -374,8 +375,9 @@ export function useFlareSkill(attackerBoard, defenderBoard, centerX, centerY) {
     for (let dx = -1; dx <= 1; dx++) {
       const cx = centerX + dx;
       const cy = centerY + dy;
-      if (isInBounds(cx, cy)) {
+      if (isInBounds(cx, cy, defenderBoard)) {
         scannedCells.push({ x: cx, y: cy });
+        if (isTerrainBlocked(defenderBoard, cx, cy)) continue;
         const cell = defenderBoard.cells[cy][cx];
         if (cell.unitId && !cell.isShot) {
           enemyDetected = true;

@@ -2,10 +2,71 @@ class_name GameConstants
 extends RefCounted
 
 const GRID_SIZE := 10
-const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
-const ROW_LABELS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"]
+const ROW_LABELS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
 const TOTAL_BASE_CELLS := 22
 const TRAP_MAX_COUNT := 6
+
+const TERRAIN_NONE := "NONE"
+const TERRAIN_ICEBERG := "ICEBERG"
+
+const MAP_CLASSIC_10X10 := "CLASSIC_10X10"
+const MAP_CLASSIC_12X12 := "CLASSIC_12X12"
+const MAP_FROZEN_SEA_12X26 := "FROZEN_SEA_12X26"
+const DEFAULT_MAP_ID := MAP_CLASSIC_10X10
+
+const MAPS := {
+	"CLASSIC_10X10": {
+		"id": "CLASSIC_10X10",
+		"name": "Biển Cổ Điển 10×10",
+		"nameEn": "Classic Sea 10×10",
+		"subtitle": "Bản Đồ Mặc Định • Nhịp Độ Nhanh",
+		"subtitleEn": "Default Arena • Fast-Paced",
+		"description": "Hai bàn cờ 10×10 nguyên bản, giao tranh dồn dập, không có vật cản địa hình.",
+		"descriptionEn": "The classic dual 10×10 naval grids with fast, tight engagements and no terrain obstacles.",
+		"sizeLabel": "10 × 10",
+		"gridWidth": 10,
+		"gridHeight": 10,
+		"seamless": false,
+		"theme": "OCEAN",
+		"icebergCells": 0,
+		"accentColor": Color("#00F5D4")
+	},
+	"CLASSIC_12X12": {
+		"id": "CLASSIC_12X12",
+		"name": "Biển Mở 12×12",
+		"nameEn": "Open Sea 12×12",
+		"subtitle": "Chiến Trường Mở Rộng",
+		"subtitleEn": "Expanded Naval Arena",
+		"description": "Hai vùng biển 12×12 tách biệt, không gian giấu tàu rộng rãi, không có vật cản.",
+		"descriptionEn": "Two separate 12×12 ocean grids with wider maneuvering room and no terrain obstacles.",
+		"sizeLabel": "12 × 12",
+		"gridWidth": 12,
+		"gridHeight": 12,
+		"seamless": false,
+		"theme": "OCEAN",
+		"icebergCells": 0,
+		"accentColor": Color("#38BDF8")
+	},
+	"FROZEN_SEA_12X26": {
+		"id": "FROZEN_SEA_12X26",
+		"name": "Biển Băng 12×26",
+		"nameEn": "Frozen Sea 12×26",
+		"subtitle": "Chiến Tuyến Băng Giá Liền Mạch",
+		"subtitleEn": "Seamless Arctic Frontline",
+		"description": "Mặt biển 12×26 liền mạch (13×12 mỗi bên), chứa các tảng băng ngẫu nhiên (tổng 8 ô/bên) cản trở xếp đội hình và chặn đạn.",
+		"descriptionEn": "A seamless 12×26 frozen sea (13×12 per side) with randomized icebergs (8 cells per side) blocking placement and fire.",
+		"sizeLabel": "12 × 26",
+		"gridWidth": 13,
+		"gridHeight": 12,
+		"seamless": true,
+		"theme": "ARCTIC",
+		"icebergCells": 8,
+		"accentColor": Color("#7DD3FC")
+	}
+}
+
+const MAP_ORDER := ["CLASSIC_10X10", "CLASSIC_12X12", "FROZEN_SEA_12X26"]
 
 const MODE_ONLINE_PVP := "ONLINE_PVP"
 const MODE_LOCAL_PVP := "LOCAL_PVP"
@@ -19,6 +80,7 @@ const SKILL_FLARE := "FLARE"
 const SCENE_SPLASH := "res://scenes/splash_scene.tscn"
 const SCENE_MENU := "res://scenes/menu_scene.tscn"
 const SCENE_LOBBY := "res://scenes/lobby_scene.tscn"
+const SCENE_MAP_SELECT := "res://scenes/map_select_scene.tscn"
 const SCENE_COMMANDER := "res://scenes/commander_scene.tscn"
 const SCENE_DEPLOY := "res://scenes/deploy_scene.tscn"
 const SCENE_BATTLE := "res://scenes/battle_scene.tscn"
@@ -356,7 +418,13 @@ static func is_deploy_skill_commander(cmd_id: String) -> bool:
 static func is_battle_skill_commander(cmd_id: String) -> bool:
 	return String(get_commander(cmd_id).get("phase", "")) == "BATTLE"
 
-static func coord_label(x: int, y: int) -> String:
-	if x < 0 or x >= GRID_SIZE or y < 0 or y >= GRID_SIZE:
+static func get_map(map_id: String) -> Dictionary:
+	if MAPS.has(map_id):
+		return MAPS[map_id]
+	return MAPS[DEFAULT_MAP_ID]
+
+static func coord_label(x: int, y: int, col_offset: int = 0) -> String:
+	var ci := x + col_offset
+	if ci < 0 or ci >= COL_LABELS.size() or y < 0 or y >= ROW_LABELS.size():
 		return "??"
-	return "%s%s" % [COL_LABELS[x], ROW_LABELS[y]]
+	return "%s%s" % [COL_LABELS[ci], ROW_LABELS[y]]

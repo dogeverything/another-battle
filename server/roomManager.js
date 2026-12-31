@@ -1,5 +1,17 @@
-import { GRID_SIZE, TRAP_MAX_COUNT, COMMANDERS } from '../src/shared/constants.js';
-import { areAllUnitsPlaced, isInBounds } from '../src/shared/BoardEngine.js';
+import {
+  TRAP_MAX_COUNT,
+  COMMANDERS,
+  MAPS,
+  DEFAULT_MAP_ID,
+  TERRAIN_NONE,
+  TERRAIN_ICEBERG,
+  getMapConfig
+} from '../src/shared/constants.js';
+import {
+  areAllUnitsPlaced,
+  isInBounds,
+  generateIcebergCoords
+} from '../src/shared/BoardEngine.js';
 import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
   useEvacuatorSkill,
@@ -196,6 +208,8 @@ export class RoomManager {
       password,
       isQuickMatch: false,
       phase: 'LOBBY',
+      mapId: DEFAULT_MAP_ID,
+      mapSeed: Math.floor(Math.random() * 0x7fffffff),
       currentTurn: 0,
       turnTimer: null,
       players: [createPlayerSlot(ws, hostName), null]
@@ -320,6 +334,8 @@ export class RoomManager {
         roomCode: openRoom.code,
         playerIndex: idx,
         isQuickMatch: true,
+        mapId: openRoom.mapId,
+        mapSeed: openRoom.mapSeed,
         players: openRoom.players.map((p) => (p ? { name: p.name } : null))
       }));
       if (wasPublicLobbyRoom) {
@@ -335,6 +351,8 @@ export class RoomManager {
       password: '',
       isQuickMatch: true,
       phase: 'LOBBY',
+      mapId: DEFAULT_MAP_ID,
+      mapSeed: Math.floor(Math.random() * 0x7fffffff),
       currentTurn: 0,
       turnTimer: null,
       players: [createPlayerSlot(ws, normalizePlayerName(payload.playerName, 'Chỉ Huy 1')), null]
@@ -359,10 +377,26 @@ export class RoomManager {
     if (ws.playerIndex !== 0 || room.phase !== 'LOBBY') return;
 
     room.phase = 'COMMANDER_SELECT';
+    room.mapSeed = Math.floor(Math.random() * 0x7fffffff);
     this.broadcastRoom(room, 'MATCH_STARTED', (idx) => ({
       roomCode: room.code,
-      playerIndex: idx
+      playerIndex: idx,
+      mapId: room.mapId,
+      mapSeed: room.mapSeed
     }));
+  }
+
+  selectMap(ws, payload = {}) {
+    const room = this.rooms.get(ws.roomCode);
+    if (!room || ws.playerIndex !== 0) return;
+    if (room.phase !== 'LOBBY' && room.phase !== 'COMMANDER_SELECT') return;
+    const requested = String(payload.mapId || DEFAULT_MAP_ID);
+    room.mapId = MAPS[requested] ? requested : DEFAULT_MAP_ID;
+    room.mapSeed = Math.floor(Math.random() * 0x7fffffff);
+    this.broadcastRoom(room, 'MAP_SELECTED', {
+      mapId: room.mapId,
+      mapSeed: room.mapSeed
+    });
   }
 
   // --- SETUP & BATTLE HANDLERS ---
@@ -386,16 +420,41 @@ export class RoomManager {
     const player = room?.players[ws.playerIndex];
     if (!room || !player || room.phase !== 'COMMANDER_SELECT' || player.ready) return;
 
+    const mcfg = getMapConfig(room.mapId);
+    const expectedW = mcfg.gridWidth;
+    const expectedH = mcfg.gridHeight;
     const board = payload.board;
     if (
       !board ||
       !Array.isArray(board.cells) ||
-      board.cells.length !== GRID_SIZE ||
+      board.cells.length !== expectedH ||
+      !Array.isArray(board.cells[0]) ||
+      board.cells[0].length !== expectedW ||
       !Array.isArray(board.units) ||
       !areAllUnitsPlaced(board)
     ) {
       this._send(ws, 'ACTION_ERROR', { message: 'Đội hình không hợp lệ! Hãy xếp đủ 22 ô đơn vị trước khi sẵn sàng.' });
       return;
+    }
+
+    // Enforce authoritative map terrain & reject any ship overlapping terrain
+    board.mapId = mcfg.id;
+    board.gridWidth = expectedW;
+    board.gridHeight = expectedH;
+    for (let y = 0; y < expectedH; y++) {
+      for (let x = 0; x < expectedW; x++) {
+        board.cells[y][x].terrain = TERRAIN_NONE;
+      }
+    }
+    if ((mcfg.icebergCells || 0) > 0) {
+      const iceCoords = generateIcebergCoords(expectedW, expectedH, mcfg.icebergCells, room.mapSeed, ws.playerIndex);
+      for (const pt of iceCoords) {
+        board.cells[pt.y][pt.x].terrain = TERRAIN_ICEBERG;
+        if (board.cells[pt.y][pt.x].unitId) {
+          this._send(ws, 'ACTION_ERROR', { message: 'Không thể xếp đơn vị đè lên tảng băng!' });
+          return;
+        }
+      }
     }
 
     // Enforce server-authoritative starting resources & sanitized traps
@@ -409,7 +468,7 @@ export class RoomManager {
       for (const pt of board.plannedTraps) {
         const tx = Number(pt?.x);
         const ty = Number(pt?.y);
-        if (!Number.isInteger(tx) || !Number.isInteger(ty) || !isInBounds(tx, ty)) continue;
+        if (!Number.isInteger(tx) || !Number.isInteger(ty) || !isInBounds(tx, ty, board)) continue;
         const key = `${tx},${ty}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -439,6 +498,8 @@ export class RoomManager {
       this.broadcastRoom(room, 'BATTLE_START', (idx) => ({
         playerIndex: idx,
         currentTurn: room.currentTurn,
+        mapId: room.mapId,
+        mapSeed: room.mapSeed,
         ...this.buildBoardsForViewer(room, idx)
       }));
       this.scheduleTurnTimer(room, OPENING_COIN_TOSS_BUFFER_MS);
@@ -553,6 +614,7 @@ export class RoomManager {
     this.clearTurnTimer(room);
     room.phase = 'COMMANDER_SELECT';
     room.currentTurn = 0;
+    room.mapSeed = Math.floor(Math.random() * 0x7fffffff);
     room.players.forEach((p) => {
       if (p) {
         p.commanderId = null;
@@ -562,7 +624,9 @@ export class RoomManager {
     });
     this.broadcastRoom(room, 'MATCH_STARTED', (idx) => ({
       roomCode: room.code,
-      playerIndex: idx
+      playerIndex: idx,
+      mapId: room.mapId,
+      mapSeed: room.mapSeed
     }));
   }
 

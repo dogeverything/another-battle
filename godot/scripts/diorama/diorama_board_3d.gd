@@ -2,12 +2,19 @@ class_name DioramaBoard3D
 extends Node3D
 
 const CELL_SIZE := 1.0
-const BOARD_SPAN := 10.0
 
 var is_enemy_board: bool = false
 var show_hidden_ships: bool = true
+var grid_width: int = GameConstants.GRID_SIZE
+var grid_height: int = GameConstants.GRID_SIZE
+var col_label_offset: int = 0
+var seamless_open_side: String = "" # "", "RIGHT", "LEFT"
+var is_arctic_theme: bool = false
 
+var _basin_root: Node3D
 var _water_mesh: MeshInstance3D
+var _terrain_container: Node3D
+var _terrain_signature: String = ""
 var _units_container: Node3D
 var _markers_container: Node3D
 var _hover_container: Node3D
@@ -52,6 +59,10 @@ var _sunk_tile_mat: StandardMaterial3D
 var _sunk_cmd_tile_mat: StandardMaterial3D
 var _sunk_cmd_gold_mat: StandardMaterial3D
 var _sunk_smoke_mat: StandardMaterial3D
+var _ice_deep_mat: StandardMaterial3D
+var _ice_base_mat: StandardMaterial3D
+var _ice_peak_mat: StandardMaterial3D
+var _ice_snow_mat: StandardMaterial3D
 var _hover_shadow_mat: StandardMaterial3D
 var _hover_mat_cache: Dictionary = {}
 
@@ -203,6 +214,10 @@ func _ready() -> void:
 	_init_shared_materials()
 	_build_table_basin()
 
+	_terrain_container = Node3D.new()
+	_terrain_container.name = "Terrain"
+	add_child(_terrain_container)
+
 	_units_container = Node3D.new()
 	_units_container.name = "Units"
 	add_child(_units_container)
@@ -220,6 +235,12 @@ func _ready() -> void:
 	add_child(_ghost_unit)
 
 	_build_fog_overlay()
+
+func board_span_x() -> float:
+	return float(grid_width) * CELL_SIZE
+
+func board_span_z() -> float:
+	return float(grid_height) * CELL_SIZE
 
 func _process(delta: float) -> void:
 	_pulse_time += delta
@@ -321,6 +342,30 @@ func _init_shared_materials() -> void:
 	_hover_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hover_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	_ice_deep_mat = StandardMaterial3D.new()
+	_ice_deep_mat.albedo_color = Color("#244357")
+	_ice_deep_mat.roughness = 0.36
+	_ice_deep_mat.metallic = 0.06
+	_ice_deep_mat.metallic_specular = 0.32
+
+	_ice_base_mat = StandardMaterial3D.new()
+	_ice_base_mat.albedo_color = Color("#466B82")
+	_ice_base_mat.roughness = 0.46
+	_ice_base_mat.metallic = 0.04
+	_ice_base_mat.metallic_specular = 0.28
+
+	_ice_peak_mat = StandardMaterial3D.new()
+	_ice_peak_mat.albedo_color = Color("#6D92A8")
+	_ice_peak_mat.roughness = 0.42
+	_ice_peak_mat.metallic = 0.03
+	_ice_peak_mat.metallic_specular = 0.24
+
+	_ice_snow_mat = StandardMaterial3D.new()
+	_ice_snow_mat.albedo_color = Color("#9CB3C2")
+	_ice_snow_mat.roughness = 0.88
+	_ice_snow_mat.metallic = 0.0
+	_ice_snow_mat.metallic_specular = 0.10
+
 	_ensure_shared_meshes()
 
 	_ember_mat = StandardMaterial3D.new()
@@ -346,45 +391,90 @@ func configure(enemy_mode: bool, _title_text: String = "", show_ships: bool = tr
 	if _water_mesh != null and _water_mesh.material_override is ShaderMaterial:
 		var sm: ShaderMaterial = _water_mesh.material_override
 		sm.set_shader_parameter("is_enemy_tint", 1.0 if enemy_mode else 0.0)
+		sm.set_shader_parameter("is_arctic_theme", 1.0 if is_arctic_theme else 0.0)
+		sm.set_shader_parameter("grid_dims", Vector2(float(grid_width), float(grid_height)))
+
+func configure_map(w: int, h: int, open_side: String = "", arctic: bool = false, col_offset: int = 0) -> void:
+	var changed := (w != grid_width or h != grid_height or open_side != seamless_open_side or arctic != is_arctic_theme or col_offset != col_label_offset)
+	grid_width = maxi(1, w)
+	grid_height = maxi(1, h)
+	seamless_open_side = open_side
+	is_arctic_theme = arctic
+	col_label_offset = col_offset
+	if changed and is_inside_tree():
+		_applied_frame_cmd_id = ""
+		_terrain_signature = ""
+		_build_table_basin()
+		_build_fog_overlay()
+	configure(is_enemy_board, "", show_hidden_ships)
 
 func _build_table_basin() -> void:
+	if _basin_root != null:
+		remove_child(_basin_root)
+		_basin_root.queue_free()
+	_basin_root = Node3D.new()
+	_basin_root.name = "BasinRoot"
+	add_child(_basin_root)
+	move_child(_basin_root, 0)
+	_bamboo_frame_root = null
+
+	var span_x := board_span_x()
+	var span_z := board_span_z()
+	var open_right := seamless_open_side == "RIGHT"
+	var open_left := seamless_open_side == "LEFT"
+
 	var wood_mat := StandardMaterial3D.new()
-	var wood_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_walnut_wood.jpg")
-	if wood_tex != null:
-		wood_mat.albedo_texture = wood_tex
-		wood_mat.albedo_color = Color("#C9B29B")
-		wood_mat.uv1_triplanar = true
-		wood_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
+	if is_arctic_theme:
+		# Deep obsidian-slate polar icebreaker steel frame
+		wood_mat.albedo_color = Color("#111C28")
+		wood_mat.roughness = 0.42
+		wood_mat.metallic = 0.56
+		wood_mat.metallic_specular = 0.50
 	else:
-		wood_mat.albedo_color = Color("#241914")
-	wood_mat.roughness = 0.66
-	wood_mat.metallic = 0.02
-	wood_mat.metallic_specular = 0.25
+		var wood_tex := ThemeHelper.load_texture_safe("res://assets/textures/tex_walnut_wood.jpg")
+		if wood_tex != null:
+			wood_mat.albedo_texture = wood_tex
+			wood_mat.albedo_color = Color("#C9B29B")
+			wood_mat.uv1_triplanar = true
+			wood_mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
+		else:
+			wood_mat.albedo_color = Color("#241914")
+		wood_mat.roughness = 0.66
+		wood_mat.metallic = 0.02
+		wood_mat.metallic_specular = 0.25
 	_frame_wood_mat = wood_mat
 
 	var brass_mat := StandardMaterial3D.new()
-	brass_mat.albedo_color = Color("#C89B52")
-	brass_mat.metallic = 0.68
-	brass_mat.roughness = 0.44
-	brass_mat.metallic_specular = 0.38
+	if is_arctic_theme:
+		brass_mat.albedo_color = Color("#3B6B8A")
+		brass_mat.metallic = 0.55
+		brass_mat.roughness = 0.30
+		brass_mat.emission_enabled = true
+		brass_mat.emission = Color("#1E567A")
+		brass_mat.emission_energy_multiplier = 0.28
+	else:
+		brass_mat.albedo_color = Color("#C89B52")
+		brass_mat.metallic = 0.68
+		brass_mat.roughness = 0.44
+		brass_mat.metallic_specular = 0.38
 	_frame_trim_mat = brass_mat
 
 	# Sunken basin floor under water
 	var floor_mi := MeshInstance3D.new()
 	var floor_box := BoxMesh.new()
-	floor_box.size = Vector3(10.2, 0.2, 10.2)
+	floor_box.size = Vector3(span_x + 0.2, 0.2, span_z + 0.2)
 	floor_mi.mesh = floor_box
 	floor_mi.position = Vector3(0, -0.35, 0)
 	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color("#061320")
+	floor_mat.albedo_color = Color("#081B2C") if is_arctic_theme else Color("#061320")
 	floor_mi.material_override = floor_mat
-	add_child(floor_mi)
+	_basin_root.add_child(floor_mi)
 
-	# Stylized ocean plane (24x24 keeps waves smooth while staying light on WebGL 2)
+	# Stylized ocean plane
 	_water_mesh = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(BOARD_SPAN, BOARD_SPAN)
+	plane.size = Vector2(span_x, span_z)
 	plane.subdivide_width = 24
 	plane.subdivide_depth = 24
 	_water_mesh.mesh = plane
@@ -393,24 +483,33 @@ func _build_table_basin() -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = water_shader
 	sm.set_shader_parameter("is_enemy_tint", 1.0 if is_enemy_board else 0.0)
+	sm.set_shader_parameter("is_arctic_theme", 1.0 if is_arctic_theme else 0.0)
+	sm.set_shader_parameter("grid_dims", Vector2(float(grid_width), float(grid_height)))
 	_water_mesh.material_override = sm
 	_water_mesh.position = Vector3(0, 0.0, 0)
-	add_child(_water_mesh)
+	_basin_root.add_child(_water_mesh)
 
-	# Raised wooden war-table frame rails around the 10x10 basin
+	# Raised wooden war-table frame rails around the basin (open edge omitted on seamless map)
 	_wood_rails_root = Node3D.new()
 	_wood_rails_root.name = "WoodRails"
-	add_child(_wood_rails_root)
+	_basin_root.add_child(_wood_rails_root)
 
 	var rail_h := 0.42
 	var rail_w := 0.58
-	var span_outer := BOARD_SPAN + rail_w * 2.0
-	var rails := [
-		[Vector3(span_outer, rail_h, rail_w), Vector3(0, 0.05, -BOARD_SPAN * 0.5 - rail_w * 0.5)],
-		[Vector3(span_outer, rail_h, rail_w), Vector3(0, 0.05, BOARD_SPAN * 0.5 + rail_w * 0.5)],
-		[Vector3(rail_w, rail_h, BOARD_SPAN), Vector3(-BOARD_SPAN * 0.5 - rail_w * 0.5, 0.05, 0)],
-		[Vector3(rail_w, rail_h, BOARD_SPAN), Vector3(BOARD_SPAN * 0.5 + rail_w * 0.5, 0.05, 0)]
+	var extra_left := 0.0 if open_left else rail_w
+	var extra_right := 0.0 if open_right else rail_w
+	var top_bot_w := span_x + extra_left + extra_right
+	var top_bot_cx := (extra_right - extra_left) * 0.5
+
+	var rails: Array = [
+		[Vector3(top_bot_w, rail_h, rail_w), Vector3(top_bot_cx, 0.05, -span_z * 0.5 - rail_w * 0.5)],
+		[Vector3(top_bot_w, rail_h, rail_w), Vector3(top_bot_cx, 0.05, span_z * 0.5 + rail_w * 0.5)]
 	]
+	if not open_left:
+		rails.append([Vector3(rail_w, rail_h, span_z), Vector3(-span_x * 0.5 - rail_w * 0.5, 0.05, 0)])
+	if not open_right:
+		rails.append([Vector3(rail_w, rail_h, span_z), Vector3(span_x * 0.5 + rail_w * 0.5, 0.05, 0)])
+
 	for r in rails:
 		var mi := MeshInstance3D.new()
 		var b := BoxMesh.new()
@@ -420,19 +519,21 @@ func _build_table_basin() -> void:
 		mi.material_override = wood_mat
 		_wood_rails_root.add_child(mi)
 
-	# Lazy-build Vietnamese 3D Bamboo Culm Frame only when commander has frameStyle == "bamboo"
 	_bamboo_rail_w = rail_w
-	_bamboo_span_outer = span_outer
+	_bamboo_span_outer = span_x + rail_w * 2.0
 
 	# Inner brass trim strips
 	var trim_h := 0.06
 	var trim_w := 0.08
-	var trims := [
-		[Vector3(BOARD_SPAN + 0.16, trim_h, trim_w), Vector3(0, 0.27, -BOARD_SPAN * 0.5 - 0.04)],
-		[Vector3(BOARD_SPAN + 0.16, trim_h, trim_w), Vector3(0, 0.27, BOARD_SPAN * 0.5 + 0.04)],
-		[Vector3(trim_w, trim_h, BOARD_SPAN), Vector3(-BOARD_SPAN * 0.5 - 0.04, 0.27, 0)],
-		[Vector3(trim_w, trim_h, BOARD_SPAN), Vector3(BOARD_SPAN * 0.5 + 0.04, 0.27, 0)]
+	var trims: Array = [
+		[Vector3(span_x + (0.0 if open_left else 0.08) + (0.0 if open_right else 0.08), trim_h, trim_w), Vector3(((0.0 if open_right else 0.08) - (0.0 if open_left else 0.08)) * 0.5, 0.27, -span_z * 0.5 - 0.04)],
+		[Vector3(span_x + (0.0 if open_left else 0.08) + (0.0 if open_right else 0.08), trim_h, trim_w), Vector3(((0.0 if open_right else 0.08) - (0.0 if open_left else 0.08)) * 0.5, 0.27, span_z * 0.5 + 0.04)]
 	]
+	if not open_left:
+		trims.append([Vector3(trim_w, trim_h, span_z), Vector3(-span_x * 0.5 - 0.04, 0.27, 0)])
+	if not open_right:
+		trims.append([Vector3(trim_w, trim_h, span_z), Vector3(span_x * 0.5 + 0.04, 0.27, 0)])
+
 	for t in trims:
 		var mi := MeshInstance3D.new()
 		var b := BoxMesh.new()
@@ -440,37 +541,60 @@ func _build_table_basin() -> void:
 		mi.mesh = b
 		mi.position = t[1]
 		mi.material_override = brass_mat
-		add_child(mi)
+		_basin_root.add_child(mi)
 
-	# Coordinate Labels A-J (top & bottom rim) and 1-10 (left rim)
-	for i in range(GameConstants.GRID_SIZE):
+	if is_arctic_theme:
+		_build_arctic_frame_decor(span_x, span_z, rail_w, open_left, open_right)
+
+	# Coordinate Labels (columns along top rim, rows along outer left/right rim)
+	var lbl_col := Color("#94B8D0") if is_arctic_theme else Color("#E7C686")
+	for i in range(grid_width):
+		var ci := i + col_label_offset
+		if ci >= GameConstants.COL_LABELS.size():
+			break
 		var col_lbl := Label3D.new()
-		col_lbl.text = GameConstants.COL_LABELS[i]
-		col_lbl.pixel_size = 0.0085
-		col_lbl.font_size = 38
-		col_lbl.modulate = Color("#E7C686")
+		col_lbl.text = GameConstants.COL_LABELS[ci]
+		col_lbl.pixel_size = 0.0080
+		col_lbl.font_size = 36
+		col_lbl.modulate = lbl_col
 		col_lbl.outline_size = 4
 		col_lbl.rotation_degrees = Vector3(-90, 0, 0)
-		col_lbl.position = Vector3((float(i) - 4.5) * CELL_SIZE, 0.28, -BOARD_SPAN * 0.5 - 0.30)
-		add_child(col_lbl)
+		col_lbl.position = Vector3((float(i) - (float(grid_width) - 1.0) * 0.5) * CELL_SIZE, 0.28, -span_z * 0.5 - 0.30)
+		_basin_root.add_child(col_lbl)
 
-		var row_lbl := Label3D.new()
-		row_lbl.text = GameConstants.ROW_LABELS[i]
-		row_lbl.pixel_size = 0.0085
-		row_lbl.font_size = 36
-		row_lbl.modulate = Color("#E7C686")
-		row_lbl.outline_size = 4
-		row_lbl.rotation_degrees = Vector3(-90, 0, 0)
-		row_lbl.position = Vector3(-BOARD_SPAN * 0.5 - 0.31, 0.28, (float(i) - 4.5) * CELL_SIZE)
-		add_child(row_lbl)
+	if not open_left:
+		for j in range(grid_height):
+			if j >= GameConstants.ROW_LABELS.size():
+				break
+			var row_lbl := Label3D.new()
+			row_lbl.text = GameConstants.ROW_LABELS[j]
+			row_lbl.pixel_size = 0.0080
+			row_lbl.font_size = 34
+			row_lbl.modulate = lbl_col
+			row_lbl.outline_size = 4
+			row_lbl.rotation_degrees = Vector3(-90, 0, 0)
+			row_lbl.position = Vector3(-span_x * 0.5 - 0.31, 0.28, (float(j) - (float(grid_height) - 1.0) * 0.5) * CELL_SIZE)
+			_basin_root.add_child(row_lbl)
+	elif not open_right:
+		for j in range(grid_height):
+			if j >= GameConstants.ROW_LABELS.size():
+				break
+			var row_lbl_r := Label3D.new()
+			row_lbl_r.text = GameConstants.ROW_LABELS[j]
+			row_lbl_r.pixel_size = 0.0080
+			row_lbl_r.font_size = 34
+			row_lbl_r.modulate = lbl_col
+			row_lbl_r.outline_size = 4
+			row_lbl_r.rotation_degrees = Vector3(-90, 0, 0)
+			row_lbl_r.position = Vector3(span_x * 0.5 + 0.31, 0.28, (float(j) - (float(grid_height) - 1.0) * 0.5) * CELL_SIZE)
+			_basin_root.add_child(row_lbl_r)
 
-	# Soft focus-dimming veil seated flush on top of the wooden frame (y=0.275) so there is zero perspective parallax
+	# Soft focus-dimming veil seated flush on top of the wooden frame
 	_dim_veil = MeshInstance3D.new()
 	var dv_plane := PlaneMesh.new()
-	var dv_span := BOARD_SPAN + 1.16
-	dv_plane.size = Vector2(dv_span, dv_span)
+	dv_plane.size = Vector2(span_x + (0.0 if open_left else 0.58) + (0.0 if open_right else 0.58), span_z + 1.16)
 	_dim_veil.mesh = dv_plane
-	_dim_veil.position = Vector3(0.0, 0.275, 0.0)
+	_dim_veil.position = Vector3(top_bot_cx, 0.275, 0.0)
 	_dim_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dim_mat = StandardMaterial3D.new()
 	_dim_mat.albedo_color = Color(0.02, 0.04, 0.07, 0.0)
@@ -480,7 +604,7 @@ func _build_table_basin() -> void:
 	_dim_mat.render_priority = 4
 	_dim_veil.material_override = _dim_mat
 	_dim_veil.visible = false
-	add_child(_dim_veil)
+	_basin_root.add_child(_dim_veil)
 
 func set_focus_dimmed(dimmed: bool, immediate: bool = false) -> void:
 	if _dim_veil == null or _dim_mat == null:
@@ -557,10 +681,13 @@ func _create_mitered_bamboo_pole_mesh(half_offset: float, culm_r: float, segment
 	return st.commit()
 
 func _build_bamboo_frame(rail_w: float, _span_outer: float) -> void:
+	# Bamboo frame is only used on closed square boards (not seamless open-edge boards)
+	if seamless_open_side != "":
+		return
 	_bamboo_frame_root = Node3D.new()
 	_bamboo_frame_root.name = "BambooFrame"
 	_bamboo_frame_root.visible = false
-	add_child(_bamboo_frame_root)
+	_basin_root.add_child(_bamboo_frame_root)
 
 	# Aged smoked Vietnamese bamboo (tre già) harmonized with the darker war-table woods
 	var culm_mat := StandardMaterial3D.new()
@@ -583,14 +710,12 @@ func _build_bamboo_frame(rail_w: float, _span_outer: float) -> void:
 	node_mat.metallic = 0.02
 	node_mat.metallic_specular = 0.22
 
-	var half_offset := BOARD_SPAN * 0.5 + rail_w * 0.5
+	var half_offset := board_span_x() * 0.5 + rail_w * 0.5
 	var culm_r := 0.275
 	var culm_y := -0.01
 
-	# Smooth 45-degree miter-cut bamboo pole mesh (cached statically, 20 segments)
-	if _bamboo_pole_mesh == null:
-		_bamboo_pole_mesh = _create_mitered_bamboo_pole_mesh(half_offset, culm_r, 20)
-	var pole_mesh := _bamboo_pole_mesh
+	# Smooth 45-degree miter-cut bamboo pole mesh sized to current board span
+	var pole_mesh := _create_mitered_bamboo_pole_mesh(half_offset, culm_r, 20)
 
 	# Smooth organic rounded bamboo node ring (cached statically, low-poly)
 	if _bamboo_node_mesh == null:
@@ -630,10 +755,128 @@ func _build_bamboo_frame(rail_w: float, _span_outer: float) -> void:
 			ring.material_override = node_mat
 			side_root.add_child(ring)
 
+func _build_arctic_frame_decor(span_x: float, span_z: float, rail_w: float, open_left: bool, open_right: bool) -> void:
+	var decor := Node3D.new()
+	decor.name = "ArcticFrameDecor"
+	_basin_root.add_child(decor)
+
+	var armor_mat := StandardMaterial3D.new()
+	armor_mat.albedo_color = Color("#1A2B3C")
+	armor_mat.metallic = 0.65
+	armor_mat.roughness = 0.34
+
+	var dark_lip_mat := StandardMaterial3D.new()
+	dark_lip_mat.albedo_color = Color("#0B131C")
+	dark_lip_mat.metallic = 0.50
+	dark_lip_mat.roughness = 0.48
+
+	var rivet_mat := StandardMaterial3D.new()
+	rivet_mat.albedo_color = Color("#5A819E")
+	rivet_mat.metallic = 0.78
+	rivet_mat.roughness = 0.26
+
+	var frost_accent_mat := StandardMaterial3D.new()
+	frost_accent_mat.albedo_color = Color("#2C5370")
+	frost_accent_mat.roughness = 0.32
+	frost_accent_mat.metallic = 0.22
+	frost_accent_mat.emission_enabled = true
+	frost_accent_mat.emission = Color("#1B4965")
+	frost_accent_mat.emission_energy_multiplier = 0.25
+
+	# Dark outer stepped armor bumper along outer perimeter
+	var extra_l := 0.0 if open_left else (rail_w + 0.14)
+	var extra_r := 0.0 if open_right else (rail_w + 0.14)
+	var bumper_w := span_x + extra_l + extra_r
+	var bumper_cx := (extra_r - extra_l) * 0.5
+	for bz_sign in [-1.0, 1.0]:
+		var b_mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(bumper_w, 0.26, 0.14)
+		b_mi.mesh = bm
+		b_mi.position = Vector3(bumper_cx, -0.02, float(bz_sign) * (span_z * 0.5 + rail_w + 0.07))
+		b_mi.material_override = dark_lip_mat
+		decor.add_child(b_mi)
+	if not open_left:
+		var bl := MeshInstance3D.new()
+		var blm := BoxMesh.new()
+		blm.size = Vector3(0.14, 0.26, span_z + rail_w * 2.0)
+		bl.mesh = blm
+		bl.position = Vector3(-span_x * 0.5 - rail_w - 0.07, -0.02, 0.0)
+		bl.material_override = dark_lip_mat
+		decor.add_child(bl)
+	if not open_right:
+		var br := MeshInstance3D.new()
+		var brm := BoxMesh.new()
+		brm.size = Vector3(0.14, 0.26, span_z + rail_w * 2.0)
+		br.mesh = brm
+		br.position = Vector3(span_x * 0.5 + rail_w + 0.07, -0.02, 0.0)
+		br.material_override = dark_lip_mat
+		decor.add_child(br)
+
+	# Sleek armored steel corner gussets + flush rivets at closed outer corners
+	var corner_xs: Array[float] = []
+	if not open_left:
+		corner_xs.append(-span_x * 0.5 - rail_w * 0.5)
+	if not open_right:
+		corner_xs.append(span_x * 0.5 + rail_w * 0.5)
+	var corner_zs: Array[float] = [-span_z * 0.5 - rail_w * 0.5, span_z * 0.5 + rail_w * 0.5]
+
+	var rivet_mesh := CylinderMesh.new()
+	rivet_mesh.top_radius = 0.045
+	rivet_mesh.bottom_radius = 0.05
+	rivet_mesh.height = 0.04
+	rivet_mesh.radial_segments = 10
+
+	for cx in corner_xs:
+		for cz in corner_zs:
+			var plate := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(rail_w + 0.16, 0.46, rail_w + 0.16)
+			plate.mesh = pm
+			plate.position = Vector3(cx, 0.07, cz)
+			plate.material_override = armor_mat
+			decor.add_child(plate)
+
+			# Subtle frosted chamfer strip on top of corner plate
+			var inset := MeshInstance3D.new()
+			var im := BoxMesh.new()
+			im.size = Vector3(rail_w * 0.62, 0.04, rail_w * 0.62)
+			inset.mesh = im
+			inset.position = Vector3(cx, 0.31, cz)
+			inset.material_override = frost_accent_mat
+			decor.add_child(inset)
+
+			for rx in [-0.22, 0.22]:
+				for rz in [-0.22, 0.22]:
+					var rv := MeshInstance3D.new()
+					rv.mesh = rivet_mesh
+					rv.position = Vector3(cx + float(rx), 0.315, cz + float(rz))
+					rv.material_override = rivet_mat
+					decor.add_child(rv)
+
+	# Sleek armored seam ribs along the bottom rail
+	var bot_z := span_z * 0.5 + rail_w * 0.5
+	var rib_xs := [-span_x * 0.33, 0.0, span_x * 0.33]
+	for rx in rib_xs:
+		var rib := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(0.42, 0.05, rail_w + 0.06)
+		rib.mesh = rm
+		rib.position = Vector3(float(rx), 0.275, bot_z)
+		rib.material_override = armor_mat
+		decor.add_child(rib)
+
 func apply_commander_frame(commander_id: String) -> void:
 	if commander_id == "" or commander_id == _applied_frame_cmd_id:
 		return
 	_applied_frame_cmd_id = commander_id
+	# Special Arctic map keeps its signature Frosted Steel & Ice Crystal frame
+	if is_arctic_theme:
+		if _wood_rails_root != null:
+			_wood_rails_root.visible = true
+		if _bamboo_frame_root != null:
+			_bamboo_frame_root.visible = false
+		return
 	var cmd := GameConstants.get_commander(commander_id)
 	var style := String(cmd.get("frameStyle", "wood"))
 	var wood_col: Color = cmd.get("frameWoodColor", Color("#A98465"))
@@ -642,7 +885,7 @@ func apply_commander_frame(commander_id: String) -> void:
 
 	if _frame_trim_mat != null:
 		_frame_trim_mat.albedo_color = trim_col
-	if style == "bamboo":
+	if style == "bamboo" and seamless_open_side == "" and grid_width == grid_height:
 		if _wood_rails_root != null:
 			_wood_rails_root.visible = false
 		if _bamboo_frame_root == null:
@@ -655,10 +898,13 @@ func apply_commander_frame(commander_id: String) -> void:
 		if _bamboo_frame_root != null:
 			_bamboo_frame_root.visible = false
 		if _frame_wood_mat != null:
-			_frame_wood_mat.albedo_color = wood_col
+			_frame_wood_mat.albedo_color = wood_col if not is_arctic_theme else wood_col.lerp(Color("#8FB4CC"), 0.38)
 			_frame_wood_mat.roughness = wood_rough
 
 func _build_fog_overlay() -> void:
+	if _fog_root != null:
+		remove_child(_fog_root)
+		_fog_root.queue_free()
 	_fog_root = Node3D.new()
 	_fog_root.name = "ArcticFog"
 	_fog_root.visible = false
@@ -667,20 +913,24 @@ func _build_fog_overlay() -> void:
 
 	var fog_shader: Shader = load("res://shaders/fog_cloud.gdshader")
 	var noise_tex := _get_fog_noise_texture()
-	# Heavy dry-ice smoke pooled snugly inside the 10x10 basin (3 optimized layers with pre-baked seamless noise)
+	var sx := board_span_x()
+	var sz := board_span_z()
+	# Heavy dry-ice smoke pooled snugly inside the basin
 	var layer_cfgs := [
-		{"y": 0.14, "size": BOARD_SPAN + 0.04, "scale": 1.15, "seed": 0.8, "dir": Vector2(0.018, -0.014), "base_op": 1.0, "spill": 0.0, "alpha": 1.0},
-		{"y": 0.25, "size": BOARD_SPAN + 0.06, "scale": 1.55, "seed": 3.1, "dir": Vector2(-0.020, 0.018), "base_op": 0.0, "spill": 0.0, "alpha": 0.72},
-		{"y": 0.34, "size": BOARD_SPAN + 1.35, "scale": 1.75, "seed": 6.4, "dir": Vector2(0.016, -0.013), "base_op": 0.0, "spill": 1.0, "alpha": 0.62}
+		{"y": 0.14, "pad": 0.04, "scale": 1.15, "seed": 0.8, "dir": Vector2(0.018, -0.014), "base_op": 1.0, "spill": 0.0, "alpha": 1.0},
+		{"y": 0.25, "pad": 0.06, "scale": 1.55, "seed": 3.1, "dir": Vector2(-0.020, 0.018), "base_op": 0.0, "spill": 0.0, "alpha": 0.72},
+		{"y": 0.34, "pad": 1.15, "scale": 1.75, "seed": 6.4, "dir": Vector2(0.016, -0.013), "base_op": 0.0, "spill": 1.0, "alpha": 0.62}
 	]
 	for idx in range(layer_cfgs.size()):
 		var cfg: Dictionary = layer_cfgs[idx]
-		var sz := float(cfg["size"])
-		var pkey := "%.2f" % sz
+		var pad := float(cfg["pad"])
+		var pw := sx + pad
+		var ph := sz + pad
+		var pkey := "%.2fx%.2f" % [pw, ph]
 		var plane: PlaneMesh = _fog_plane_meshes.get(pkey, null)
 		if plane == null:
 			plane = PlaneMesh.new()
-			plane.size = Vector2(sz, sz)
+			plane.size = Vector2(pw, ph)
 			plane.subdivide_width = 12
 			plane.subdivide_depth = 12
 			_fog_plane_meshes[pkey] = plane
@@ -750,16 +1000,20 @@ func _set_fog_visible(active: bool) -> void:
 		)
 
 func cell_to_local(x: int, y: int, height: float = 0.0) -> Vector3:
-	return Vector3((float(x) - 4.5) * CELL_SIZE, height, (float(y) - 4.5) * CELL_SIZE)
+	return Vector3(
+		(float(x) - (float(grid_width) - 1.0) * 0.5) * CELL_SIZE,
+		height,
+		(float(y) - (float(grid_height) - 1.0) * 0.5) * CELL_SIZE
+	)
 
 func cell_to_world(x: int, y: int, height: float = 0.0) -> Vector3:
 	return to_global(cell_to_local(x, y, height))
 
 func world_to_cell(world_pos: Vector3) -> Vector2i:
 	var local := to_local(world_pos)
-	var gx := int(floor(local.x / CELL_SIZE + 5.0))
-	var gy := int(floor(local.z / CELL_SIZE + 5.0))
-	if gx < 0 or gx >= GameConstants.GRID_SIZE or gy < 0 or gy >= GameConstants.GRID_SIZE:
+	var gx := int(floor(local.x / CELL_SIZE + float(grid_width) * 0.5))
+	var gy := int(floor(local.z / CELL_SIZE + float(grid_height) * 0.5))
+	if gx < 0 or gx >= grid_width or gy < 0 or gy >= grid_height:
 		return Vector2i(-1, -1)
 	return Vector2i(gx, gy)
 
@@ -821,9 +1075,269 @@ func play_unit_drop_animation(unit_id: String, from_height: float = 0.92) -> voi
 	if ship != null:
 		ship.play_drop_animation(from_height)
 
+static func _ice_hash(n: int) -> float:
+	var x := ((n * 1664525 + 1013904223) & 0x7FFFFFFF)
+	return float(x % 1000) / 1000.0
+
+static func _create_faceted_ice_mesh(
+	radius_bot: float,
+	radius_top: float,
+	height: float,
+	sides: int,
+	seed_id: int,
+	top_offset: Vector2 = Vector2.ZERO
+) -> ArrayMesh:
+	# Flat-shaded irregular low-poly glacial prism/spire for crisp carved ice cliff facets
+	var bot_pts: Array[Vector3] = []
+	var top_pts: Array[Vector3] = []
+	var bot_center := Vector3(0.0, 0.0, 0.0)
+	var top_center := Vector3(top_offset.x, height, top_offset.y)
+
+	for i in range(sides):
+		var ang := TAU * float(i) / float(sides) + (_ice_hash(seed_id + i * 13) - 0.5) * 0.22
+		var rb := radius_bot * (0.82 + _ice_hash(seed_id + i * 29 + 7) * 0.34)
+		var rt := radius_top * (0.76 + _ice_hash(seed_id + i * 43 + 19) * 0.42)
+		var h_var := height * (0.86 + _ice_hash(seed_id + i * 61 + 3) * 0.26)
+		bot_pts.append(Vector3(cos(ang) * rb, 0.0, sin(ang) * rb))
+		top_pts.append(Vector3(top_offset.x + cos(ang + 0.14) * rt, h_var, top_offset.y + sin(ang + 0.14) * rt))
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add_tri := func(a: Vector3, b: Vector3, c: Vector3) -> void:
+		var n := (c - a).cross(b - a).normalized()
+		if n.length_squared() < 0.001:
+			n = Vector3.UP
+		st.set_normal(n)
+		st.add_vertex(a)
+		st.set_normal(n)
+		st.add_vertex(b)
+		st.set_normal(n)
+		st.add_vertex(c)
+
+	for i in range(sides):
+		var j := (i + 1) % sides
+		var b0 := bot_pts[i]
+		var b1 := bot_pts[j]
+		var t0 := top_pts[i]
+		var t1 := top_pts[j]
+		# Side quad split into 2 crisp flat-shaded triangles
+		add_tri.call(b0, b1, t1)
+		add_tri.call(b0, t1, t0)
+		# Sculpted uneven glacier roof triangle
+		add_tri.call(t0, t1, top_center)
+		# Bottom cap
+		add_tri.call(b1, b0, bot_center)
+
+	return st.commit()
+
+func _sync_terrain(board: Dictionary) -> void:
+	if _terrain_container == null:
+		return
+	var cells_grid: Array = board.get("cells", [])
+	var ice_pts: Array = []
+	var ice_set: Dictionary = {}
+	var sig_parts: PackedStringArray = []
+	for y in range(cells_grid.size()):
+		for x in range(cells_grid[y].size()):
+			var c: Dictionary = cells_grid[y][x]
+			if String(c.get("terrain", GameConstants.TERRAIN_NONE)) == GameConstants.TERRAIN_ICEBERG:
+				ice_pts.append({"x": x, "y": y})
+				ice_set["%d,%d" % [x, y]] = true
+				sig_parts.append("%d,%d" % [x, y])
+	var sig := "|".join(sig_parts)
+	if sig == _terrain_signature:
+		return
+	_terrain_signature = sig
+	for child in _terrain_container.get_children():
+		_terrain_container.remove_child(child)
+		child.queue_free()
+
+	for pt in ice_pts:
+		var ix := int(pt["x"])
+		var iy := int(pt["y"])
+		var seed_id := ix * 73 + iy * 199 + 17
+		var h_seed := _ice_hash(seed_id)
+		var variant := (ix * 17 + iy * 31) % 4
+
+		var has_r := ice_set.has("%d,%d" % [ix + 1, iy])
+		var has_l := ice_set.has("%d,%d" % [ix - 1, iy])
+		var has_d := ice_set.has("%d,%d" % [ix, iy + 1])
+		var has_u := ice_set.has("%d,%d" % [ix, iy - 1])
+		var has_rd := ice_set.has("%d,%d" % [ix + 1, iy + 1])
+
+		var root := Node3D.new()
+		root.position = cell_to_local(ix, iy, 0.0)
+
+		# 1. Organic jagged submerged glacial shelf (stays cleanly inside outer cell borders)
+		var sub_mi := MeshInstance3D.new()
+		sub_mi.mesh = _create_faceted_ice_mesh(0.47, 0.43, 0.10, 8, seed_id + 3, Vector2((h_seed - 0.5) * 0.04, (0.5 - h_seed) * 0.04))
+		sub_mi.position = Vector3(0.0, -0.02, 0.0)
+		sub_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sub_mi.material_override = _ice_deep_mat
+		root.add_child(sub_mi)
+
+		# 2. Natural irregular faceted ice floe base (no boxy square edges)
+		var deck_h := 0.15 + h_seed * 0.06
+		var floe_mi := MeshInstance3D.new()
+		floe_mi.mesh = _create_faceted_ice_mesh(0.44, 0.37, deck_h, 7, seed_id + 13, Vector2((0.5 - h_seed) * 0.05, (h_seed - 0.5) * 0.05))
+		floe_mi.position = Vector3(0.0, 0.04, 0.0)
+		floe_mi.material_override = _ice_base_mat
+		root.add_child(floe_mi)
+
+		# 3. Sculpted matte snow ledge perched organically on the floe
+		var snow_mi := MeshInstance3D.new()
+		snow_mi.mesh = _create_faceted_ice_mesh(0.36, 0.28, 0.075, 7, seed_id + 27, Vector2((h_seed - 0.5) * 0.06, (h_seed - 0.5) * 0.04))
+		snow_mi.position = Vector3(0.0, 0.04 + deck_h * 0.78, 0.0)
+		snow_mi.material_override = _ice_snow_mat
+		root.add_child(snow_mi)
+
+		# 4. Sculpted flat-shaded glacial peaks & crevasse detail per variant
+		var body := Node3D.new()
+		body.position = Vector3(0.0, 0.04 + deck_h * 0.68, 0.0)
+		root.add_child(body)
+
+		if variant == 0:
+			# Twin jagged glacial spires + fractured snow shoulder
+			var main_peak := MeshInstance3D.new()
+			main_peak.mesh = _create_faceted_ice_mesh(0.34, 0.06, 0.56 + h_seed * 0.22, 6, seed_id, Vector2(0.08, -0.05))
+			main_peak.position = Vector3(0.05, 0.0, -0.04)
+			main_peak.material_override = _ice_peak_mat
+			body.add_child(main_peak)
+
+			var sub_peak := MeshInstance3D.new()
+			sub_peak.mesh = _create_faceted_ice_mesh(0.24, 0.05, 0.34 + (1.0 - h_seed) * 0.16, 5, seed_id + 55, Vector2(-0.06, 0.05))
+			sub_peak.position = Vector3(-0.16, 0.0, 0.14)
+			sub_peak.material_override = _ice_snow_mat
+			body.add_child(sub_peak)
+
+			var crag := MeshInstance3D.new()
+			crag.mesh = _create_faceted_ice_mesh(0.18, 0.08, 0.20, 5, seed_id + 91, Vector2(0.03, 0.02))
+			crag.position = Vector3(0.18, 0.0, 0.16)
+			crag.material_override = _ice_deep_mat
+			body.add_child(crag)
+
+		elif variant == 1:
+			# Terraced tabular Antarctic glacier cliff with stepped matte snow plateau
+			var cliff := MeshInstance3D.new()
+			cliff.mesh = _create_faceted_ice_mesh(0.38, 0.28, 0.26 + h_seed * 0.10, 7, seed_id, Vector2(-0.02, 0.02))
+			cliff.material_override = _ice_base_mat
+			body.add_child(cliff)
+
+			var plateau := MeshInstance3D.new()
+			plateau.mesh = _create_faceted_ice_mesh(0.29, 0.21, 0.13, 7, seed_id + 33, Vector2(0.03, -0.02))
+			plateau.position = Vector3(0.0, 0.22 + h_seed * 0.08, 0.0)
+			plateau.material_override = _ice_snow_mat
+			body.add_child(plateau)
+
+			var ridge := MeshInstance3D.new()
+			ridge.mesh = _create_faceted_ice_mesh(0.16, 0.05, 0.22, 5, seed_id + 77, Vector2(-0.04, -0.03))
+			ridge.position = Vector3(-0.12, 0.30 + h_seed * 0.08, -0.08)
+			ridge.material_override = _ice_peak_mat
+			body.add_child(ridge)
+
+		elif variant == 2:
+			# Fractured crevasse ridge (3 angled carved ice slabs)
+			var s1 := MeshInstance3D.new()
+			s1.mesh = _create_faceted_ice_mesh(0.30, 0.10, 0.48 + h_seed * 0.18, 5, seed_id + 11, Vector2(0.06, 0.04))
+			s1.position = Vector3(-0.05, 0.0, 0.02)
+			s1.material_override = _ice_peak_mat
+			body.add_child(s1)
+
+			var s2 := MeshInstance3D.new()
+			s2.mesh = _create_faceted_ice_mesh(0.24, 0.11, 0.30, 6, seed_id + 47, Vector2(-0.05, -0.04))
+			s2.position = Vector3(0.16, 0.0, -0.12)
+			s2.material_override = _ice_base_mat
+			body.add_child(s2)
+
+			var s3 := MeshInstance3D.new()
+			s3.mesh = _create_faceted_ice_mesh(0.20, 0.07, 0.26, 5, seed_id + 83, Vector2(0.02, 0.05))
+			s3.position = Vector3(-0.17, 0.0, -0.14)
+			s3.material_override = _ice_snow_mat
+			body.add_child(s3)
+
+		else:
+			# Broad glacier massif with matte snow crest + sharp side horn
+			var massif := MeshInstance3D.new()
+			massif.mesh = _create_faceted_ice_mesh(0.38, 0.20, 0.32 + h_seed * 0.12, 7, seed_id + 5, Vector2(0.02, 0.0))
+			massif.material_override = _ice_base_mat
+			body.add_child(massif)
+
+			var crest := MeshInstance3D.new()
+			crest.mesh = _create_faceted_ice_mesh(0.24, 0.09, 0.20, 6, seed_id + 29, Vector2(-0.04, 0.03))
+			crest.position = Vector3(-0.04, 0.26 + h_seed * 0.10, 0.04)
+			crest.material_override = _ice_snow_mat
+			body.add_child(crest)
+
+			var horn := MeshInstance3D.new()
+			horn.mesh = _create_faceted_ice_mesh(0.18, 0.04, 0.42, 5, seed_id + 67, Vector2(0.08, -0.06))
+			horn.position = Vector3(0.15, 0.04, -0.10)
+			horn.material_override = _ice_peak_mat
+			body.add_child(horn)
+
+		# 5. Organic sculpted saddles bridging ONLY interior seams between adjacent ice cells (keeps outer shoreline natural!)
+		if has_r:
+			var sub_bx := MeshInstance3D.new()
+			sub_bx.mesh = _create_faceted_ice_mesh(0.38, 0.34, 0.10, 6, seed_id + 201, Vector2.ZERO)
+			sub_bx.position = Vector3(CELL_SIZE * 0.5, -0.01, 0.0)
+			sub_bx.scale = Vector3(1.25, 1.0, 0.92)
+			sub_bx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sub_bx.material_override = _ice_deep_mat
+			root.add_child(sub_bx)
+
+			var floe_bx := MeshInstance3D.new()
+			floe_bx.mesh = _create_faceted_ice_mesh(0.36, 0.26, deck_h + 0.06, 6, seed_id + 211, Vector2(0.0, (h_seed - 0.5) * 0.08))
+			floe_bx.position = Vector3(CELL_SIZE * 0.5, 0.04, 0.0)
+			floe_bx.scale = Vector3(1.22, 1.0, 0.88)
+			floe_bx.material_override = _ice_base_mat
+			root.add_child(floe_bx)
+
+			var ridge_x := MeshInstance3D.new()
+			ridge_x.mesh = _create_faceted_ice_mesh(0.28, 0.10, 0.22 + h_seed * 0.10, 5, seed_id + 223, Vector2(0.0, (h_seed - 0.5) * 0.08))
+			ridge_x.position = Vector3(CELL_SIZE * 0.5, 0.04 + deck_h * 0.72, 0.0)
+			ridge_x.material_override = _ice_snow_mat if (ix + iy) % 2 == 0 else _ice_peak_mat
+			root.add_child(ridge_x)
+
+		if has_d:
+			var sub_bz := MeshInstance3D.new()
+			sub_bz.mesh = _create_faceted_ice_mesh(0.38, 0.34, 0.10, 6, seed_id + 307, Vector2.ZERO)
+			sub_bz.position = Vector3(0.0, -0.01, CELL_SIZE * 0.5)
+			sub_bz.scale = Vector3(0.92, 1.0, 1.25)
+			sub_bz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sub_bz.material_override = _ice_deep_mat
+			root.add_child(sub_bz)
+
+			var floe_bz := MeshInstance3D.new()
+			floe_bz.mesh = _create_faceted_ice_mesh(0.36, 0.26, deck_h + 0.06, 6, seed_id + 317, Vector2((h_seed - 0.5) * 0.08, 0.0))
+			floe_bz.position = Vector3(0.0, 0.04, CELL_SIZE * 0.5)
+			floe_bz.scale = Vector3(0.88, 1.0, 1.22)
+			floe_bz.material_override = _ice_base_mat
+			root.add_child(floe_bz)
+
+			var ridge_z := MeshInstance3D.new()
+			ridge_z.mesh = _create_faceted_ice_mesh(0.28, 0.10, 0.22 + (1.0 - h_seed) * 0.10, 5, seed_id + 331, Vector2((h_seed - 0.5) * 0.08, 0.0))
+			ridge_z.position = Vector3(0.0, 0.04 + deck_h * 0.72, CELL_SIZE * 0.5)
+			ridge_z.material_override = _ice_peak_mat if (ix + iy) % 2 == 0 else _ice_snow_mat
+			root.add_child(ridge_z)
+
+		# 6. If 2x2 cluster exists, crown the shared center corner with a tall glacial peak so it reads as 1 natural island
+		if has_r and has_d and has_rd:
+			var center_massif := MeshInstance3D.new()
+			center_massif.mesh = _create_faceted_ice_mesh(0.48, 0.10, 0.66 + h_seed * 0.20, 7, seed_id + 409, Vector2(0.04, -0.04))
+			center_massif.position = Vector3(CELL_SIZE * 0.5, 0.04 + deck_h * 0.65, CELL_SIZE * 0.5)
+			center_massif.material_override = _ice_peak_mat
+			root.add_child(center_massif)
+
+		_terrain_container.add_child(root)
+
 func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog_cover: bool = false) -> void:
 	if board.is_empty():
 		return
+
+	var bw := BoardEngine.get_grid_width(board)
+	var bh := BoardEngine.get_grid_height(board)
+	if bw != grid_width or bh != grid_height:
+		configure_map(bw, bh, seamless_open_side, is_arctic_theme, col_label_offset)
+	_sync_terrain(board)
 
 	var commander_id := String(board.get("commanderId", "SPLITTER"))
 	apply_commander_frame(commander_id)
@@ -1216,7 +1730,7 @@ func play_flare_zone_flash(cells: Array, enemy_detected: bool) -> void:
 	for pt in cells:
 		var x := int(pt["x"])
 		var y := int(pt["y"])
-		if not BoardEngine.is_in_bounds(x, y):
+		if x < 0 or x >= grid_width or y < 0 or y >= grid_height:
 			continue
 		var tile := MeshInstance3D.new()
 		tile.mesh = _flare_tile_mesh
@@ -1252,7 +1766,7 @@ func show_hover_cells(cells: Array, color: Color) -> void:
 
 func show_target_reticle(center_x: int, center_y: int, mode: String, color: Color) -> void:
 	clear_hover()
-	if not BoardEngine.is_in_bounds(center_x, center_y):
+	if center_x < 0 or center_x >= grid_width or center_y < 0 or center_y >= grid_height:
 		return
 
 	var is_3x3 := mode == GameConstants.AMMO_CLUSTER or mode == "SONAR" or mode == "FLARE"
@@ -1262,7 +1776,7 @@ func show_target_reticle(center_x: int, center_y: int, mode: String, color: Colo
 			for dx in range(-1, 2):
 				var nx := center_x + dx
 				var ny := center_y + dy
-				if BoardEngine.is_in_bounds(nx, ny):
+				if nx >= 0 and nx < grid_width and ny >= 0 and ny < grid_height:
 					hover_cells.append({"x": nx, "y": ny})
 	else:
 		hover_cells.append({"x": center_x, "y": center_y})
@@ -1403,7 +1917,7 @@ func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> vo
 	for pt in cells:
 		var x := int(pt["x"])
 		var y := int(pt["y"])
-		if not BoardEngine.is_in_bounds(x, y):
+		if x < 0 or x >= grid_width or y < 0 or y >= grid_height:
 			continue
 		var tile := MeshInstance3D.new()
 		tile.mesh = _hover_tile_mesh

@@ -8,6 +8,10 @@ var commanders: Array[String] = ["SPLITTER", "SONAR"]
 var commander_was_random: Array[bool] = [false, false]
 var boards: Array = [{}, {}]
 
+# Selected Map & Terrain seed
+var selected_map_id: String = GameConstants.DEFAULT_MAP_ID
+var map_seed: int = 0
+
 # Local PvP / Deploy flow tracking
 var active_setup_player: int = 0
 var current_turn: int = 0
@@ -57,10 +61,22 @@ func reset_match(mode: String) -> void:
 	commanders = ["SPLITTER", "SONAR"]
 	commander_was_random = [false, false]
 	boards = [{}, {}]
+	selected_map_id = GameConstants.DEFAULT_MAP_ID
+	map_seed = randi() & 0x7FFFFFFF
 	active_setup_player = 0
 	current_turn = 0
 	winner_index = 0
 	_reset_stats()
+
+func set_selected_map(map_id: String, seed_val: int = -1) -> void:
+	selected_map_id = map_id if GameConstants.MAPS.has(map_id) else GameConstants.DEFAULT_MAP_ID
+	if seed_val >= 0:
+		map_seed = seed_val
+	else:
+		map_seed = randi() & 0x7FFFFFFF
+
+func get_map_config() -> Dictionary:
+	return GameConstants.get_map(selected_map_id)
 
 func apply_planned_traps_for_match() -> void:
 	CommanderSkills.apply_planned_traps_to_enemy(boards[0], boards[1])

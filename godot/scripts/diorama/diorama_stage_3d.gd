@@ -3,10 +3,20 @@ extends Node3D
 
 enum StageLayout { MENU_SHOWCASE, SINGLE_DEPLOY, DUAL_BATTLE }
 
-const BATTLE_CAM_POS := Vector3(0.0, 18.4, 15.0)
+const BATTLE_CAM_POS_10 := Vector3(0.0, 18.4, 15.0)
+const BATTLE_CAM_FOV_10 := 36.0
+const BATTLE_BOARD_OFFSET_X_10 := 5.85
+
+const BATTLE_CAM_POS := Vector3(0.0, 19.6, 15.6)
 const BATTLE_CAM_LOOK := Vector3(0.0, -0.25, 0.45)
-const BATTLE_CAM_FOV := 36.0
-const BATTLE_BOARD_OFFSET_X := 5.85
+const BATTLE_CAM_FOV := 37.0
+const BATTLE_BOARD_OFFSET_X := 6.75
+
+const SEAMLESS_CAM_POS := Vector3(0.0, 20.0, 16.0)
+const SEAMLESS_CAM_LOOK := Vector3(0.0, -0.25, 0.45)
+const SEAMLESS_CAM_FOV := 37.8
+
+var _frontline_divider: Node3D = null
 
 var layout: StageLayout = StageLayout.DUAL_BATTLE
 var camera: Camera3D
@@ -59,14 +69,25 @@ func setup_layout(new_layout: StageLayout) -> void:
 		remove_child(enemy_board)
 		enemy_board.queue_free()
 		enemy_board = null
+	if _frontline_divider != null:
+		remove_child(_frontline_divider)
+		_frontline_divider.queue_free()
+		_frontline_divider = null
+
+	var mcfg := GameState.get_map_config()
+	var gw := int(mcfg.get("gridWidth", GameConstants.GRID_SIZE))
+	var gh := int(mcfg.get("gridHeight", GameConstants.GRID_SIZE))
+	var is_seamless := bool(mcfg.get("seamless", false))
+	var is_arctic := String(mcfg.get("theme", "OCEAN")) == "ARCTIC"
 
 	_build_war_table_surface()
 
 	if layout == StageLayout.MENU_SHOWCASE:
 		allied_board = DioramaBoard3D.new()
 		add_child(allied_board)
+		allied_board.configure_map(10, 10, "", false, 0)
 		allied_board.configure(false, "ANOTHER BATTLE", true)
-		var demo_board := TacticalAI.setup_ai_board("SPLITTER")
+		var demo_board := TacticalAI.setup_ai_board("SPLITTER", null, GameConstants.MAP_CLASSIC_10X10, 42, 0)
 		allied_board.sync_from_board(demo_board, true, false)
 
 		_desk_props = DioramaDeskProps3D.new()
@@ -83,27 +104,96 @@ func setup_layout(new_layout: StageLayout) -> void:
 		allied_board = DioramaBoard3D.new()
 		allied_board.position = Vector3.ZERO
 		add_child(allied_board)
-		allied_board.configure(false, "BẢN ĐỒ TRIỂN KHAI 10x10", true)
-		# Shift camera right so the 10x10 basin frames cleanly in the left 68% of viewport
-		_base_cam_pos = Vector3(2.85, 17.6, 13.8)
-		_base_cam_look = Vector3(2.85, -0.2, 0.25)
-		camera.fov = 31.5
+		allied_board.configure_map(gw, gh, "", is_arctic, 0)
+		allied_board.configure(false, "BẢN ĐỒ TRIỂN KHAI", true)
+		# Frame cleanly in the left 68% of viewport based on grid size (10x10 vs 12x12 / 13x12)
+		if gw <= 10 and gh <= 10:
+			_base_cam_pos = Vector3(2.85, 17.6, 13.8)
+			_base_cam_look = Vector3(2.85, -0.2, 0.25)
+			camera.fov = 31.5
+		else:
+			_base_cam_pos = Vector3(3.15, 18.8, 14.6)
+			_base_cam_look = Vector3(3.15, -0.2, 0.25)
+			camera.fov = 33.5
 		camera.look_at_from_position(_base_cam_pos, _base_cam_look, Vector3.UP)
 
 	elif layout == StageLayout.DUAL_BATTLE:
+		var is_10 := (gw <= 10 and gh <= 10 and not is_seamless)
+		var half_offset := (float(gw) * 0.5) if is_seamless else (BATTLE_BOARD_OFFSET_X_10 if is_10 else BATTLE_BOARD_OFFSET_X)
 		allied_board = DioramaBoard3D.new()
-		allied_board.position = Vector3(-BATTLE_BOARD_OFFSET_X, 0, 0.0)
+		allied_board.position = Vector3(-half_offset, 0, 0.0)
 		add_child(allied_board)
+		allied_board.configure_map(gw, gh, "RIGHT" if is_seamless else "", is_arctic, 0)
 		allied_board.configure(false, "HẠM ĐỘI TA", true)
 
 		enemy_board = DioramaBoard3D.new()
-		enemy_board.position = Vector3(BATTLE_BOARD_OFFSET_X, 0, 0.0)
+		enemy_board.position = Vector3(half_offset, 0, 0.0)
 		add_child(enemy_board)
+		enemy_board.configure_map(gw, gh, "LEFT" if is_seamless else "", is_arctic, gw if is_seamless else 0)
 		enemy_board.configure(true, "VÙNG BIỂN ĐỊCH", false)
 
-		_base_cam_pos = BATTLE_CAM_POS
-		_base_cam_look = BATTLE_CAM_LOOK
-		camera.fov = BATTLE_CAM_FOV
+		if is_seamless:
+			# Arctic frontline seam + 2 illuminated boundary beacon pylons mounted on top & bottom rails
+			_frontline_divider = Node3D.new()
+			_frontline_divider.name = "FrontlineDivider"
+			add_child(_frontline_divider)
+
+			var seam_len := float(gh) * DioramaBoard3D.CELL_SIZE
+			var seam_mi := MeshInstance3D.new()
+			var div_box := BoxMesh.new()
+			div_box.size = Vector3(0.085, 0.04, seam_len)
+			seam_mi.mesh = div_box
+			seam_mi.position = Vector3(0.0, 0.04, 0.0)
+			seam_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var div_mat := StandardMaterial3D.new()
+			div_mat.albedo_color = Color(0.98, 0.78, 0.28, 0.88)
+			div_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			div_mat.emission_enabled = true
+			div_mat.emission = Color("#F59E0B")
+			div_mat.emission_energy_multiplier = 1.5
+			div_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			seam_mi.material_override = div_mat
+			_frontline_divider.add_child(seam_mi)
+
+			var pylon_mat := StandardMaterial3D.new()
+			pylon_mat.albedo_color = Color("#162534")
+			pylon_mat.metallic = 0.62
+			pylon_mat.roughness = 0.34
+
+			var lamp_mat := StandardMaterial3D.new()
+			lamp_mat.albedo_color = Color("#F5B041")
+			lamp_mat.emission_enabled = true
+			lamp_mat.emission = Color("#D97706")
+			lamp_mat.emission_energy_multiplier = 1.7
+
+			var sz_signs: Array[float] = [-1.0, 1.0]
+			for sz_sign in sz_signs:
+				var pz: float = sz_sign * (seam_len * 0.5 + 0.29)
+				var base := MeshInstance3D.new()
+				var bm := CylinderMesh.new()
+				bm.top_radius = 0.12
+				bm.bottom_radius = 0.19
+				bm.height = 0.32
+				bm.radial_segments = 8
+				base.mesh = bm
+				base.position = Vector3(0.0, 0.34, pz)
+				base.material_override = pylon_mat
+				_frontline_divider.add_child(base)
+
+				var lantern := MeshInstance3D.new()
+				var lm := SphereMesh.new()
+				lm.radius = 0.095
+				lm.height = 0.19
+				lm.radial_segments = 12
+				lm.rings = 6
+				lantern.mesh = lm
+				lantern.position = Vector3(0.0, 0.54, pz)
+				lantern.material_override = lamp_mat
+				_frontline_divider.add_child(lantern)
+
+		_base_cam_pos = SEAMLESS_CAM_POS if is_seamless else (BATTLE_CAM_POS_10 if is_10 else BATTLE_CAM_POS)
+		_base_cam_look = SEAMLESS_CAM_LOOK if is_seamless else BATTLE_CAM_LOOK
+		camera.fov = SEAMLESS_CAM_FOV if is_seamless else (BATTLE_CAM_FOV_10 if is_10 else BATTLE_CAM_FOV)
 		camera.look_at_from_position(_base_cam_pos, _base_cam_look, Vector3.UP)
 
 func _setup_environment() -> void:
@@ -196,7 +286,7 @@ func _build_war_table_surface() -> void:
 
 	var table_mi := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(32.0, 0.6, 18.0) if layout == StageLayout.DUAL_BATTLE else Vector3(22.0, 0.6, 19.0)
+	box.size = Vector3(38.0, 0.6, 20.0) if layout == StageLayout.DUAL_BATTLE else Vector3(26.0, 0.6, 21.0)
 	table_mi.mesh = box
 	table_mi.position = Vector3(0, -0.52, 0)
 	table_mi.material_override = mat
@@ -222,18 +312,6 @@ func _build_war_table_surface() -> void:
 		_turn_spotlight.position = Vector3(6.2, 13.5, 1.4)
 		_turn_spotlight.rotation_degrees = Vector3(-84, 0, 0)
 		table_root.add_child(_turn_spotlight)
-
-		var div_mi := MeshInstance3D.new()
-		var div_box := BoxMesh.new()
-		div_box.size = Vector3(0.24, 0.12, 11.4)
-		div_mi.mesh = div_box
-		div_mi.position = Vector3(0, -0.15, 0)
-		var brass := StandardMaterial3D.new()
-		brass.albedo_color = Color("#C89B52")
-		brass.metallic = 0.85
-		brass.roughness = 0.25
-		div_mi.material_override = brass
-		table_root.add_child(div_mi)
 
 func _process(delta: float) -> void:
 	if layout == StageLayout.MENU_SHOWCASE:

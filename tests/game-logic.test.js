@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { TOTAL_BASE_CELLS, UNIT_TEMPLATES } from '../src/shared/constants.js';
+import {
+  TOTAL_BASE_CELLS,
+  UNIT_TEMPLATES,
+  MAP_CLASSIC_12X12,
+  MAP_FROZEN_SEA_12X26,
+  TERRAIN_ICEBERG
+} from '../src/shared/constants.js';
 import {
   createPlayerBoard,
   canPlaceUnit,
@@ -7,7 +13,8 @@ import {
   autoPlaceFleet,
   areAllUnitsPlaced,
   getRemainingRealCells,
-  isFleetDefeated
+  isFleetDefeated,
+  isTerrainBlocked
 } from '../src/shared/BoardEngine.js';
 import { resolveFireShot } from '../src/shared/AmmoSystem.js';
 import {
@@ -387,7 +394,134 @@ console.log('===============================================================\n')
   console.log('  ✓ [TEST 6] Server Fog-of-War Serializer & RoomManager (phòng, mật khẩu, phân quyền, ngắt kết nối) chuẩn xác.');
 }
 
+// =========================================================================
+// TEST 7: Maps (12x12 Simple & 12x26 Frozen Sea) + Iceberg Terrain Rules
+// =========================================================================
+{
+  const defaultBoard = createPlayerBoard('SPLITTER');
+  assert.equal(defaultBoard.gridWidth, 10, 'Default map width must remain 10');
+  assert.equal(defaultBoard.gridHeight, 10, 'Default map height must remain 10');
+
+  const classicBoard = createPlayerBoard('SPLITTER', MAP_CLASSIC_12X12, 12345, 0);
+  assert.equal(classicBoard.gridWidth, 12, 'Classic map width must be 12');
+  assert.equal(classicBoard.gridHeight, 12, 'Classic map height must be 12');
+  let classicIce = 0;
+  for (const row of classicBoard.cells) {
+    for (const c of row) {
+      if (c.terrain === TERRAIN_ICEBERG) classicIce++;
+    }
+  }
+  assert.equal(classicIce, 0, 'Classic 12x12 must have 0 icebergs');
+
+  const frozenP0 = createPlayerBoard('SPLITTER', MAP_FROZEN_SEA_12X26, 77777, 0);
+  const frozenP1 = createPlayerBoard('SONAR', MAP_FROZEN_SEA_12X26, 77777, 1);
+  assert.equal(frozenP0.gridWidth, 13, 'Frozen Sea half-board width must be 13 (12x26 seamless)');
+  assert.equal(frozenP0.gridHeight, 12, 'Frozen Sea height must be 12');
+  assert.equal(frozenP1.gridWidth, 13);
+  assert.equal(frozenP1.gridHeight, 12);
+
+  const iceP0 = [];
+  const iceP1 = [];
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 13; x++) {
+      if (frozenP0.cells[y][x].terrain === TERRAIN_ICEBERG) iceP0.push({ x, y });
+      if (frozenP1.cells[y][x].terrain === TERRAIN_ICEBERG) iceP1.push({ x, y });
+    }
+  }
+  assert.equal(iceP0.length, 8, 'Frozen Sea P0 must have exactly 8 iceberg cells');
+  assert.equal(iceP1.length, 8, 'Frozen Sea P1 must have exactly 8 iceberg cells');
+
+  // Verify across 20 random seeds: total cells == 8 and connected iceberg block count in [2, 5]
+  const countIceBlocks = (board) => {
+    const visited = new Set();
+    let blocks = 0;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let y = 0; y < board.gridHeight; y++) {
+      for (let x = 0; x < board.gridWidth; x++) {
+        const key = `${x},${y}`;
+        if (board.cells[y][x].terrain !== TERRAIN_ICEBERG || visited.has(key)) continue;
+        blocks++;
+        const q = [[x, y]];
+        visited.add(key);
+        while (q.length > 0) {
+          const [cx, cy] = q.shift();
+          for (const [dx, dy] of dirs) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            const nk = `${nx},${ny}`;
+            if (nx >= 0 && nx < board.gridWidth && ny >= 0 && ny < board.gridHeight && !visited.has(nk) && board.cells[ny][nx].terrain === TERRAIN_ICEBERG) {
+              visited.add(nk);
+              q.push([nx, ny]);
+            }
+          }
+        }
+      }
+    }
+    return blocks;
+  };
+  for (let s = 1; s <= 20; s++) {
+    const tb = createPlayerBoard('SPLITTER', MAP_FROZEN_SEA_12X26, s * 9973, s % 2);
+    let cellsCount = 0;
+    for (const row of tb.cells) for (const c of row) if (c.terrain === TERRAIN_ICEBERG) cellsCount++;
+    const blocks = countIceBlocks(tb);
+    assert.equal(cellsCount, 8, `Seed ${s}: must have exactly 8 iceberg cells`);
+    assert.ok(blocks >= 2 && blocks <= 5, `Seed ${s}: iceberg block count (${blocks}) must be in [2, 5]`);
+  }
+
+  // Cannot place a unit overlapping an iceberg
+  const firstIce = iceP0[0];
+  const scout = frozenP0.units.find((u) => u.id === 'scout');
+  assert.equal(canPlaceUnit(frozenP0, scout, firstIce.x, firstIce.y, 'H'), false, 'Cannot place unit on iceberg');
+
+  // Auto-place fleet succeeds cleanly without touching icebergs
+  assert.equal(autoPlaceFleet(frozenP0, true), true, 'autoPlaceFleet must succeed on Frozen Sea P0');
+  assert.equal(autoPlaceFleet(frozenP1, true), true, 'autoPlaceFleet must succeed on Frozen Sea P1');
+  for (const pt of iceP0) {
+    assert.equal(frozenP0.cells[pt.y][pt.x].unitId, null, 'No unit may occupy an iceberg cell');
+  }
+
+  // Cannot shoot STANDARD or RICOCHET directly at iceberg; CLUSTER skips iceberg cells
+  const targetIce = iceP1[0];
+  const stdIceShot = resolveFireShot(frozenP0, frozenP1, 'STANDARD', targetIce.x, targetIce.y);
+  assert.equal(stdIceShot.valid, false, 'STANDARD shot onto iceberg must be rejected');
+  const ricoIceShot = resolveFireShot(frozenP0, frozenP1, 'RICOCHET', targetIce.x, targetIce.y);
+  assert.equal(ricoIceShot.valid, false, 'RICOCHET shot onto iceberg must be rejected');
+  const clusterNearIce = resolveFireShot(frozenP0, frozenP1, 'CLUSTER', targetIce.x, targetIce.y);
+  assert.equal(clusterNearIce.valid, true, 'CLUSTER centered near/on iceberg must still impact surrounding water cells');
+  for (const imp of clusterNearIce.impacts) {
+    assert.equal(isTerrainBlocked(frozenP1, imp.x, imp.y), false, 'CLUSTER must skip iceberg cells');
+  }
+
+  // RoomManager SELECT_MAP syncs Frozen Sea mapId + mapSeed and enforces terrain on submitFleet
+  const makeMockWs = () => ({ readyState: 1, roomCode: null, playerIndex: -1, messages: [] });
+  const rm = new RoomManager({
+    getClients: () => [],
+    send: (ws, type, payload) => ws.messages.push({ type, payload }),
+    turnSafetyMs: 60000
+  });
+  const host = makeMockWs();
+  const guest = makeMockWs();
+  rm.createRoom(host, { playerName: 'Host', roomName: 'Arctic' });
+  rm.joinRoom(guest, { roomCode: host.roomCode, playerName: 'Guest' });
+  rm.startMatch(host);
+  rm.selectMap(host, { mapId: MAP_FROZEN_SEA_12X26 });
+  const mapMsg = guest.messages.find((m) => m.type === 'MAP_SELECTED');
+  assert.ok(mapMsg && mapMsg.payload.mapId === MAP_FROZEN_SEA_12X26, 'Guest must receive MAP_SELECTED for Frozen Sea');
+  const seed = mapMsg.payload.mapSeed;
+
+  const hBoard = createPlayerBoard('SPLITTER', MAP_FROZEN_SEA_12X26, seed, 0);
+  const gBoard = createPlayerBoard('SONAR', MAP_FROZEN_SEA_12X26, seed, 1);
+  autoPlaceFleet(hBoard, true);
+  autoPlaceFleet(gBoard, true);
+  rm.submitFleet(host, { board: hBoard });
+  rm.submitFleet(guest, { board: gBoard });
+  assert.equal(rm.rooms.get(host.roomCode).phase, 'BATTLE', 'Frozen Sea 12x26 online battle must start cleanly');
+  rm.handleDisconnect(host);
+
+  console.log('  ✓ [TEST 7] Hệ thống Bản Đồ 12x12, Biển Băng 12x26 (8 ô băng/bên), luật địa hình & đồng bộ Online chuẩn xác.');
+}
+
 console.log('\n===============================================================');
-console.log('ALL 6/6 CORE & SERVER TEST SUITES PASSED (0 ERRORS)');
+console.log('ALL 7/7 CORE & SERVER TEST SUITES PASSED (0 ERRORS)');
 console.log('===============================================================');
 

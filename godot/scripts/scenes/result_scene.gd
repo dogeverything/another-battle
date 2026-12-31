@@ -257,7 +257,7 @@ func _on_rematch() -> void:
 	else:
 		var mode := GameState.game_mode
 		GameState.reset_match(mode)
-		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		GameState.go_to_scene(GameConstants.SCENE_MAP_SELECT)
 
 func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 	if msg_type == "MATCH_STARTED":
@@ -267,7 +267,12 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.reset_match(GameConstants.MODE_ONLINE_PVP)
 		GameState.online_room_code = saved_room
 		GameState.online_player_index = saved_idx
-		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		GameState.online_is_host = (saved_idx == 0)
+		GameState.set_selected_map(
+			String(payload.get("mapId", GameConstants.DEFAULT_MAP_ID)),
+			int(payload.get("mapSeed", randi() & 0x7FFFFFFF))
+		)
+		GameState.go_to_scene(GameConstants.SCENE_MAP_SELECT)
 	elif msg_type == "OPPONENT_LEFT":
 		if _rematch_btn != null:
 			_rematch_btn.disabled = true

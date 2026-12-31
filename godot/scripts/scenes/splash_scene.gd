@@ -104,6 +104,7 @@ func _ready() -> void:
 	_status_lbl.text = Loc.pick("ĐANG NẠP CÁC MÀN CHƠI...", "LOADING GAME SCENES...")
 	for spath in [
 		GameConstants.SCENE_MENU,
+		GameConstants.SCENE_MAP_SELECT,
 		GameConstants.SCENE_COMMANDER,
 		GameConstants.SCENE_DEPLOY,
 		GameConstants.SCENE_BATTLE

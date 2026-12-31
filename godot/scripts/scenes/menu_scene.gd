@@ -118,7 +118,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(_btn_pve, ThemeHelper.COL_CYAN, true)
 	_btn_pve.pressed.connect(func() -> void:
 		GameState.reset_match(GameConstants.MODE_PVE_AI)
-		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		GameState.go_to_scene(GameConstants.SCENE_MAP_SELECT)
 	)
 	vbox.add_child(_btn_pve)
 
@@ -128,7 +128,7 @@ func _build_ui() -> void:
 	ThemeHelper.style_button(_btn_local, ThemeHelper.COL_AMBER, false)
 	_btn_local.pressed.connect(func() -> void:
 		GameState.reset_match(GameConstants.MODE_LOCAL_PVP)
-		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		GameState.go_to_scene(GameConstants.SCENE_MAP_SELECT)
 	)
 	vbox.add_child(_btn_local)
 

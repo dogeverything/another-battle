@@ -621,6 +621,11 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		_transitioning_match = true
 		GameState.online_room_code = String(payload.get("roomCode", GameState.online_room_code))
 		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
+		GameState.online_is_host = (GameState.online_player_index == 0)
+		GameState.set_selected_map(
+			String(payload.get("mapId", GameConstants.DEFAULT_MAP_ID)),
+			int(payload.get("mapSeed", randi() & 0x7FFFFFFF))
+		)
 		var players: Array = payload.get("players", GameState.online_players)
 		if not players.is_empty():
 			GameState.online_players = players
@@ -634,13 +639,13 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 			_pass_modal.visible = false
 			_quick_panel.visible = true
 			_quick_title_lbl.text = Loc.pick("⚔  ĐÃ TÌM THẤY ĐỐI THỦ!", "⚔  OPPONENT FOUND!")
-			_quick_sub_lbl.text = Loc.pick("Chuẩn bị bước vào giai đoạn Chọn Chỉ Huy...", "Entering Commander Selection...")
+			_quick_sub_lbl.text = Loc.pick("Chuẩn bị bước vào giai đoạn Chọn Bản Đồ...", "Entering Map Selection...")
 			_cancel_quick_btn.disabled = true
 			_quick_versus.set_matched(p1, p2, true, host_role, chal_role)
 			await get_tree().create_timer(1.35).timeout
 			if not is_inside_tree():
 				return
-		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		GameState.go_to_scene(GameConstants.SCENE_MAP_SELECT)
 
 	elif msg_type == "OPPONENT_LEFT":
 		_last_room_players_count = 0

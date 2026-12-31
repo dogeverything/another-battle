@@ -36,14 +36,178 @@ static func create_initial_fleet() -> Array:
 		fleet.append(create_unit_from_template(tpl))
 	return fleet
 
-static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary:
+static func get_grid_width(board: Dictionary) -> int:
+	if board.has("gridWidth"):
+		return int(board["gridWidth"])
+	var cells: Array = board.get("cells", [])
+	if not cells.is_empty() and cells[0] is Array:
+		return cells[0].size()
+	return GameConstants.GRID_SIZE
+
+static func get_grid_height(board: Dictionary) -> int:
+	if board.has("gridHeight"):
+		return int(board["gridHeight"])
+	var cells: Array = board.get("cells", [])
+	if not cells.is_empty():
+		return cells.size()
+	return GameConstants.GRID_SIZE
+
+static func is_in_bounds(x: int, y: int, board: Dictionary = {}) -> bool:
+	var w := get_grid_width(board) if not board.is_empty() else GameConstants.GRID_SIZE
+	var h := get_grid_height(board) if not board.is_empty() else GameConstants.GRID_SIZE
+	return x >= 0 and x < w and y >= 0 and y < h
+
+static func is_terrain_blocked(board: Dictionary, x: int, y: int) -> bool:
+	if not is_in_bounds(x, y, board):
+		return true
+	var cell: Dictionary = board["cells"][y][x]
+	return String(cell.get("terrain", GameConstants.TERRAIN_NONE)) != GameConstants.TERRAIN_NONE
+
+static func _seeded_next(state: Array) -> int:
+	# Mulberry-style 32-bit LCG (matching JS implementation)
+	var s: int = int(state[0]) & 0xFFFFFFFF
+	s = (s * 1664525 + 1013904223) & 0xFFFFFFFF
+	state[0] = s
+	return s
+
+static func generate_iceberg_coords(width: int, height: int, total_cells: int, map_seed: int = 0, side_index: int = 0) -> Array:
+	if total_cells <= 0 or width <= 0 or height <= 0:
+		return []
+	var state: Array = [((map_seed ^ (side_index * 2654435761)) + 1337) & 0xFFFFFFFF]
+	var occupied: Dictionary = {}
+	var result: Array = []
+
+	# Partition total_cells == 8 into 2..5 distinct iceberg blocks
+	var cluster_sizes: Array[int] = []
+	if total_cells == 8:
+		var presets := [
+			[4, 4],
+			[4, 2, 2],
+			[3, 3, 2],
+			[4, 3, 1],
+			[3, 2, 2, 1],
+			[2, 2, 2, 2],
+			[4, 2, 1, 1],
+			[3, 3, 1, 1],
+			[3, 2, 1, 1, 1],
+			[2, 2, 2, 1, 1]
+		]
+		var picked_preset: Array = presets[_seeded_next(state) % presets.size()]
+		for sz in picked_preset:
+			cluster_sizes.append(int(sz))
+	else:
+		var rem := total_cells
+		while rem > 0:
+			var sz := mini(rem, 3 if rem >= 3 else rem)
+			cluster_sizes.append(sz)
+			rem -= sz
+
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for target_sz in cluster_sizes:
+		var cluster: Array = []
+		var cluster_set: Dictionary = {}
+		# Pick a seed cell separated from previous clusters (so distinct blocks never merge)
+		var seed_pt := Vector2i(-1, -1)
+		for _attempt in range(120):
+			var rx := _seeded_next(state) % width
+			var ry := _seeded_next(state) % height
+			var key := "%d,%d" % [rx, ry]
+			if occupied.has(key):
+				continue
+			var touches_other := false
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if occupied.has("%d,%d" % [rx + dx, ry + dy]):
+						touches_other = true
+						break
+				if touches_other:
+					break
+			if not touches_other:
+				seed_pt = Vector2i(rx, ry)
+				break
+
+		if seed_pt.x < 0:
+			# Fallback: avoid orthogonal contact with existing clusters
+			for _attempt in range(120):
+				var rx := _seeded_next(state) % width
+				var ry := _seeded_next(state) % height
+				var key := "%d,%d" % [rx, ry]
+				if occupied.has(key):
+					continue
+				var ortho_touch := false
+				for d in dirs:
+					if occupied.has("%d,%d" % [rx + d.x, ry + d.y]):
+						ortho_touch = true
+						break
+				if not ortho_touch:
+					seed_pt = Vector2i(rx, ry)
+					break
+
+		if seed_pt.x >= 0:
+			cluster.append(seed_pt)
+			var skey := "%d,%d" % [seed_pt.x, seed_pt.y]
+			cluster_set[skey] = true
+			occupied[skey] = true
+
+		# Grow cluster organically to target_sz without touching other clusters orthogonally
+		var grow_guard := 0
+		while cluster.size() < target_sz and grow_guard < 80 and not cluster.is_empty():
+			grow_guard += 1
+			var base_pt: Vector2i = cluster[_seeded_next(state) % cluster.size()]
+			var d: Vector2i = dirs[_seeded_next(state) % dirs.size()]
+			var nx := base_pt.x + d.x
+			var ny := base_pt.y + d.y
+			if nx < 0 or nx >= width or ny < 0 or ny >= height:
+				continue
+			var nkey := "%d,%d" % [nx, ny]
+			if occupied.has(nkey):
+				continue
+			var merges_other := false
+			for nd in dirs:
+				var ok := "%d,%d" % [nx + nd.x, ny + nd.y]
+				if occupied.has(ok) and not cluster_set.has(ok):
+					merges_other = true
+					break
+			if merges_other:
+				continue
+			cluster.append(Vector2i(nx, ny))
+			cluster_set[nkey] = true
+			occupied[nkey] = true
+
+		for pt in cluster:
+			result.append({"x": pt.x, "y": pt.y})
+
+	# Fallback guarantee: exact total_cells count (prefer non-merging cells if possible)
+	for y in range(height):
+		if result.size() >= total_cells:
+			break
+		for x in range(width):
+			if result.size() >= total_cells:
+				break
+			var key := "%d,%d" % [x, y]
+			if not occupied.has(key):
+				occupied[key] = true
+				result.append({"x": x, "y": y})
+
+	return result
+
+static func create_player_board(
+	commander_id: String = "SPLITTER",
+	map_id: String = GameConstants.DEFAULT_MAP_ID,
+	map_seed: int = 0,
+	side_index: int = 0
+) -> Dictionary:
+	var mcfg := GameConstants.get_map(map_id)
+	var width := int(mcfg.get("gridWidth", GameConstants.GRID_SIZE))
+	var height := int(mcfg.get("gridHeight", GameConstants.GRID_SIZE))
 	var cells: Array = []
-	for y in range(GameConstants.GRID_SIZE):
+	for y in range(height):
 		var row: Array = []
-		for x in range(GameConstants.GRID_SIZE):
+		for x in range(width):
 			row.append({
 				"x": x,
 				"y": y,
+				"terrain": GameConstants.TERRAIN_NONE,
 				"unitId": null,
 				"isShot": false,
 				"isHit": false,
@@ -55,8 +219,17 @@ static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary
 			})
 		cells.append(row)
 
+	var ice_count := int(mcfg.get("icebergCells", 0))
+	if ice_count > 0:
+		var ice_coords := generate_iceberg_coords(width, height, ice_count, map_seed, side_index)
+		for pt in ice_coords:
+			cells[int(pt["y"])][int(pt["x"])]["terrain"] = GameConstants.TERRAIN_ICEBERG
+
 	return {
 		"commanderId": commander_id,
+		"mapId": String(mcfg.get("id", GameConstants.DEFAULT_MAP_ID)),
+		"gridWidth": width,
+		"gridHeight": height,
 		"cells": cells,
 		"units": create_initial_fleet(),
 		"ammo": {
@@ -69,9 +242,6 @@ static func create_player_board(commander_id: String = "SPLITTER") -> Dictionary
 		"fogTurnsRemaining": 0,
 		"plannedTraps": []
 	}
-
-static func is_in_bounds(x: int, y: int) -> bool:
-	return x >= 0 and x < GameConstants.GRID_SIZE and y >= 0 and y < GameConstants.GRID_SIZE
 
 static func get_unit_cells(unit: Dictionary, anchor_x: int, anchor_y: int, orientation: String = "H") -> Array:
 	var use_ori := orientation if bool(unit.get("rotatable", true)) else "H"
@@ -100,7 +270,9 @@ static func can_place_unit(
 	for pt in target_cells:
 		var x := int(pt["x"])
 		var y := int(pt["y"])
-		if not is_in_bounds(x, y):
+		if not is_in_bounds(x, y, board):
+			return false
+		if is_terrain_blocked(board, x, y):
 			return false
 		var cell: Dictionary = board["cells"][y][x]
 		var existing_id = cell.get("unitId", null)
@@ -127,8 +299,10 @@ static func remove_unit_from_grid(board: Dictionary, unit_id: String) -> bool:
 	if unit.is_empty():
 		return false
 
-	for y in range(GameConstants.GRID_SIZE):
-		for x in range(GameConstants.GRID_SIZE):
+	var h := get_grid_height(board)
+	var w := get_grid_width(board)
+	for y in range(h):
+		for x in range(w):
 			var cell: Dictionary = board["cells"][y][x]
 			if cell.get("unitId", null) != null and String(cell["unitId"]) == unit_id:
 				cell["unitId"] = null
@@ -189,12 +363,14 @@ static func auto_place_fleet(board: Dictionary, reset_existing: bool = true, rng
 		return int(a["size"]) > int(b["size"])
 	)
 
+	var h := get_grid_height(board)
+	var w := get_grid_width(board)
 	for unit in units_to_place:
 		var candidates: Array = []
 		var orientations := ["H", "V"] if bool(unit.get("rotatable", true)) else ["H"]
 		for ori in orientations:
-			for y in range(GameConstants.GRID_SIZE):
-				for x in range(GameConstants.GRID_SIZE):
+			for y in range(h):
+				for x in range(w):
 					if can_place_unit(board, unit, x, y, ori):
 						candidates.append({"x": x, "y": y, "ori": ori})
 		if candidates.is_empty():
@@ -233,6 +409,10 @@ static func normalize_board(raw: Dictionary) -> Dictionary:
 		return create_player_board()
 	var b := raw.duplicate(true)
 	b["commanderId"] = String(b.get("commanderId", "SPLITTER"))
+	b["mapId"] = String(b.get("mapId", GameConstants.DEFAULT_MAP_ID))
+	var cells: Array = b.get("cells", [])
+	b["gridHeight"] = int(b.get("gridHeight", cells.size() if not cells.is_empty() else GameConstants.GRID_SIZE))
+	b["gridWidth"] = int(b.get("gridWidth", cells[0].size() if (not cells.is_empty() and cells[0] is Array) else GameConstants.GRID_SIZE))
 	b["skillUsed"] = bool(b.get("skillUsed", false))
 	b["fogTurnsRemaining"] = int(b.get("fogTurnsRemaining", 0))
 	var norm_traps: Array = []
@@ -249,12 +429,12 @@ static func normalize_board(raw: Dictionary) -> Dictionary:
 		"FLARE": int(ammo.get("FLARE", 0)) if ammo.get("FLARE", null) != null else 0
 	}
 
-	var cells: Array = b.get("cells", [])
 	for y in range(cells.size()):
 		for x in range(cells[y].size()):
 			var c: Dictionary = cells[y][x]
 			c["x"] = int(c.get("x", x))
 			c["y"] = int(c.get("y", y))
+			c["terrain"] = String(c.get("terrain", GameConstants.TERRAIN_NONE))
 			c["isShot"] = bool(c.get("isShot", false))
 			c["isHit"] = bool(c.get("isHit", false))
 			c["hiddenHit"] = bool(c.get("hiddenHit", false))

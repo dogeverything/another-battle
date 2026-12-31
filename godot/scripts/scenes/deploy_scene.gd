@@ -24,12 +24,18 @@ var _waiting_overlay: PanelContainer
 func _ready() -> void:
 	_player_idx = GameState.active_setup_player
 	var cmd_id: String = GameState.commanders[_player_idx]
-	_board = BoardEngine.create_player_board(cmd_id)
+	# Generate fresh randomized icebergs when entering fleet deployment (offline P1 / PvE)
+	if GameState.game_mode != GameConstants.MODE_ONLINE_PVP and _player_idx == 0:
+		GameState.map_seed = randi() & 0x7FFFFFFF
+	var side_idx := GameState.online_player_index if GameState.game_mode == GameConstants.MODE_ONLINE_PVP else _player_idx
+	_board = BoardEngine.create_player_board(cmd_id, GameState.selected_map_id, GameState.map_seed, side_idx)
+	var mcfg := GameState.get_map_config()
+	var m_size_lbl := String(mcfg.get("sizeLabel", "12 × 12"))
 
 	_stage = DioramaStage3D.new()
 	add_child(_stage)
 	_stage.setup_layout(DioramaStage3D.StageLayout.SINGLE_DEPLOY)
-	_stage.allied_board.configure(false, Loc.pick("TRIỂN KHAI HẠM ĐỘI 10x10", "DEPLOY FLEET 10x10"), true)
+	_stage.allied_board.configure(false, Loc.pick("TRIỂN KHAI HẠM ĐỘI (%s)", "DEPLOY FLEET (%s)") % m_size_lbl, true)
 
 	_build_ui()
 	_select_first_unplaced()
@@ -502,8 +508,10 @@ func _toggle_trap_cell(x: int, y: int) -> void:
 func _auto_pick_traps() -> void:
 	_planned_traps.clear()
 	var pool: Array = []
-	for y in range(GameConstants.GRID_SIZE):
-		for x in range(GameConstants.GRID_SIZE):
+	var gw := BoardEngine.get_grid_width(_board)
+	var gh := BoardEngine.get_grid_height(_board)
+	for y in range(gh):
+		for x in range(gw):
 			pool.append({"x": x, "y": y})
 	for _i in range(GameConstants.TRAP_MAX_COUNT):
 		var idx := randi_range(0, pool.size() - 1)
@@ -533,7 +541,7 @@ func _on_ready_pressed() -> void:
 
 	if GameState.game_mode == GameConstants.MODE_PVE_AI:
 		GameState.boards[0] = _board
-		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1])
+		GameState.boards[1] = TacticalAI.setup_ai_board(GameState.commanders[1], null, GameState.selected_map_id, GameState.map_seed, 1)
 		GameState.apply_planned_traps_for_match()
 		GameState.current_turn = randi() % 2
 		GameState.go_to_scene(GameConstants.SCENE_BATTLE)
@@ -568,6 +576,8 @@ func _on_net_message(msg_type: String, payload: Dictionary) -> void:
 		var my_idx := int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.online_player_index = my_idx
 		GameState.current_turn = int(payload.get("currentTurn", 0))
+		if payload.has("mapId"):
+			GameState.set_selected_map(String(payload.get("mapId", GameState.selected_map_id)), int(payload.get("mapSeed", GameState.map_seed)))
 		GameState.boards[my_idx] = BoardEngine.normalize_board(payload.get("myBoard", {}))
 		GameState.boards[1 - my_idx] = BoardEngine.normalize_board(payload.get("enemyBoard", {}))
 		GameState.go_to_scene(GameConstants.SCENE_BATTLE)

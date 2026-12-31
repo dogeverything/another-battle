@@ -112,7 +112,13 @@ func _build_ui() -> void:
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_v.add_child(_header_lbl)
 
-	_hint_lbl = ThemeHelper.make_label(Loc.pick("Nhấn vào thẻ Chỉ huy để xem hồ sơ chi tiết & kỹ năng", "Click a Commander card to inspect their dossier & skill"), 13, ThemeHelper.COL_TEXT_DIM)
+	var mcfg := GameState.get_map_config()
+	var map_name := Loc.pick(String(mcfg["name"]), String(mcfg.get("nameEn", mcfg["name"])))
+	_hint_lbl = ThemeHelper.make_label(
+		Loc.pick("🗺 Bản đồ: %s  •  Nhấn vào thẻ Chỉ huy để xem hồ sơ chi tiết & kỹ năng", "🗺 Map: %s  •  Click a Commander card to inspect their dossier & skill") % map_name,
+		13,
+		ThemeHelper.COL_TEXT_DIM
+	)
 	title_v.add_child(_hint_lbl)
 
 	var back_btn := Button.new()

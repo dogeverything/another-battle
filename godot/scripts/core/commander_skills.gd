@@ -102,7 +102,7 @@ static func use_trapper_skill(board: Dictionary, trap_coords: Array) -> Dictiona
 	for pt in trap_coords:
 		var tx := int(pt["x"])
 		var ty := int(pt["y"])
-		if not BoardEngine.is_in_bounds(tx, ty):
+		if not BoardEngine.is_in_bounds(tx, ty, board):
 			return {"valid": false, "reason": "Tọa độ đặt bẫy nằm ngoài bản đồ."}
 		var key := "%d,%d" % [tx, ty]
 		if not seen.has(key):
@@ -125,7 +125,7 @@ static func apply_planned_traps_to_enemy(trapper_board: Dictionary, enemy_board:
 	for pt in traps:
 		var tx := int(pt["x"])
 		var ty := int(pt["y"])
-		if not BoardEngine.is_in_bounds(tx, ty):
+		if not BoardEngine.is_in_bounds(tx, ty, enemy_board) or BoardEngine.is_terrain_blocked(enemy_board, tx, ty):
 			continue
 		var cell: Dictionary = enemy_board["cells"][ty][tx]
 		if bool(cell.get("isShot", false)):
@@ -228,7 +228,7 @@ static func use_sonar_skill(attacker_board: Dictionary, defender_board: Dictiona
 		return {"valid": false, "reason": "Chỉ huy hiện tại không có kỹ năng Quét Sonar."}
 	if bool(attacker_board.get("skillUsed", false)):
 		return {"valid": false, "reason": "Kỹ năng Quét Sonar đã được sử dụng!"}
-	if not BoardEngine.is_in_bounds(center_x, center_y):
+	if not BoardEngine.is_in_bounds(center_x, center_y, defender_board):
 		return {"valid": false, "reason": "Tọa độ quét Sonar nằm ngoài bản đồ."}
 
 	var scanned_cells: Array = []
@@ -238,10 +238,10 @@ static func use_sonar_skill(attacker_board: Dictionary, defender_board: Dictiona
 		for dx in range(-1, 2):
 			var cx := center_x + dx
 			var cy := center_y + dy
-			if BoardEngine.is_in_bounds(cx, cy):
+			if BoardEngine.is_in_bounds(cx, cy, defender_board):
 				var cell: Dictionary = defender_board["cells"][cy][cx]
 				cell["sonarScanned"] = true
-				var has_unit := cell.get("unitId", null) != null and String(cell["unitId"]) != "" and not bool(cell["isShot"])
+				var has_unit := not BoardEngine.is_terrain_blocked(defender_board, cx, cy) and cell.get("unitId", null) != null and String(cell["unitId"]) != "" and not bool(cell["isShot"])
 				if has_unit:
 					cell["sonarDetected"] = true
 					detected_cells.append({"x": cx, "y": cy})
@@ -283,7 +283,7 @@ static func use_flare_skill(attacker_board: Dictionary, defender_board: Dictiona
 		return {"valid": false, "reason": "Sương mù dày đặc đang vô hiệu hóa Pháo Sáng Trinh Sát!"}
 	if int(attacker_board["ammo"].get("FLARE", 0)) <= 0:
 		return {"valid": false, "reason": "Đã hết Pháo Sáng Trinh Sát!"}
-	if not BoardEngine.is_in_bounds(center_x, center_y):
+	if not BoardEngine.is_in_bounds(center_x, center_y, defender_board):
 		return {"valid": false, "reason": "Tọa độ pháo sáng nằm ngoài bản đồ."}
 
 	var scanned_cells: Array = []
@@ -292,8 +292,10 @@ static func use_flare_skill(attacker_board: Dictionary, defender_board: Dictiona
 		for dx in range(-1, 2):
 			var cx := center_x + dx
 			var cy := center_y + dy
-			if BoardEngine.is_in_bounds(cx, cy):
+			if BoardEngine.is_in_bounds(cx, cy, defender_board):
 				scanned_cells.append({"x": cx, "y": cy})
+				if BoardEngine.is_terrain_blocked(defender_board, cx, cy):
+					continue
 				var cell: Dictionary = defender_board["cells"][cy][cx]
 				var uid = cell.get("unitId", null)
 				if uid != null and String(uid) != "" and not bool(cell.get("isShot", false)):

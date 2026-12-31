@@ -1,4 +1,12 @@
-import { GRID_SIZE, UNIT_TEMPLATES, TOTAL_BASE_CELLS } from './constants.js';
+import {
+  GRID_SIZE,
+  UNIT_TEMPLATES,
+  TOTAL_BASE_CELLS,
+  TERRAIN_NONE,
+  TERRAIN_ICEBERG,
+  DEFAULT_MAP_ID,
+  getMapConfig
+} from './constants.js';
 
 /**
  * Creates a standardized unit state object from a template (or split-part spec)
@@ -45,17 +53,182 @@ export function createInitialFleet() {
   return UNIT_TEMPLATES.map((tpl) => createUnitFromTemplate(tpl));
 }
 
+export function getGridWidth(board) {
+  if (board && typeof board.gridWidth === 'number') return board.gridWidth;
+  if (board && Array.isArray(board.cells) && Array.isArray(board.cells[0])) return board.cells[0].length;
+  return GRID_SIZE;
+}
+
+export function getGridHeight(board) {
+  if (board && typeof board.gridHeight === 'number') return board.gridHeight;
+  if (board && Array.isArray(board.cells) && board.cells.length > 0) return board.cells.length;
+  return GRID_SIZE;
+}
+
+export function isInBounds(x, y, board = null) {
+  const w = board ? getGridWidth(board) : GRID_SIZE;
+  const h = board ? getGridHeight(board) : GRID_SIZE;
+  return x >= 0 && x < w && y >= 0 && y < h;
+}
+
+export function isTerrainBlocked(board, x, y) {
+  if (!isInBounds(x, y, board)) return true;
+  const cell = board.cells[y][x];
+  return Boolean(cell && cell.terrain && cell.terrain !== TERRAIN_NONE);
+}
+
+function seededNext(state) {
+  state[0] = (Math.imul(state[0] >>> 0, 1664525) + 1013904223) >>> 0;
+  return state[0];
+}
+
+export function generateIcebergCoords(width, height, totalCells, mapSeed = 0, sideIndex = 0) {
+  if (totalCells <= 0 || width <= 0 || height <= 0) return [];
+  const state = [(((mapSeed ^ Math.imul(sideIndex, 2654435761)) + 1337) >>> 0)];
+  const occupied = new Set();
+  const result = [];
+
+  // Partition totalCells == 8 into 2..5 distinct iceberg blocks
+  let clusterSizes = [];
+  if (totalCells === 8) {
+    const presets = [
+      [4, 4],
+      [4, 2, 2],
+      [3, 3, 2],
+      [4, 3, 1],
+      [3, 2, 2, 1],
+      [2, 2, 2, 2],
+      [4, 2, 1, 1],
+      [3, 3, 1, 1],
+      [3, 2, 1, 1, 1],
+      [2, 2, 2, 1, 1]
+    ];
+    clusterSizes = presets[seededNext(state) % presets.length];
+  } else {
+    let rem = totalCells;
+    while (rem > 0) {
+      const sz = Math.min(rem, rem >= 3 ? 3 : rem);
+      clusterSizes.push(sz);
+      rem -= sz;
+    }
+  }
+
+  const dirs = [
+    { dx: 1, dy: 0 },
+    { dx: -1, dy: 0 },
+    { dx: 0, dy: 1 },
+    { dx: 0, dy: -1 }
+  ];
+
+  for (const targetSz of clusterSizes) {
+    const cluster = [];
+    const clusterSet = new Set();
+    let seedPt = null;
+
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const rx = seededNext(state) % width;
+      const ry = seededNext(state) % height;
+      const key = `${rx},${ry}`;
+      if (occupied.has(key)) continue;
+      let touchesOther = false;
+      for (let dy = -1; dy <= 1 && !touchesOther; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (occupied.has(`${rx + dx},${ry + dy}`)) {
+            touchesOther = true;
+            break;
+          }
+        }
+      }
+      if (!touchesOther) {
+        seedPt = { x: rx, y: ry };
+        break;
+      }
+    }
+
+    if (!seedPt) {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const rx = seededNext(state) % width;
+        const ry = seededNext(state) % height;
+        const key = `${rx},${ry}`;
+        if (occupied.has(key)) continue;
+        let orthoTouch = false;
+        for (const d of dirs) {
+          if (occupied.has(`${rx + d.dx},${ry + d.dy}`)) {
+            orthoTouch = true;
+            break;
+          }
+        }
+        if (!orthoTouch) {
+          seedPt = { x: rx, y: ry };
+          break;
+        }
+      }
+    }
+
+    if (seedPt) {
+      cluster.push(seedPt);
+      const skey = `${seedPt.x},${seedPt.y}`;
+      clusterSet.add(skey);
+      occupied.add(skey);
+    }
+
+    let growGuard = 0;
+    while (cluster.length < targetSz && growGuard < 80 && cluster.length > 0) {
+      growGuard++;
+      const basePt = cluster[seededNext(state) % cluster.length];
+      const d = dirs[seededNext(state) % dirs.length];
+      const nx = basePt.x + d.dx;
+      const ny = basePt.y + d.dy;
+      if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+      const nkey = `${nx},${ny}`;
+      if (occupied.has(nkey)) continue;
+      let mergesOther = false;
+      for (const nd of dirs) {
+        const ok = `${nx + nd.dx},${ny + nd.dy}`;
+        if (occupied.has(ok) && !clusterSet.has(ok)) {
+          mergesOther = true;
+          break;
+        }
+      }
+      if (mergesOther) continue;
+      cluster.push({ x: nx, y: ny });
+      clusterSet.add(nkey);
+      occupied.add(nkey);
+    }
+
+    for (const pt of cluster) {
+      result.push({ x: pt.x, y: pt.y });
+    }
+  }
+
+  for (let y = 0; y < height && result.length < totalCells; y++) {
+    for (let x = 0; x < width && result.length < totalCells; x++) {
+      const key = `${x},${y}`;
+      if (!occupied.has(key)) {
+        occupied.add(key);
+        result.push({ x, y });
+      }
+    }
+  }
+
+  return result;
+}
+
 /**
- * Creates an empty 10x10 player board state
+ * Creates a player board state for the given map & seed
  */
-export function createPlayerBoard(commanderId = 'SPLITTER') {
+export function createPlayerBoard(commanderId = 'SPLITTER', mapId = DEFAULT_MAP_ID, mapSeed = 0, sideIndex = 0) {
+  const mcfg = getMapConfig(mapId);
+  const width = mcfg.gridWidth || GRID_SIZE;
+  const height = mcfg.gridHeight || GRID_SIZE;
   const cells = [];
-  for (let y = 0; y < GRID_SIZE; y++) {
+  for (let y = 0; y < height; y++) {
     const row = [];
-    for (let x = 0; x < GRID_SIZE; x++) {
+    for (let x = 0; x < width; x++) {
       row.push({
         x,
         y,
+        terrain: TERRAIN_NONE,
         unitId: null,
         isShot: false,
         isHit: false,
@@ -69,8 +242,18 @@ export function createPlayerBoard(commanderId = 'SPLITTER') {
     cells.push(row);
   }
 
+  if ((mcfg.icebergCells || 0) > 0) {
+    const iceCoords = generateIcebergCoords(width, height, mcfg.icebergCells, mapSeed, sideIndex);
+    for (const pt of iceCoords) {
+      cells[pt.y][pt.x].terrain = TERRAIN_ICEBERG;
+    }
+  }
+
   return {
     commanderId,
+    mapId: mcfg.id,
+    gridWidth: width,
+    gridHeight: height,
     cells,
     units: createInitialFleet(),
     ammo: {
@@ -99,13 +282,6 @@ export function getUnitCells(unit, anchorX, anchorY, orientation = 'H') {
 }
 
 /**
- * Checks if a coordinate (x, y) is inside the 10x10 board
- */
-export function isInBounds(x, y) {
-  return x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE;
-}
-
-/**
  * Validates whether a unit can be placed at (anchorX, anchorY) with orientation
  */
 export function canPlaceUnit(board, unit, anchorX, anchorY, orientation = 'H', options = {}) {
@@ -113,7 +289,10 @@ export function canPlaceUnit(board, unit, anchorX, anchorY, orientation = 'H', o
   const targetCells = getUnitCells(unit, anchorX, anchorY, orientation);
 
   for (const { x, y } of targetCells) {
-    if (!isInBounds(x, y)) {
+    if (!isInBounds(x, y, board)) {
+      return false;
+    }
+    if (isTerrainBlocked(board, x, y)) {
       return false;
     }
     const cell = board.cells[y][x];
@@ -134,8 +313,10 @@ export function removeUnitFromGrid(board, unitId) {
   const unit = board.units.find((u) => u.id === unitId);
   if (!unit) return false;
 
-  for (let y = 0; y < GRID_SIZE; y++) {
-    for (let x = 0; x < GRID_SIZE; x++) {
+  const h = getGridHeight(board);
+  const w = getGridWidth(board);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
       if (board.cells[y][x].unitId === unitId) {
         board.cells[y][x].unitId = null;
       }
@@ -197,14 +378,16 @@ export function autoPlaceFleet(board, resetExisting = true, rng = Math.random) {
     .filter((u) => !u.placed)
     .sort((a, b) => b.size - a.size);
 
+  const h = getGridHeight(board);
+  const w = getGridWidth(board);
   for (const unit of unitsToPlace) {
     let placed = false;
     const candidates = [];
     const orientations = unit.rotatable ? ['H', 'V'] : ['H'];
 
     for (const ori of orientations) {
-      for (let y = 0; y < GRID_SIZE; y++) {
-        for (let x = 0; x < GRID_SIZE; x++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
           if (canPlaceUnit(board, unit, x, y, ori)) {
             candidates.push({ x, y, ori });
           }

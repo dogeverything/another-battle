@@ -1,12 +1,19 @@
-import { GRID_SIZE } from './constants.js';
-import { isInBounds, isFleetDefeated, isCommandBaseId } from './BoardEngine.js';
+import {
+  isInBounds,
+  isTerrainBlocked,
+  getGridWidth,
+  getGridHeight,
+  isFleetDefeated,
+  isCommandBaseId
+} from './BoardEngine.js';
 import { restoreRandomSkillOnBaseSunk } from './CommanderSkills.js';
 
 /**
  * Fires a single cell impact and returns detailed result for that cell
  */
 export function applyCellImpact(targetBoard, x, y) {
-  if (!isInBounds(x, y)) return null;
+  if (!isInBounds(x, y, targetBoard)) return null;
+  if (isTerrainBlocked(targetBoard, x, y)) return null;
   const cell = targetBoard.cells[y][x];
   if (cell.isShot) return null;
 
@@ -89,8 +96,11 @@ function pickFogDeflectedTarget(defenderBoard, targetX, targetY, rng) {
   const emptyUnshotOther = [];
   const emptyUnshotAll = [];
   const anyUnshot = [];
-  for (let fy = 0; fy < GRID_SIZE; fy++) {
-    for (let fx = 0; fx < GRID_SIZE; fx++) {
+  const h = getGridHeight(defenderBoard);
+  const w = getGridWidth(defenderBoard);
+  for (let fy = 0; fy < h; fy++) {
+    for (let fx = 0; fx < w; fx++) {
+      if (isTerrainBlocked(defenderBoard, fx, fy)) continue;
       const fcell = defenderBoard.cells[fy][fx];
       if (fcell.isShot) continue;
       const pt = { x: fx, y: fy };
@@ -119,12 +129,12 @@ function collectClusterCoords(defenderBoard, centerX, centerY, fogDeflected) {
     for (let dx = -1; dx <= 1; dx++) {
       const cx = centerX + dx;
       const cy = centerY + dy;
-      if (!isInBounds(cx, cy) || defenderBoard.cells[cy][cx].isShot) continue;
+      if (!isInBounds(cx, cy, defenderBoard) || isTerrainBlocked(defenderBoard, cx, cy) || defenderBoard.cells[cy][cx].isShot) continue;
       if (fogDeflected && defenderBoard.cells[cy][cx].unitId) continue;
       coords.push({ x: cx, y: cy });
     }
   }
-  if (coords.length === 0 && fogDeflected && !defenderBoard.cells[centerY][centerX].isShot) {
+  if (coords.length === 0 && fogDeflected && !isTerrainBlocked(defenderBoard, centerX, centerY) && !defenderBoard.cells[centerY][centerX].isShot) {
     coords.push({ x: centerX, y: centerY });
   }
   return coords;
@@ -132,8 +142,11 @@ function collectClusterCoords(defenderBoard, centerX, centerY, fogDeflected) {
 
 function collectUnshotBouncePool(defenderBoard, fogDeflected) {
   const pool = [];
-  for (let y = 0; y < GRID_SIZE; y++) {
-    for (let x = 0; x < GRID_SIZE; x++) {
+  const h = getGridHeight(defenderBoard);
+  const w = getGridWidth(defenderBoard);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (isTerrainBlocked(defenderBoard, x, y)) continue;
       const rc = defenderBoard.cells[y][x];
       if (rc.isShot) continue;
       if (fogDeflected && rc.unitId) continue;
@@ -162,7 +175,7 @@ function maybeRestoreSkillOnBaseSunk(attackerBoard, defenderBoard, sunkUnits, rn
  * - CLUSTER and RICOCHET consume 1 charge.
  */
 export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX, targetY, rng = Math.random) {
-  if (!isInBounds(targetX, targetY)) {
+  if (!isInBounds(targetX, targetY, defenderBoard)) {
     return { valid: false, reason: 'Tọa độ nằm ngoài bản đồ.' };
   }
 
@@ -182,6 +195,9 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
   }
 
   if (type === 'STANDARD') {
+    if (isTerrainBlocked(defenderBoard, effX, effY)) {
+      return { valid: false, reason: 'Không thể bắn vào tảng băng!' };
+    }
     if (defenderBoard.cells[effY][effX].isShot) {
       return { valid: false, reason: 'Ô này đã bị bắn trước đó!' };
     }
@@ -205,6 +221,9 @@ export function resolveFireShot(attackerBoard, defenderBoard, ammoType, targetX,
   } else if (type === 'RICOCHET') {
     if ((attackerBoard.ammo.RICOCHET || 0) <= 0) {
       return { valid: false, reason: 'Đã hết Ngư Lôi!' };
+    }
+    if (isTerrainBlocked(defenderBoard, effX, effY)) {
+      return { valid: false, reason: 'Không thể bắn ngư lôi vào tảng băng!' };
     }
     if (defenderBoard.cells[effY][effX].isShot) {
       return { valid: false, reason: 'Ô mục tiêu đầu tiên đã bị bắn trước đó!' };

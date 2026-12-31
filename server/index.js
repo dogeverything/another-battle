@@ -44,6 +44,7 @@ const MESSAGE_HANDLERS = {
   QUICK_MATCH: (ws, payload) => roomManager.quickMatch(ws, payload),
   CANCEL_QUICK_MATCH: (ws) => roomManager.cancelQuickMatch(ws),
   START_MATCH: (ws) => roomManager.startMatch(ws),
+  SELECT_MAP: (ws, payload) => roomManager.selectMap(ws, payload),
   SELECT_COMMANDER: (ws, payload) => roomManager.selectCommander(ws, payload),
   SUBMIT_FLEET: (ws, payload) => roomManager.submitFleet(ws, payload),
   USE_SKILL: (ws, payload) => roomManager.useSkill(ws, payload),

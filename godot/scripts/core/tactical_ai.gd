@@ -9,14 +9,22 @@ static func pick_ai_commander(rng: RandomNumberGenerator = null) -> String:
 	var list := GameConstants.COMMANDER_ORDER
 	return list[r.randi_range(0, list.size() - 1)]
 
-static func setup_ai_board(commander_id: String = "", rng: RandomNumberGenerator = null) -> Dictionary:
+static func setup_ai_board(
+	commander_id: String = "",
+	rng: RandomNumberGenerator = null,
+	map_id: String = GameConstants.DEFAULT_MAP_ID,
+	map_seed: int = 0,
+	side_index: int = 1
+) -> Dictionary:
 	var r := rng
 	if r == null:
 		r = RandomNumberGenerator.new()
 		r.randomize()
 
 	var chosen := commander_id if commander_id != "" else pick_ai_commander(r)
-	var board := BoardEngine.create_player_board(chosen)
+	var board := BoardEngine.create_player_board(chosen, map_id, map_seed, side_index)
+	var gw := BoardEngine.get_grid_width(board)
+	var gh := BoardEngine.get_grid_height(board)
 
 	if chosen == "SPLITTER":
 		var candidates := ["carrier", "battleship", "command_base"]
@@ -26,8 +34,8 @@ static func setup_ai_board(commander_id: String = "", rng: RandomNumberGenerator
 		CommanderSkills.use_phantom_skill(board, false)
 	elif chosen == "TRAPPER":
 		var all_cells: Array = []
-		for ty in range(GameConstants.GRID_SIZE):
-			for tx in range(GameConstants.GRID_SIZE):
+		for ty in range(gh):
+			for tx in range(gw):
 				all_cells.append({"x": tx, "y": ty})
 		var picked_traps: Array = []
 		for _i in range(GameConstants.TRAP_MAX_COUNT):
@@ -59,15 +67,19 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 	elif cmd == "SONAR":
 		var best_center := {}
 		var best_score := -1.0
-		for y in range(1, GameConstants.GRID_SIZE - 1):
-			for x in range(1, GameConstants.GRID_SIZE - 1):
+		var pw := BoardEngine.get_grid_width(player_board)
+		var ph := BoardEngine.get_grid_height(player_board)
+		for y in range(1, ph - 1):
+			for x in range(1, pw - 1):
 				var unshot_count := 0
 				for dy in range(-1, 2):
 					for dx in range(-1, 2):
+						if BoardEngine.is_terrain_blocked(player_board, x + dx, y + dy):
+							continue
 						var c: Dictionary = player_board["cells"][y + dy][x + dx]
 						if not bool(c["isShot"]) and not bool(c["sonarScanned"]):
 							unshot_count += 1
-				if unshot_count >= 7:
+				if unshot_count >= 6:
 					var score := float(unshot_count) + r.randf() * 0.5
 					if score > best_score:
 						best_score = score
@@ -77,6 +89,8 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 
 	elif cmd == "EVACUATOR":
 		var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+		var aw := BoardEngine.get_grid_width(ai_board)
+		var ah := BoardEngine.get_grid_height(ai_board)
 		# Prioritize evacuating a damaged-but-unsunk unit first; otherwise an undamaged unit with nearby shots
 		var candidates: Array = []
 		for unit in ai_board["units"]:
@@ -90,7 +104,7 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 					for d in dirs:
 						var nx: int = int(pt["x"]) + d.x
 						var ny: int = int(pt["y"]) + d.y
-						if BoardEngine.is_in_bounds(nx, ny) and bool(ai_board["cells"][ny][nx]["isShot"]):
+						if BoardEngine.is_in_bounds(nx, ny, ai_board) and bool(ai_board["cells"][ny][nx]["isShot"]):
 							danger_nearby = true
 							break
 					if danger_nearby:
@@ -102,8 +116,8 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 			var orientations := ["H", "V"] if bool(unit.get("rotatable", true)) else ["H"]
 			var valid_moves: Array = []
 			for ori in orientations:
-				for y in range(GameConstants.GRID_SIZE):
-					for x in range(GameConstants.GRID_SIZE):
+				for y in range(ah):
+					for x in range(aw):
 						if (x != int(unit["anchorX"]) or y != int(unit["anchorY"])) and BoardEngine.can_place_unit(
 							ai_board, unit, x, y, ori, String(unit["id"]), true
 						):
@@ -148,11 +162,15 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 		r.randomize()
 
 	var is_under_fog := int(ai_board.get("fogTurnsRemaining", 0)) > 0
+	var pw := BoardEngine.get_grid_width(player_board)
+	var ph := BoardEngine.get_grid_height(player_board)
 
 	if not is_under_fog:
 		var sonar_targets: Array = []
-		for y in range(GameConstants.GRID_SIZE):
-			for x in range(GameConstants.GRID_SIZE):
+		for y in range(ph):
+			for x in range(pw):
+				if BoardEngine.is_terrain_blocked(player_board, x, y):
+					continue
 				var c: Dictionary = player_board["cells"][y][x]
 				if not bool(c["isShot"]) and (bool(c["sonarDetected"]) or bool(c.get("trapTriggered", false))):
 					sonar_targets.append({"x": x, "y": y})
@@ -163,8 +181,8 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 			return {"ammoType": GameConstants.AMMO_STANDARD, "x": int(target["x"]), "y": int(target["y"])}
 
 		var active_hits: Array = []
-		for y in range(GameConstants.GRID_SIZE):
-			for x in range(GameConstants.GRID_SIZE):
+		for y in range(ph):
+			for x in range(pw):
 				var c: Dictionary = player_board["cells"][y][x]
 				if bool(c["isShot"]) and bool(c["isHit"]) and c.get("unitId", null) != null:
 					var unit := BoardEngine.find_unit(player_board, String(c["unitId"]))
@@ -178,7 +196,7 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 				for d in dirs:
 					var nx: int = int(hit["x"]) + d.x
 					var ny: int = int(hit["y"]) + d.y
-					if BoardEngine.is_in_bounds(nx, ny) and not bool(player_board["cells"][ny][nx]["isShot"]):
+					if BoardEngine.is_in_bounds(nx, ny, player_board) and not BoardEngine.is_terrain_blocked(player_board, nx, ny) and not bool(player_board["cells"][ny][nx]["isShot"]):
 						neighbor_pool.append({"x": nx, "y": ny})
 			if not neighbor_pool.is_empty():
 				var chosen: Dictionary = neighbor_pool[r.randi_range(0, neighbor_pool.size() - 1)]
@@ -188,8 +206,10 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 
 	var unshot_cells: Array = []
 	var parity_cells: Array = []
-	for y in range(GameConstants.GRID_SIZE):
-		for x in range(GameConstants.GRID_SIZE):
+	for y in range(ph):
+		for x in range(pw):
+			if BoardEngine.is_terrain_blocked(player_board, x, y):
+				continue
 			if not bool(player_board["cells"][y][x]["isShot"]):
 				unshot_cells.append({"x": x, "y": y})
 				if (x + y) % 2 == 0:
@@ -202,12 +222,12 @@ static func choose_ai_shot(ai_board: Dictionary, player_board: Dictionary, rng: 
 		return {"ammoType": GameConstants.AMMO_RICOCHET, "x": int(pick["x"]), "y": int(pick["y"])}
 
 	if int(ai_board["ammo"].get("CLUSTER", 0)) > 0 and unshot_cells.size() > 25 and r.randf() < 0.25:
-		var cx := clampi(int(pick["x"]), 1, 8)
-		var cy := clampi(int(pick["y"]), 1, 8)
+		var cx := clampi(int(pick["x"]), 1, pw - 2)
+		var cy := clampi(int(pick["y"]), 1, ph - 2)
 		var has_unshot := false
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				if not bool(player_board["cells"][cy + dy][cx + dx]["isShot"]):
+				if not BoardEngine.is_terrain_blocked(player_board, cx + dx, cy + dy) and not bool(player_board["cells"][cy + dy][cx + dx]["isShot"]):
 					has_unshot = true
 					break
 			if has_unshot:

@@ -428,8 +428,12 @@ func _update_hovers() -> void:
 
 	if _hover_enemy_cell.x >= 0 and _hover_enemy_cell.y >= 0:
 		var active_mode := _skill_mode if (_skill_mode == "SONAR" or _skill_mode == "FLARE") else _selected_ammo
+		var en_board: Dictionary = GameState.boards[_enemy_idx()]
+		var blocked_ice := (active_mode == GameConstants.AMMO_STANDARD or active_mode == GameConstants.AMMO_RICOCHET) and BoardEngine.is_terrain_blocked(en_board, _hover_enemy_cell.x, _hover_enemy_cell.y)
 		var col := Color("#00F5D4")
-		if active_mode == "SONAR":
+		if blocked_ice:
+			col = ThemeHelper.COL_CRIMSON
+		elif active_mode == "SONAR":
 			col = Color("#FFE66D")
 		elif active_mode == "FLARE":
 			col = Color("#FACC15")

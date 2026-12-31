@@ -157,7 +157,10 @@ func build_from_unit(unit: Dictionary, commander_id: String, ghost_mode: bool = 
 		elif size == 4:
 			_build_battleship(size, commander_id, mats)
 		elif size == 3:
-			_build_cruiser(size, commander_id, mats)
+			if unit_id == "cruiser_2":
+				_build_submarine(size, commander_id, mats)
+			else:
+				_build_cruiser(size, commander_id, mats)
 		elif size == 2:
 			_build_scout(size, commander_id, mats)
 		else:
@@ -752,6 +755,61 @@ func _build_cruiser(size: int, commander_id: String, mats: Dictionary) -> void:
 	_add_gun_turret(cx + 0.88, 0.35, 1.0, 2, commander_id, mats)
 	_add_cyl(0.20, 0.20, 0.02, Vector3(cx - 0.80, 0.34, 0), mats["gunmetal"])
 	_add_box(Vector3(0.12, 0.025, 0.03), Vector3(cx - 0.80, 0.35, 0), mats["white"])
+
+func _build_submarine(size: int, _commander_id: String, mats: Dictionary) -> void:
+	# Sleek low-riding semi-submerged naval attack submarine (3 cells, anchor at cell 0, spanning +X)
+	var cx := (float(size) - 1.0) * 0.5
+	var hull_y := 0.04
+	var hull_r := 0.22
+
+	# Main cylindrical pressure hull along X (lower half submerged beneath waves)
+	_add_cyl(hull_r, hull_r, 1.84, Vector3(cx + 0.04, hull_y, 0.0), mats["hull"], Vector3(0.0, 0.0, 90.0), null, 18)
+
+	# Smooth rounded sonar nose dome at bow (+X)
+	var nose := _add_sphere(hull_r, Vector3(cx + 0.96, hull_y, 0.0), mats["hull"])
+	nose.scale = Vector3(1.55, 0.96, 0.98)
+
+	# Tapered hydrodynamic tail cone toward stern (-X), staying cleanly inside 3-cell bounds
+	_add_cyl(0.065, hull_r, 0.54, Vector3(cx - 1.15, hull_y, 0.0), mats["hull"], Vector3(0.0, 0.0, 90.0), null, 16)
+
+	# Flat non-skid dorsal casing & vertical launch hatches along spine
+	_add_box(Vector3(1.72, 0.075, 0.25), Vector3(cx + 0.02, hull_y + 0.19, 0.0), mats["deck"])
+	for i in range(3):
+		var hx := cx - 0.34 - float(i) * 0.24
+		_add_cyl(0.065, 0.070, 0.03, Vector3(hx, hull_y + 0.24, 0.0), mats["sec"], Vector3.ZERO, null, 12)
+
+	# Subtle hull trim along port & starboard flanks just above the waterline
+	for side_z in [-1.0, 1.0]:
+		_add_box(Vector3(1.62, 0.032, 0.024), Vector3(cx + 0.04, hull_y + 0.08, float(side_z) * (hull_r + 0.004)), mats["sec"])
+
+	# Streamlined Conning Tower (Sail) rising clearly above the waves
+	var sail_x := cx + 0.28
+	_add_box(Vector3(0.54, 0.38, 0.19), Vector3(sail_x, hull_y + 0.37, 0.0), mats["hull"])
+	_add_cyl(0.095, 0.095, 0.38, Vector3(sail_x + 0.27, hull_y + 0.37, 0.0), mats["hull"], Vector3.ZERO, null, 12)
+	_add_cyl(0.075, 0.085, 0.38, Vector3(sail_x - 0.27, hull_y + 0.37, 0.0), mats["hull"], Vector3.ZERO, null, 12)
+	# Upper sail collar + bridge viewport slit
+	_add_box(Vector3(0.56, 0.05, 0.205), Vector3(sail_x, hull_y + 0.54, 0.0), mats["sec"])
+	_add_box(Vector3(0.14, 0.055, 0.205), Vector3(sail_x + 0.18, hull_y + 0.46, 0.0), mats["glass"])
+
+	# Fairwater diving planes (horizontal wing fins on both sides of the sail)
+	_add_box(Vector3(0.18, 0.03, 0.62), Vector3(sail_x + 0.04, hull_y + 0.40, 0.0), mats["gunmetal"])
+
+	# Periscope, radar mast & glowing tactical tip atop sail
+	_add_cyl(0.018, 0.024, 0.34, Vector3(sail_x + 0.08, hull_y + 0.72, 0.0), mats["gunmetal"], Vector3.ZERO, null, 8)
+	_add_box(Vector3(0.08, 0.028, 0.032), Vector3(sail_x + 0.11, hull_y + 0.87, 0.0), mats["trim"])
+	_add_cyl(0.012, 0.016, 0.24, Vector3(sail_x - 0.10, hull_y + 0.67, 0.0), mats["gunmetal"], Vector3.ZERO, null, 8)
+
+	# Forward bow hydroplanes sitting low near the waterline
+	_add_box(Vector3(0.14, 0.024, 0.54), Vector3(cx + 0.86, hull_y + 0.05, 0.0), mats["gunmetal"])
+
+	# Stern rudder fin peeking cleanly above water + submerged stabilizers
+	var tail_x := cx - 1.26
+	_add_box(Vector3(0.22, 0.34, 0.032), Vector3(tail_x, hull_y + 0.11, 0.0), mats["sec"])
+	_add_box(Vector3(0.20, 0.028, 0.48), Vector3(tail_x, hull_y + 0.02, 0.0), mats["gunmetal"])
+	_add_torus(0.055, 0.08, Vector3(cx - 1.42, hull_y, 0.0), mats["gunmetal"], Vector3(0.0, 0.0, 90.0))
+
+	# Port/starboard navigation lights on the sail
+	_add_nav_lights(sail_x + 0.10, hull_y + 0.54, 0.115, mats)
 
 func _build_scout(size: int, commander_id: String, mats: Dictionary) -> void:
 	var length := float(size) - 0.18

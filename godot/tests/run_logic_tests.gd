@@ -181,11 +181,82 @@ func _initialize() -> void:
 			turn = 1 - turn
 	_assert(winner != -1, "Full AI vs AI match finished cleanly in %d shots (winner: P%d)" % [steps, winner + 1])
 
-	# 7. Verify all 7 scene resources load cleanly
+	# 6b. Maps (10x10 Default, 12x12 Classic & 12x26 Frozen Sea) + Iceberg terrain rules
+	var b_def10 := BoardEngine.create_player_board("SPLITTER")
+	_assert(BoardEngine.get_grid_width(b_def10) == 10 and BoardEngine.get_grid_height(b_def10) == 10, "Default map is 10x10")
+
+	var b_classic := BoardEngine.create_player_board("SPLITTER", GameConstants.MAP_CLASSIC_12X12, 12345, 0)
+	_assert(BoardEngine.get_grid_width(b_classic) == 12 and BoardEngine.get_grid_height(b_classic) == 12, "Classic 12x12 map is 12x12")
+
+	var b_ice0 := BoardEngine.create_player_board("SPLITTER", GameConstants.MAP_FROZEN_SEA_12X26, 77777, 0)
+	var b_ice1 := BoardEngine.create_player_board("SONAR", GameConstants.MAP_FROZEN_SEA_12X26, 77777, 1)
+	_assert(BoardEngine.get_grid_width(b_ice0) == 13 and BoardEngine.get_grid_height(b_ice0) == 12, "Frozen Sea half-board is 13x12 (12x26 seamless)")
+
+	var ice0_pts: Array = []
+	var ice1_pts: Array = []
+	for iy in range(12):
+		for ix in range(13):
+			if BoardEngine.is_terrain_blocked(b_ice0, ix, iy):
+				ice0_pts.append({"x": ix, "y": iy})
+			if BoardEngine.is_terrain_blocked(b_ice1, ix, iy):
+				ice1_pts.append({"x": ix, "y": iy})
+	_assert(ice0_pts.size() == 8 and ice1_pts.size() == 8, "Frozen Sea has exactly 8 iceberg cells per side")
+
+	# Verify across 15 seeds: total == 8 and connected iceberg block count in [2, 5]
+	var blocks_ok := true
+	for s in range(1, 16):
+		var tb := BoardEngine.create_player_board("SPLITTER", GameConstants.MAP_FROZEN_SEA_12X26, s * 9973, s % 2)
+		var visited := {}
+		var block_count := 0
+		var cell_count := 0
+		for ty in range(12):
+			for tx in range(13):
+				if not BoardEngine.is_terrain_blocked(tb, tx, ty):
+					continue
+				cell_count += 1
+				var k := "%d,%d" % [tx, ty]
+				if visited.has(k):
+					continue
+				block_count += 1
+				var q := [Vector2i(tx, ty)]
+				visited[k] = true
+				while not q.is_empty():
+					var cur: Vector2i = q.pop_front()
+					var dirs_arr: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+					for d in dirs_arr:
+						var nx: int = cur.x + d.x
+						var ny: int = cur.y + d.y
+						var nk := "%d,%d" % [nx, ny]
+						if BoardEngine.is_in_bounds(nx, ny, tb) and not visited.has(nk) and BoardEngine.is_terrain_blocked(tb, nx, ny):
+							visited[nk] = true
+							q.append(Vector2i(nx, ny))
+		if cell_count != 8 or block_count < 2 or block_count > 5:
+			blocks_ok = false
+			break
+	_assert(blocks_ok, "Frozen Sea generates 2..5 distinct iceberg blocks totaling 8 cells across 15 seeds")
+
+	var first_ice: Dictionary = ice0_pts[0]
+	var ice_scout := BoardEngine.find_unit(b_ice0, "scout")
+	_assert(not BoardEngine.can_place_unit(b_ice0, ice_scout, int(first_ice["x"]), int(first_ice["y"]), "H"), "Cannot place ship onto iceberg cell")
+	_assert(BoardEngine.auto_place_fleet(b_ice0, true), "Auto-place succeeds on Frozen Sea P0")
+	_assert(BoardEngine.auto_place_fleet(b_ice1, true), "Auto-place succeeds on Frozen Sea P1")
+
+	var t_ice: Dictionary = ice1_pts[0]
+	var std_ice := AmmoSystem.resolve_fire_shot(b_ice0, b_ice1, GameConstants.AMMO_STANDARD, int(t_ice["x"]), int(t_ice["y"]))
+	_assert(not bool(std_ice.get("valid", true)), "Cannot fire STANDARD onto iceberg")
+	var cl_ice := AmmoSystem.resolve_fire_shot(b_ice0, b_ice1, GameConstants.AMMO_CLUSTER, int(t_ice["x"]), int(t_ice["y"]))
+	var cl_hit_ice := false
+	for imp in cl_ice.get("impacts", []):
+		if BoardEngine.is_terrain_blocked(b_ice1, int(imp["x"]), int(imp["y"])):
+			cl_hit_ice = true
+	_assert(bool(cl_ice.get("valid", false)) and not cl_hit_ice, "CLUSTER skips iceberg cells cleanly")
+
+	# 7. Verify all 8 scene resources load cleanly
 	for path in [
 		"res://scenes/splash_scene.tscn",
 		"res://scenes/menu_scene.tscn",
 		"res://scenes/lobby_scene.tscn",
+		"res://scenes/map_select_scene.tscn",
 		"res://scenes/commander_scene.tscn",
 		"res://scenes/deploy_scene.tscn",
 		"res://scenes/battle_scene.tscn",
