@@ -326,6 +326,10 @@ export class RoomManager {
 
     if (openRoom) {
       const wasPublicLobbyRoom = !openRoom.isQuickMatch;
+      const mapIds = Object.keys(MAPS);
+      openRoom.isQuickMatch = true;
+      openRoom.mapId = mapIds[Math.floor(Math.random() * mapIds.length)];
+      openRoom.mapSeed = Math.floor(Math.random() * 0x7fffffff);
       openRoom.players[1] = createPlayerSlot(ws, normalizePlayerName(payload.playerName, 'Chỉ Huy 2'));
       ws.roomCode = openRoom.code;
       ws.playerIndex = 1;
@@ -614,6 +618,10 @@ export class RoomManager {
     this.clearTurnTimer(room);
     room.phase = 'COMMANDER_SELECT';
     room.currentTurn = 0;
+    if (room.isQuickMatch) {
+      const mapIds = Object.keys(MAPS);
+      room.mapId = mapIds[Math.floor(Math.random() * mapIds.length)];
+    }
     room.mapSeed = Math.floor(Math.random() * 0x7fffffff);
     room.players.forEach((p) => {
       if (p) {
@@ -625,6 +633,7 @@ export class RoomManager {
     this.broadcastRoom(room, 'MATCH_STARTED', (idx) => ({
       roomCode: room.code,
       playerIndex: idx,
+      isQuickMatch: Boolean(room.isQuickMatch),
       mapId: room.mapId,
       mapSeed: room.mapSeed
     }));

@@ -518,6 +518,20 @@ console.log('===============================================================\n')
   assert.equal(rm.rooms.get(host.roomCode).phase, 'BATTLE', 'Frozen Sea 12x26 online battle must start cleanly');
   rm.handleDisconnect(host);
 
+  // Quick Match auto-picks a valid random map & broadcasts mapId + mapSeed to both players
+  const q1 = makeMockWs();
+  const q2 = makeMockWs();
+  rm.quickMatch(q1, { playerName: 'QM1' });
+  rm.quickMatch(q2, { playerName: 'QM2' });
+  const qmStart1 = q1.messages.find((m) => m.type === 'MATCH_STARTED');
+  const qmStart2 = q2.messages.find((m) => m.type === 'MATCH_STARTED');
+  assert.ok(qmStart1 && qmStart2, 'Quick Match must broadcast MATCH_STARTED to both players');
+  assert.equal(qmStart1.payload.isQuickMatch, true);
+  assert.equal(qmStart1.payload.mapId, qmStart2.payload.mapId, 'Both Quick Match players must receive same random mapId');
+  assert.equal(qmStart1.payload.mapSeed, qmStart2.payload.mapSeed, 'Both Quick Match players must receive same mapSeed');
+  assert.ok([MAP_CLASSIC_12X12, MAP_FROZEN_SEA_12X26, 'CLASSIC_10X10'].includes(qmStart1.payload.mapId), 'Quick Match mapId must be a valid map');
+  rm.handleDisconnect(q1);
+
   console.log('  ✓ [TEST 7] Hệ thống Bản Đồ 12x12, Biển Băng 12x26 (8 ô băng/bên), luật địa hình & đồng bộ Online chuẩn xác.');
 }
 

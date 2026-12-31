@@ -65,8 +65,12 @@ class MapPreviewControl extends Control:
 			draw_line(Vector2(mid_x, oy), Vector2(mid_x, oy + total_draw_h), Color(0.95, 0.72, 0.25, 0.90), 2.5)
 
 var _selected_idx: int = 0
+var _target_quick_idx: int = 0
 var _preview_seed: int = 0
 var _is_online_guest: bool = false
+var _is_quick_match_reveal: bool = false
+var _reveal_done: bool = false
+var _transitioned: bool = false
 var _slide_tween: Tween = null
 var _drag_start_x: float = -1.0
 
@@ -81,15 +85,19 @@ var _status_lbl: Label
 
 func _ready() -> void:
 	var init_id := GameState.selected_map_id if GameConstants.MAPS.has(GameState.selected_map_id) else GameConstants.DEFAULT_MAP_ID
-	_selected_idx = maxi(0, GameConstants.MAP_ORDER.find(init_id))
+	_target_quick_idx = maxi(0, GameConstants.MAP_ORDER.find(init_id))
+	_selected_idx = _target_quick_idx
 	_preview_seed = GameState.map_seed if GameState.map_seed > 0 else (randi() & 0x7FFFFFFF)
-	_is_online_guest = GameState.game_mode == GameConstants.MODE_ONLINE_PVP and not GameState.online_is_host
+	_is_quick_match_reveal = GameState.game_mode == GameConstants.MODE_ONLINE_PVP and GameState.online_is_quick_match
+	_is_online_guest = _is_quick_match_reveal or (GameState.game_mode == GameConstants.MODE_ONLINE_PVP and not GameState.online_is_host)
 	_build_ui()
 	_layout_cards(true)
 	call_deferred("_layout_cards", true)
 	if GameState.game_mode == GameConstants.MODE_ONLINE_PVP:
 		NetworkManager.message_received.connect(_on_net_message)
 		NetworkManager.disconnected.connect(_on_net_disconnected)
+	if _is_quick_match_reveal:
+		_run_quick_match_map_reveal()
 
 func _exit_tree() -> void:
 	if NetworkManager.message_received.is_connected(_on_net_message):
@@ -162,20 +170,26 @@ func _build_ui() -> void:
 	top_bar.add_child(title_v)
 
 	var header_lbl := ThemeHelper.make_title_label(
-		Loc.pick("CHỌN BẢN ĐỒ CHIẾN TRƯỜNG", "SELECT BATTLEFIELD MAP"),
+		Loc.pick(
+			"⚡ GHÉP NHANH — BẢN ĐỒ NGẪU NHIÊN" if _is_quick_match_reveal else "CHỌN BẢN ĐỒ CHIẾN TRƯỜNG",
+			"⚡ QUICK MATCH — RANDOM BATTLEFIELD" if _is_quick_match_reveal else "SELECT BATTLEFIELD MAP"
+		),
 		28,
-		ThemeHelper.COL_TEXT
+		ThemeHelper.COL_AMBER if _is_quick_match_reveal else ThemeHelper.COL_TEXT
 	)
 	header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_v.add_child(header_lbl)
 
+	var init_status_vi := "🎲 Đang bốc thăm bản đồ chiến đấu ngẫu nhiên..." if _is_quick_match_reveal else (
+		"Đang chờ Chủ phòng chọn bản đồ chiến đấu..." if _is_online_guest else "Chọn thẻ màn chơi ở giữa hoặc nhấn thẻ hai bên / phím [←] [→]"
+	)
+	var init_status_en := "🎲 Rolling random battlefield map..." if _is_quick_match_reveal else (
+		"Waiting for Host to select the battlefield map..." if _is_online_guest else "Choose the center stage card or click side cards / [←] [→]"
+	)
 	_status_lbl = ThemeHelper.make_label(
-		Loc.pick(
-			"Đang chờ Chủ phòng chọn bản đồ chiến đấu..." if _is_online_guest else "Chọn thẻ màn chơi ở giữa hoặc nhấn thẻ hai bên / phím [←] [→]",
-			"Waiting for Host to select the battlefield map..." if _is_online_guest else "Choose the center stage card or click side cards / [←] [→]"
-		),
+		Loc.pick(init_status_vi, init_status_en),
 		13,
-		ThemeHelper.COL_AMBER if _is_online_guest else ThemeHelper.COL_TEXT_DIM
+		ThemeHelper.COL_AMBER if (_is_online_guest or _is_quick_match_reveal) else ThemeHelper.COL_TEXT_DIM
 	)
 	title_v.add_child(_status_lbl)
 
@@ -272,14 +286,56 @@ func _build_ui() -> void:
 	_confirm_btn = Button.new()
 	_confirm_btn.custom_minimum_size = Vector2(340, 52)
 	_confirm_btn.add_theme_font_size_override("font_size", 17)
-	_confirm_btn.text = Loc.pick(
-		"⏳ ĐANG CHỜ CHỦ PHÒNG..." if _is_online_guest else "▶  CHỌN CHỈ HUY",
+	var confirm_vi := "🎲 ĐANG CHỌN BẢN ĐỒ NGẪU NHIÊN..." if _is_quick_match_reveal else (
+		"⏳ ĐANG CHỜ CHỦ PHÒNG..." if _is_online_guest else "▶  CHỌN CHỈ HUY"
+	)
+	var confirm_en := "🎲 ROLLING RANDOM MAP..." if _is_quick_match_reveal else (
 		"⏳ WAITING FOR HOST..." if _is_online_guest else "▶  SELECT COMMANDER"
 	)
+	_confirm_btn.text = Loc.pick(confirm_vi, confirm_en)
 	_confirm_btn.disabled = _is_online_guest
-	ThemeHelper.style_button(_confirm_btn, ThemeHelper.COL_CYAN, true)
+	ThemeHelper.style_button(_confirm_btn, ThemeHelper.COL_AMBER if _is_quick_match_reveal else ThemeHelper.COL_CYAN, true)
 	_confirm_btn.pressed.connect(_on_confirm_pressed)
 	footer.add_child(_confirm_btn)
+
+func _run_quick_match_map_reveal() -> void:
+	# Spin briefly across map cards before landing on the server-chosen random map
+	var total := GameConstants.MAP_ORDER.size()
+	var spin_steps := total * 2
+	_selected_idx = (_target_quick_idx - (spin_steps % total) + total) % total
+	_layout_cards(true)
+
+	for s in range(spin_steps):
+		await get_tree().create_timer(0.13 + float(s) * 0.025).timeout
+		if not is_inside_tree() or _transitioned:
+			return
+		_selected_idx = (_selected_idx + 1) % total
+		AudioManager.play_sfx("click", 1.0 + float(s) * 0.04, -7.0)
+		_layout_cards(false)
+
+	_selected_idx = _target_quick_idx
+	_layout_cards(false)
+	_reveal_done = true
+	AudioManager.play_sfx("match_found", 1.05, -3.0)
+
+	var mid: String = GameConstants.MAP_ORDER[_target_quick_idx]
+	var mcfg := GameConstants.get_map(mid)
+	var map_name := Loc.pick(String(mcfg["name"]), String(mcfg.get("nameEn", mcfg["name"])))
+	if _status_lbl != null:
+		_status_lbl.text = Loc.pick(
+			"🗺 BẢN ĐỒ TRẬN ĐẤU: %s — Đang chuyển sang Chọn Chỉ Huy...",
+			"🗺 BATTLEFIELD SELECTED: %s — Proceeding to Commander Select..."
+		) % map_name
+		_status_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CYAN)
+	if _confirm_btn != null:
+		_confirm_btn.disabled = false
+		_confirm_btn.text = Loc.pick("▶  CHỌN CHỈ HUY NGAY", "▶  SELECT COMMANDER NOW")
+		ThemeHelper.style_button(_confirm_btn, ThemeHelper.COL_CYAN, true)
+
+	await get_tree().create_timer(2.4).timeout
+	if is_inside_tree() and not _transitioned:
+		_transitioned = true
+		GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
 
 func _create_map_card(mid: String, idx: int) -> PanelContainer:
 	var mcfg := GameConstants.get_map(mid)
@@ -506,6 +562,12 @@ func _refresh_dots() -> void:
 		ThemeHelper.style_button(_dot_btns[i], accent if is_sel else ThemeHelper.COL_TEXT_DIM, is_sel)
 
 func _on_confirm_pressed() -> void:
+	if _is_quick_match_reveal:
+		if _reveal_done and not _transitioned:
+			_transitioned = true
+			AudioManager.play_sfx("click", 1.1, -4.0)
+			GameState.go_to_scene(GameConstants.SCENE_COMMANDER)
+		return
 	if _is_online_guest:
 		return
 	var selected_map_id: String = GameConstants.MAP_ORDER[_selected_idx]

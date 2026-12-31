@@ -20,6 +20,7 @@ var current_turn: int = 0
 var online_player_index: int = 0
 var online_room_code: String = ""
 var online_is_host: bool = false
+var online_is_quick_match: bool = false
 var online_players: Array = []
 var pending_invite_room_code: String = ""
 
@@ -63,6 +64,7 @@ func reset_match(mode: String) -> void:
 	boards = [{}, {}]
 	selected_map_id = GameConstants.DEFAULT_MAP_ID
 	map_seed = randi() & 0x7FFFFFFF
+	online_is_quick_match = false
 	active_setup_player = 0
 	current_turn = 0
 	winner_index = 0

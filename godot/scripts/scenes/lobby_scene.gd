@@ -622,6 +622,7 @@ func _on_message(msg_type: String, payload: Dictionary) -> void:
 		GameState.online_room_code = String(payload.get("roomCode", GameState.online_room_code))
 		GameState.online_player_index = int(payload.get("playerIndex", GameState.online_player_index))
 		GameState.online_is_host = (GameState.online_player_index == 0)
+		GameState.online_is_quick_match = bool(payload.get("isQuickMatch", false))
 		GameState.set_selected_map(
 			String(payload.get("mapId", GameConstants.DEFAULT_MAP_ID)),
 			int(payload.get("mapSeed", randi() & 0x7FFFFFFF))
