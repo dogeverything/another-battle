@@ -67,7 +67,7 @@ const EN_COMMANDERS := {
 		"skillName": "Arctic Fog",
 		"phaseLabel": "Active Battle Skill",
 		"quote": "\"In the Arctic fog, their gunners are blind.\"",
-		"description": "Unleash Arctic Fog to clear enemy tracking markers, block Flare Recon, and deflect opponent shots into misses for 2 turns.",
+		"description": "Shroud enemy radar for 2 turns (blocking Flare Recon and deflecting shots) while wiping shot and recon traces inside a chosen 4x4 zone on your board.",
 		"story": "Years guarding frozen polar shipping lanes forged Viktor Krane into a master of extreme-weather warfare. He developed thermal-chaff fog banks laced with electromagnetic interference that swallow sonar pings and recon flares alike. Inside Viktor's blizzard shroud, even the deadliest barrage falls harmlessly into empty sea.",
 		"difficulty": "Medium"
 	}

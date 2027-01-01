@@ -527,7 +527,7 @@ export class RoomManager {
     } else if (skillType === 'FLARE') {
       res = useFlareSkill(attacker.board, defender.board, params.x, params.y);
     } else if (skillType === 'FOG') {
-      res = useFogSkill(attacker.board, defender.board);
+      res = useFogSkill(attacker.board, defender.board, params.x ?? 0, params.y ?? 0);
     }
 
     if (!res) {

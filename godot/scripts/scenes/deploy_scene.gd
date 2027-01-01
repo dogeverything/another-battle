@@ -43,7 +43,6 @@ func _ready() -> void:
 
 	if GameState.commander_was_random[_player_idx]:
 		GameState.commander_was_random[_player_idx] = false
-		var cmd := GameConstants.get_commander(cmd_id)
 		AudioManager.play_commander_voice(cmd_id, "select")
 		_status_lbl.text = Loc.pick("🎲 CHỈ HUY BÍ ẨN LỘ DIỆN: %s (%s)!", "🎲 MYSTERY COMMANDER REVEALED: %s (%s)!") % [Loc.commander_field(cmd_id, "name"), Loc.commander_field(cmd_id, "title")]
 

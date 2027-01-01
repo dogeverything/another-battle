@@ -22,10 +22,20 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 	if skill_type == "FOG":
 		AudioManager.play_commander_voice("FOG", "skill")
 		AudioManager.play_sfx("smoke")
+		if by_me and _stage != null and _stage.allied_board != null:
+			var z_cells: Array = res.get("zoneCells", [])
+			if not z_cells.is_empty():
+				var fog_worlds: Array = []
+				for pt in z_cells:
+					fog_worlds.append(_stage.allied_board.cell_to_world(int(pt["x"]), int(pt["y"]), 0.05))
+				_stage.spawn_evac_water_disturbance(fog_worlds)
+		var cleared_n := int(res.get("clearedCount", 0))
+		var my_vi := "☁ SƯƠNG MÙ KÍCH HOẠT — XÓA %d DẤU VẾT 4x4 & CHE MỜ RADAR ĐỊCH (2 LƯỢT)!" % cleared_n
+		var my_en := ("☁ ARCTIC FOG ACTIVE — WIPED 1 TRACE IN 4x4 & SHROUDED RADAR (2 TURNS)!" if cleared_n == 1 else ("☁ ARCTIC FOG ACTIVE — WIPED %d TRACES IN 4x4 & SHROUDED RADAR (2 TURNS)!" % cleared_n))
 		_hud.show_event_banner(
-			Loc.pick("☁ SƯƠNG MÙ KÍCH HOẠT — CHE DẤU VẾT & LÀM LỆCH ĐẠN ĐỊCH (2 LƯỢT)!", "☁ ARCTIC FOG ACTIVE — SHROUDS RADAR & DEFLECTS ENEMY SHOTS (2 TURNS)!") if by_me else Loc.pick("☁ ĐỊCH TUNG SƯƠNG MÙ — MẤT TẦM NHÌN & LỆCH ĐẠN (2 LƯỢT)!", "☁ ENEMY DEPLOYED FOG — RADAR BLINDED & SHOTS DEFLECTED (2 TURNS)!"),
+			Loc.pick(my_vi, my_en) if by_me else Loc.pick("☁ ĐỊCH TUNG SƯƠNG MÙ — MÙ TẦM NHÌN, LỆCH ĐẠN (2 LƯỢT) & XÓA DẤU VẾT 4x4!", "☁ ENEMY DEPLOYED FOG — RADAR BLINDED, SHOTS DEFLECTED (2 TURNS) & 4x4 TRACES WIPED!"),
 			ThemeHelper.COL_PURPLE,
-			3.2
+			3.4
 		)
 		await _wait_sec(0.50)
 
@@ -64,7 +74,9 @@ func play_skill_feedback(skill_type: String, res: Dictionary, by_me: bool) -> vo
 			return
 		var detected: Array = res.get("detectedCells", [])
 		if by_me:
-			_hud.show_event_banner(Loc.pick("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!", "📡 SONAR SCAN [%s]: Detected %d target cells!") % [GameConstants.coord_label(cx, cy), detected.size()], ThemeHelper.COL_CYAN, 3.0)
+			var coord_str := GameConstants.coord_label(cx, cy)
+			var sonar_en := ("📡 SONAR SCAN [%s]: Detected 1 target cell!" % coord_str) if detected.size() == 1 else ("📡 SONAR SCAN [%s]: Detected %d target cells!" % [coord_str, detected.size()])
+			_hud.show_event_banner(Loc.pick("📡 QUÉT SONAR [%s]: Phát hiện %d ô mục tiêu!" % [coord_str, detected.size()], sonar_en), ThemeHelper.COL_CYAN, 3.0)
 
 	elif skill_type == "EVACUATOR":
 		AudioManager.play_commander_voice("EVACUATOR", "skill")

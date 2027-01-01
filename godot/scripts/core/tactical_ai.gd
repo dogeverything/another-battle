@@ -61,8 +61,40 @@ static func choose_ai_skill_action(ai_board: Dictionary, player_board: Dictionar
 	var cmd := String(ai_board.get("commanderId", ""))
 
 	if cmd == "FOG":
-		if int(player_board.get("fogTurnsRemaining", 0)) == 0 and r.randf() < 0.65:
-			return {"skillType": "FOG", "params": {}}
+		if int(player_board.get("fogTurnsRemaining", 0)) == 0:
+			var aw := BoardEngine.get_grid_width(ai_board)
+			var ah := BoardEngine.get_grid_height(ai_board)
+			var span_w := mini(4, aw)
+			var span_h := mini(4, ah)
+			var sunk_keys: Dictionary = {}
+			for u in ai_board.get("units", []):
+				if bool(u.get("isSunk", false)):
+					for pt in u.get("cells", []):
+						sunk_keys["%d,%d" % [int(pt["x"]), int(pt["y"])]] = true
+			var best_ax := 0
+			var best_ay := 0
+			var best_fog_score := -1.0
+			for ay in range(maxi(1, ah - span_h + 1)):
+				for ax in range(maxi(1, aw - span_w + 1)):
+					var sc := 0.0
+					for fy in range(ay, ay + span_h):
+						for fx in range(ax, ax + span_w):
+							var ckey := "%d,%d" % [fx, fy]
+							if BoardEngine.is_terrain_blocked(ai_board, fx, fy) or sunk_keys.has(ckey):
+								continue
+							var c: Dictionary = ai_board["cells"][fy][fx]
+							if bool(c.get("sonarDetected", false)) or bool(c.get("trapTriggered", false)):
+								sc += 4.5
+							if bool(c.get("isShot", false)):
+								sc += 5.0 if bool(c.get("isHit", false)) else 1.2
+					if sc > 0.0:
+						sc += r.randf() * 0.35
+					if sc > best_fog_score:
+						best_fog_score = sc
+						best_ax = ax
+						best_ay = ay
+			if best_fog_score >= 3.5 and r.randf() < 0.75:
+				return {"skillType": "FOG", "params": {"x": best_ax, "y": best_ay}}
 
 	elif cmd == "SONAR":
 		var best_center := {}
@@ -142,7 +174,7 @@ static func execute_ai_skill(ai_board: Dictionary, player_board: Dictionary, dec
 	var st := String(decision.get("skillType", ""))
 	var params: Dictionary = decision.get("params", {})
 	if st == "FOG":
-		return CommanderSkills.use_fog_skill(ai_board, player_board)
+		return CommanderSkills.use_fog_skill(ai_board, player_board, int(params.get("x", 0)), int(params.get("y", 0)))
 	if st == "SONAR":
 		return CommanderSkills.use_sonar_skill(ai_board, player_board, int(params["x"]), int(params["y"]))
 	if st == "EVACUATOR":

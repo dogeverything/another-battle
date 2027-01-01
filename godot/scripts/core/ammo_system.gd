@@ -254,7 +254,9 @@ static func resolve_fire_shot(
 			revealed_decoys.append(imp["decoyRevealed"])
 
 	var game_over := BoardEngine.is_fleet_defeated(defender_board)
-	var restored_skill = null if game_over else _maybe_restore_skill_on_base_sunk(attacker_board, defender_board, sunk_units, r)
+	var restored_skill: Variant = null
+	if not game_over:
+		restored_skill = _maybe_restore_skill_on_base_sunk(attacker_board, defender_board, sunk_units, r)
 
 	if fog_deflected and int(attacker_board.get("fogTurnsRemaining", 0)) > 0:
 		attacker_board["fogTurnsRemaining"] = maxi(0, int(attacker_board["fogTurnsRemaining"]) - 1)

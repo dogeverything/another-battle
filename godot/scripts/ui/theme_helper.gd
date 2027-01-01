@@ -316,15 +316,15 @@ static func make_avatar_frame(portrait_path: String, accent: Color, frame_size: 
 	sb.content_margin_bottom = 3
 	frame.add_theme_stylebox_override("panel", sb)
 
-	var tr := TextureRect.new()
-	tr.name = "PortraitTex"
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tr.texture = load_texture_safe(portrait_path)
-	frame.add_child(tr)
+	var portrait_rect := TextureRect.new()
+	portrait_rect.name = "PortraitTex"
+	portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	portrait_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	portrait_rect.texture = load_texture_safe(portrait_path)
+	frame.add_child(portrait_rect)
 	return frame
 
 static func get_arsenal_icon(slot_index: int) -> Texture2D:

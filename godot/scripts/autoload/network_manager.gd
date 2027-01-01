@@ -44,7 +44,7 @@ func connect_to_server(url: String = "") -> void:
 	_was_connected = false
 	_connect_timer = 0.0
 
-func disconnect_from_server(emit_signal: bool = true) -> void:
+func disconnect_from_server(should_emit: bool = true) -> void:
 	if _socket != null:
 		if _socket.get_ready_state() == WebSocketPeer.STATE_OPEN or _socket.get_ready_state() == WebSocketPeer.STATE_CONNECTING:
 			_socket.close()
@@ -52,7 +52,7 @@ func disconnect_from_server(emit_signal: bool = true) -> void:
 	var prev_connected := _was_connected
 	_was_connected = false
 	_connecting = false
-	if emit_signal and prev_connected:
+	if should_emit and prev_connected:
 		disconnected.emit()
 
 func send_message(msg_type: String, payload: Dictionary = {}) -> bool:

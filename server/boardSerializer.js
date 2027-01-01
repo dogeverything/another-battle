@@ -22,7 +22,7 @@ export function compactCell(cell, includeOwnerFields) {
 }
 
 export function compactOwnBoardForOwner(myBoard) {
-  return {
+  const out = {
     commanderId: myBoard.commanderId,
     mapId: myBoard.mapId || 'CLASSIC_10X10',
     gridWidth: myBoard.gridWidth || (myBoard.cells?.[0]?.length || 10),
@@ -33,6 +33,9 @@ export function compactOwnBoardForOwner(myBoard) {
     skillUsed: myBoard.skillUsed,
     fogTurnsRemaining: myBoard.fogTurnsRemaining
   };
+  if (myBoard.lastEvac) out.lastEvac = myBoard.lastEvac;
+  if (myBoard.lastFogZone) out.lastFogZone = myBoard.lastFogZone;
+  return out;
 }
 
 export function sanitizeEnemyBoardForViewer(enemyBoard) {
@@ -78,6 +81,9 @@ export function sanitizeEnemyBoardForViewer(enemyBoard) {
 export function sanitizeSkillResultForViewer(skillType, result, isActor) {
   if (skillType === 'EVACUATOR' && !isActor) {
     return { valid: true, skill: 'EVACUATOR', oldCells: result.oldCells || [] };
+  }
+  if (skillType === 'FOG' && !isActor) {
+    return { valid: true, skill: 'FOG', fogTurnsRemaining: result.fogTurnsRemaining ?? 2 };
   }
   return result;
 }

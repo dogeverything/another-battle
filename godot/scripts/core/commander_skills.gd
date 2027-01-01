@@ -213,6 +213,11 @@ static func use_evacuator_skill(
 	unit["hitCells"] = new_hit_cells
 
 	board["skillUsed"] = true
+	board["lastEvac"] = {
+		"unitId": String(unit["id"]),
+		"oldCells": old_cells,
+		"newCells": unit["cells"].duplicate(true)
+	}
 
 	return {
 		"valid": true,
@@ -258,24 +263,74 @@ static func use_sonar_skill(attacker_board: Dictionary, defender_board: Dictiona
 		"detectedCells": detected_cells
 	}
 
-static func use_fog_skill(attacker_board: Dictionary, defender_board: Dictionary) -> Dictionary:
+static func use_fog_skill(attacker_board: Dictionary, defender_board: Dictionary, top_left_x: int = 0, top_left_y: int = 0) -> Dictionary:
 	if String(attacker_board.get("commanderId", "")) != "FOG":
 		return {"valid": false, "reason": "Chỉ huy hiện tại không có kỹ năng Sương Mù."}
 	if bool(attacker_board.get("skillUsed", false)):
 		return {"valid": false, "reason": "Kỹ năng Sương Mù đã được sử dụng!"}
+	if not BoardEngine.is_in_bounds(top_left_x, top_left_y, attacker_board):
+		return {"valid": false, "reason": "Tọa độ Sương Mù nằm ngoài bản đồ."}
+
+	var gw := BoardEngine.get_grid_width(attacker_board)
+	var gh := BoardEngine.get_grid_height(attacker_board)
+	var span_w := mini(4, gw)
+	var span_h := mini(4, gh)
+	var ax := clampi(top_left_x, 0, gw - span_w)
+	var ay := clampi(top_left_y, 0, gh - span_h)
+
+	var sunk_keys: Dictionary = {}
+	for u in attacker_board.get("units", []):
+		if bool(u.get("isSunk", false)):
+			for pt in u.get("cells", []):
+				sunk_keys["%d,%d" % [int(pt["x"]), int(pt["y"])]] = true
+
+	var zone_cells: Array = []
+	var cleared_cells: Array = []
+	for cy in range(ay, ay + span_h):
+		for cx in range(ax, ax + span_w):
+			zone_cells.append({"x": cx, "y": cy})
+			var ckey := "%d,%d" % [cx, cy]
+			if BoardEngine.is_terrain_blocked(attacker_board, cx, cy) or sunk_keys.has(ckey):
+				continue
+			var cell: Dictionary = attacker_board["cells"][cy][cx]
+			var had_trace := bool(cell.get("isShot", false)) or bool(cell.get("sonarDetected", false)) or bool(cell.get("trapTriggered", false))
+			# Clear sonar/trap tracking strictly inside the 4x4 sector
+			cell["sonarDetected"] = false
+			cell["sonarScanned"] = false
+			if bool(cell.get("trapTriggered", false)):
+				cell["trapTriggered"] = false
+				cell["trapArmed"] = false
+			if bool(cell.get("isShot", false)):
+				if bool(cell.get("isHit", false)):
+					# Hide unsunk damage without healing; re-revealed when the unit is hit again
+					cell["isShot"] = false
+					cell["isHit"] = false
+					cell["hiddenHit"] = true
+				else:
+					cell["isShot"] = false
+					cell["isHit"] = false
+			if had_trace:
+				cleared_cells.append({"x": cx, "y": cy})
 
 	attacker_board["skillUsed"] = true
-	# Clear active sonar/trap tracking markers on Viktor's fleet & shroud enemy radar for 2 turns
-	for row in attacker_board.get("cells", []):
-		for cell in row:
-			cell["sonarDetected"] = false
-			cell["trapTriggered"] = false
+	attacker_board["lastFogZone"] = {
+		"x": ax,
+		"y": ay,
+		"width": span_w,
+		"height": span_h,
+		"clearedCount": cleared_cells.size()
+	}
 	defender_board["fogTurnsRemaining"] = 2
 
 	return {
 		"valid": true,
 		"skill": "FOG",
-		"fogTurnsRemaining": 2
+		"fogTurnsRemaining": 2,
+		"anchorX": ax,
+		"anchorY": ay,
+		"zoneCells": zone_cells,
+		"clearedCells": cleared_cells,
+		"clearedCount": cleared_cells.size()
 	}
 
 static func use_flare_skill(attacker_board: Dictionary, defender_board: Dictionary, center_x: int, center_y: int) -> Dictionary:

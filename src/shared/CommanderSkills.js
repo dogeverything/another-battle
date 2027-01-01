@@ -268,6 +268,11 @@ export function useEvacuatorSkill(board, unitId, newAnchorX, newAnchorY, newOrie
   unit.hitCells = newHitCells;
 
   board.skillUsed = true;
+  board.lastEvac = {
+    unitId: unit.id,
+    oldCells,
+    newCells: unit.cells.map((pt) => ({ x: pt.x, y: pt.y }))
+  };
 
   return {
     valid: true,
@@ -330,27 +335,86 @@ export function useSonarSkill(attackerBoard, defenderBoard, centerX, centerY) {
  * BATTLE SKILL 5: Viktor Krane - SƯƠNG MÙ (FOG)
  * Covers the opponent's observation radar in thick smoke for 2 of the opponent's turns.
  */
-export function useFogSkill(attackerBoard, defenderBoard) {
+export function useFogSkill(attackerBoard, defenderBoard, topLeftX = 0, topLeftY = 0) {
   if (attackerBoard.commanderId !== 'FOG') {
     return { valid: false, reason: 'Chỉ huy hiện tại không có kỹ năng Sương Mù.' };
   }
   if (attackerBoard.skillUsed) {
     return { valid: false, reason: 'Kỹ năng Sương Mù đã được sử dụng!' };
   }
+  const tx = Number(topLeftX);
+  const ty = Number(topLeftY);
+  if (!Number.isInteger(tx) || !Number.isInteger(ty) || !isInBounds(tx, ty, attackerBoard)) {
+    return { valid: false, reason: 'Tọa độ Sương Mù nằm ngoài bản đồ.' };
+  }
 
-  attackerBoard.skillUsed = true;
-  for (const row of attackerBoard.cells || []) {
-    for (const cell of row) {
-      cell.sonarDetected = false;
-      cell.trapTriggered = false;
+  const gw = attackerBoard.gridWidth || (attackerBoard.cells?.[0]?.length || 10);
+  const gh = attackerBoard.gridHeight || (attackerBoard.cells?.length || 10);
+  const spanW = Math.min(4, gw);
+  const spanH = Math.min(4, gh);
+  const ax = Math.max(0, Math.min(gw - spanW, tx));
+  const ay = Math.max(0, Math.min(gh - spanH, ty));
+
+  const sunkKeys = new Set();
+  for (const u of attackerBoard.units || []) {
+    if (u.isSunk) {
+      for (const pt of u.cells || []) {
+        sunkKeys.add(`${pt.x},${pt.y}`);
+      }
     }
   }
+
+  const zoneCells = [];
+  const clearedCells = [];
+  for (let cy = ay; cy < ay + spanH; cy++) {
+    for (let cx = ax; cx < ax + spanW; cx++) {
+      zoneCells.push({ x: cx, y: cy });
+      const cell = attackerBoard.cells?.[cy]?.[cx];
+      if (!cell || (cell.terrain && cell.terrain !== 'NONE') || sunkKeys.has(`${cx},${cy}`)) {
+        continue;
+      }
+      const hadTrace = Boolean(cell.isShot || cell.sonarDetected || cell.trapTriggered);
+      cell.sonarDetected = false;
+      cell.sonarScanned = false;
+      if (cell.trapTriggered) {
+        cell.trapTriggered = false;
+        cell.trapArmed = false;
+      }
+      if (cell.isShot) {
+        if (cell.isHit) {
+          cell.isShot = false;
+          cell.isHit = false;
+          cell.hiddenHit = true;
+        } else {
+          cell.isShot = false;
+          cell.isHit = false;
+        }
+      }
+      if (hadTrace) {
+        clearedCells.push({ x: cx, y: cy });
+      }
+    }
+  }
+
+  attackerBoard.skillUsed = true;
+  attackerBoard.lastFogZone = {
+    x: ax,
+    y: ay,
+    width: spanW,
+    height: spanH,
+    clearedCount: clearedCells.length
+  };
   defenderBoard.fogTurnsRemaining = 2;
 
   return {
     valid: true,
     skill: 'FOG',
-    fogTurnsRemaining: defenderBoard.fogTurnsRemaining
+    fogTurnsRemaining: defenderBoard.fogTurnsRemaining,
+    anchorX: ax,
+    anchorY: ay,
+    zoneCells,
+    clearedCells,
+    clearedCount: clearedCells.length
   };
 }
 

@@ -458,9 +458,10 @@ func _make_info_row(lbl_key: String, lbl_val: String, val_col: Color) -> HBoxCon
 
 func _circular_offset(idx: int, center: int, total: int) -> int:
 	var diff := (idx - center) % total
-	if diff > total / 2:
+	var half_total: int = total >> 1
+	if diff > half_total:
 		diff -= total
-	elif diff < -total / 2:
+	elif diff < -half_total:
 		diff += total
 	return diff
 

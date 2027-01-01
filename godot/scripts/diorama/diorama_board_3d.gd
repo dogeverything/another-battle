@@ -18,6 +18,7 @@ var _terrain_signature: String = ""
 var _units_container: Node3D
 var _markers_container: Node3D
 var _hover_container: Node3D
+var _review_highlights_container: Node3D
 var _ghost_unit: NavalUnitMesh3D
 var _lifted_target_pos: Vector3 = Vector3.ZERO
 var _lifted_active: bool = false
@@ -58,6 +59,8 @@ var _trap_triggered_mat: StandardMaterial3D
 var _sunk_tile_mat: StandardMaterial3D
 var _sunk_cmd_tile_mat: StandardMaterial3D
 var _sunk_cmd_gold_mat: StandardMaterial3D
+var _sunk_decoy_tile_mat: StandardMaterial3D
+var _sunk_decoy_ring_mat: StandardMaterial3D
 var _sunk_smoke_mat: StandardMaterial3D
 var _ice_deep_mat: StandardMaterial3D
 var _ice_base_mat: StandardMaterial3D
@@ -92,7 +95,6 @@ static var _flare_tile_mesh: BoxMesh
 static var _reticle_arm_h_mesh: BoxMesh
 static var _reticle_arm_v_mesh: BoxMesh
 static var _sunk_smoke_mesh: SphereMesh
-static var _bamboo_pole_mesh: ArrayMesh
 static var _bamboo_node_mesh: TorusMesh
 static var _fog_noise_tex: ImageTexture
 static var _fog_plane_meshes: Dictionary = {}
@@ -230,6 +232,10 @@ func _ready() -> void:
 	_hover_container.name = "Hover"
 	add_child(_hover_container)
 
+	_review_highlights_container = Node3D.new()
+	_review_highlights_container.name = "ReviewHighlights"
+	add_child(_review_highlights_container)
+
 	_ghost_unit = NavalUnitMesh3D.new()
 	_ghost_unit.visible = false
 	add_child(_ghost_unit)
@@ -331,6 +337,20 @@ func _init_shared_materials() -> void:
 	_sunk_cmd_gold_mat.emission_enabled = true
 	_sunk_cmd_gold_mat.emission = Color("#F59E0B")
 	_sunk_cmd_gold_mat.emission_energy_multiplier = 1.35
+
+	_sunk_decoy_tile_mat = StandardMaterial3D.new()
+	_sunk_decoy_tile_mat.albedo_color = Color("#2C1940")
+	_sunk_decoy_tile_mat.roughness = 0.62
+	_sunk_decoy_tile_mat.emission_enabled = true
+	_sunk_decoy_tile_mat.emission = Color("#5B3A82")
+	_sunk_decoy_tile_mat.emission_energy_multiplier = 0.55
+
+	_sunk_decoy_ring_mat = StandardMaterial3D.new()
+	_sunk_decoy_ring_mat.albedo_color = Color("#DF7BFF")
+	_sunk_decoy_ring_mat.roughness = 0.25
+	_sunk_decoy_ring_mat.emission_enabled = true
+	_sunk_decoy_ring_mat.emission = Color("#C77DFF")
+	_sunk_decoy_ring_mat.emission_energy_multiplier = 1.65
 
 	_sunk_smoke_mat = StandardMaterial3D.new()
 	_sunk_smoke_mat.albedo_color = Color(0.08, 0.09, 0.12, 0.46)
@@ -1160,9 +1180,7 @@ func _sync_terrain(board: Dictionary) -> void:
 		var variant := (ix * 17 + iy * 31) % 4
 
 		var has_r := ice_set.has("%d,%d" % [ix + 1, iy])
-		var has_l := ice_set.has("%d,%d" % [ix - 1, iy])
 		var has_d := ice_set.has("%d,%d" % [ix, iy + 1])
-		var has_u := ice_set.has("%d,%d" % [ix, iy - 1])
 		var has_rd := ice_set.has("%d,%d" % [ix + 1, iy + 1])
 
 		var root := Node3D.new()
@@ -1343,6 +1361,7 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 	apply_commander_frame(commander_id)
 	var sunk_cell_keys: Dictionary = {}
 	var sunk_cmd_keys: Dictionary = {}
+	var sunk_decoy_keys: Dictionary = {}
 	var should_draw_ships := show_hidden_ships or reveal_all_ships
 	var sig_parts: PackedStringArray = [commander_id, "1" if should_draw_ships else "0"]
 	for unit in board.get("units", []):
@@ -1350,7 +1369,10 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 			continue
 		var is_sunk := bool(unit.get("isSunk", false))
 		if is_sunk:
-			if not bool(unit.get("isDecoy", false)):
+			if bool(unit.get("isDecoy", false)):
+				for pt in unit.get("cells", []):
+					sunk_decoy_keys["%d,%d" % [int(pt["x"]), int(pt["y"])]] = true
+			else:
 				var uid := String(unit.get("id", ""))
 				var is_cmd_base := uid == "command_base" or uid.begins_with("command_base_split_")
 				for pt in unit.get("cells", []):
@@ -1408,6 +1430,8 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 				if bool(c.get("isHit", false)):
 					if sunk_cmd_keys.has(ckey):
 						state = "sunk_cmd"
+					elif sunk_decoy_keys.has(ckey):
+						state = "sunk_decoy"
 					elif sunk_cell_keys.has(ckey):
 						state = "sunk"
 					else:
@@ -1445,6 +1469,8 @@ func sync_from_board(board: Dictionary, reveal_all_ships: bool = false, show_fog
 		var spawned: Dictionary = {}
 		if st == "sunk_cmd":
 			spawned = _spawn_sunk_command_base_marker(mx, my)
+		elif st == "sunk_decoy":
+			spawned = _spawn_sunk_decoy_marker(mx, my)
 		elif st == "sunk":
 			spawned = _spawn_sunk_cell_marker(mx, my)
 		elif st == "hit_s" or st == "hit_w":
@@ -1631,6 +1657,167 @@ func _spawn_sunk_command_base_marker(x: int, y: int) -> Dictionary:
 		root.add_child(smoke)
 		out["smoke"] = smoke
 	return out
+
+func _spawn_sunk_decoy_marker(x: int, y: int) -> Dictionary:
+	# Distinctive spectral purple ghost tile + ring + diamond for destroyed Phantom decoy
+	var root := Node3D.new()
+	root.position = cell_to_local(x, y, 0.04)
+	_markers_container.add_child(root)
+
+	var tile := MeshInstance3D.new()
+	tile.mesh = _sunk_tile_mesh
+	tile.material_override = _sunk_decoy_tile_mat
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(tile)
+
+	var ring := MeshInstance3D.new()
+	ring.mesh = _sunk_cmd_ring_mesh
+	ring.position = Vector3(0, 0.04, 0)
+	ring.material_override = _sunk_decoy_ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+
+	var diamond := MeshInstance3D.new()
+	diamond.mesh = _sunk_cmd_diamond_mesh
+	diamond.position = Vector3(0, 0.048, 0)
+	diamond.rotation_degrees = Vector3(0, 45.0, 0)
+	diamond.scale = Vector3(0.76, 0.9, 0.76)
+	diamond.material_override = _sunk_decoy_ring_mat
+	diamond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(diamond)
+	return {"node": root}
+
+func clear_post_match_tactical_highlights() -> void:
+	if _review_highlights_container == null:
+		return
+	for child in _review_highlights_container.get_children():
+		_review_highlights_container.remove_child(child)
+		child.queue_free()
+
+func show_post_match_tactical_highlights(board: Dictionary) -> void:
+	clear_post_match_tactical_highlights()
+	if _review_highlights_container == null or board.is_empty():
+		return
+
+	# 1. Evacuator history: amber ghost tiles at oldCells + glowing connector line to newCells
+	var evac = board.get("lastEvac", null)
+	if evac is Dictionary and not evac.is_empty():
+		var old_cells: Array = evac.get("oldCells", [])
+		var new_cells: Array = evac.get("newCells", [])
+		if not old_cells.is_empty():
+			var ghost_tile_mat := StandardMaterial3D.new()
+			ghost_tile_mat.albedo_color = Color(0.96, 0.62, 0.04, 0.28)
+			ghost_tile_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ghost_tile_mat.emission_enabled = true
+			ghost_tile_mat.emission = Color("#F59E0B")
+			ghost_tile_mat.emission_energy_multiplier = 0.85
+			ghost_tile_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+			var ring_mat := StandardMaterial3D.new()
+			ring_mat.albedo_color = Color("#FCD34D")
+			ring_mat.emission_enabled = true
+			ring_mat.emission = Color("#F59E0B")
+			ring_mat.emission_energy_multiplier = 1.45
+			ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+			var old_center := Vector3.ZERO
+			for pt in old_cells:
+				var ox := int(pt["x"])
+				var oy := int(pt["y"])
+				var lp := cell_to_local(ox, oy, 0.075)
+				old_center += lp
+				var tile := MeshInstance3D.new()
+				tile.mesh = _sunk_tile_mesh
+				tile.material_override = ghost_tile_mat
+				tile.position = lp
+				tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_review_highlights_container.add_child(tile)
+
+				var ring := MeshInstance3D.new()
+				ring.mesh = _sunk_cmd_ring_mesh
+				ring.material_override = ring_mat
+				ring.position = lp + Vector3(0, 0.025, 0)
+				ring.scale = Vector3(1.05, 0.8, 1.05)
+				ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_review_highlights_container.add_child(ring)
+			old_center /= float(old_cells.size())
+
+			if not new_cells.is_empty():
+				var new_center := Vector3.ZERO
+				for pt in new_cells:
+					new_center += cell_to_local(int(pt["x"]), int(pt["y"]), 0.075)
+				new_center /= float(new_cells.size())
+				var diff := new_center - old_center
+				var dist := diff.length()
+				if dist > 0.2:
+					var seg_count := 10
+					var arc_h := clampf(dist * 0.22, 0.45, 1.65)
+					for s in range(seg_count):
+						var t0 := float(s) / float(seg_count)
+						var t1 := float(s + 1) / float(seg_count)
+						var p0 := old_center.lerp(new_center, t0) + Vector3(0.0, sin(t0 * PI) * arc_h + 0.16, 0.0)
+						var p1 := old_center.lerp(new_center, t1) + Vector3(0.0, sin(t1 * PI) * arc_h + 0.16, 0.0)
+						var seg_len := p0.distance_to(p1)
+						var bar := MeshInstance3D.new()
+						var bm := BoxMesh.new()
+						bm.size = Vector3(0.06, 0.04, seg_len * 0.92)
+						bar.mesh = bm
+						bar.material_override = ring_mat
+						bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						_review_highlights_container.add_child(bar)
+						bar.position = (p0 + p1) * 0.5
+						bar.look_at(to_global(p1), Vector3.UP)
+
+	# 2. Arctic Fog 4x4 wiped zone: icy-cyan perimeter border frame
+	var fog_z = board.get("lastFogZone", null)
+	if fog_z is Dictionary and not fog_z.is_empty():
+		var fx := int(fog_z.get("x", 0))
+		var fy := int(fog_z.get("y", 0))
+		var fw := int(fog_z.get("width", 4))
+		var fh := int(fog_z.get("height", 4))
+		var p_tl := cell_to_local(fx, fy, 0.12)
+		var p_br := cell_to_local(fx + fw - 1, fy + fh - 1, 0.12)
+		var center := (p_tl + p_br) * 0.5
+		var span_x := float(fw) * CELL_SIZE
+		var span_z := float(fh) * CELL_SIZE
+		var border_t := 0.095
+
+		var fog_border_mat := StandardMaterial3D.new()
+		fog_border_mat.albedo_color = Color(0.45, 0.85, 0.98, 0.92)
+		fog_border_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fog_border_mat.emission_enabled = true
+		fog_border_mat.emission = Color("#74C7EC")
+		fog_border_mat.emission_energy_multiplier = 1.65
+		fog_border_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+		var fog_fill_mat := StandardMaterial3D.new()
+		fog_fill_mat.albedo_color = Color(0.45, 0.78, 0.93, 0.12)
+		fog_fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fog_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+		var fill_mi := MeshInstance3D.new()
+		var fill_bm := BoxMesh.new()
+		fill_bm.size = Vector3(span_x, 0.02, span_z)
+		fill_mi.mesh = fill_bm
+		fill_mi.position = Vector3(center.x, 0.09, center.z)
+		fill_mi.material_override = fog_fill_mat
+		fill_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_review_highlights_container.add_child(fill_mi)
+
+		for edge in [
+			[Vector3(span_x + border_t, 0.05, border_t), Vector3(center.x, 0.12, center.z - span_z * 0.5)],
+			[Vector3(span_x + border_t, 0.05, border_t), Vector3(center.x, 0.12, center.z + span_z * 0.5)],
+			[Vector3(border_t, 0.05, span_z), Vector3(center.x - span_x * 0.5, 0.12, center.z)],
+			[Vector3(border_t, 0.05, span_z), Vector3(center.x + span_x * 0.5, 0.12, center.z)]
+		]:
+			var emi := MeshInstance3D.new()
+			var ebm := BoxMesh.new()
+			ebm.size = edge[0]
+			emi.mesh = ebm
+			emi.position = edge[1]
+			emi.material_override = fog_border_mat
+			emi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_review_highlights_container.add_child(emi)
 
 func _spawn_sonar_marker(x: int, y: int) -> Dictionary:
 	# Glowing golden sonar target diamond hovering cleanly above a subtle gold lock ring
@@ -1891,23 +2078,23 @@ func _draw_hover_tiles(cells: Array, color: Color, with_drop_guides: bool) -> vo
 	if _hover_mat_cache.has(ckey):
 		pair = _hover_mat_cache[ckey]
 	else:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(color.r, color.g, color.b, 0.40)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = 1.1
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var new_mat := StandardMaterial3D.new()
+		new_mat.albedo_color = Color(color.r, color.g, color.b, 0.40)
+		new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		new_mat.emission_enabled = true
+		new_mat.emission = color
+		new_mat.emission_energy_multiplier = 1.1
+		new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-		var guide_mat := StandardMaterial3D.new()
-		guide_mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
-		guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		guide_mat.emission_enabled = true
-		guide_mat.emission = color
-		guide_mat.emission_energy_multiplier = 1.2
-		guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var new_guide_mat := StandardMaterial3D.new()
+		new_guide_mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
+		new_guide_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		new_guide_mat.emission_enabled = true
+		new_guide_mat.emission = color
+		new_guide_mat.emission_energy_multiplier = 1.2
+		new_guide_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-		pair = [mat, guide_mat]
+		pair = [new_mat, new_guide_mat]
 		_hover_mat_cache[ckey] = pair
 
 	var mat: StandardMaterial3D = pair[0]

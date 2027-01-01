@@ -399,7 +399,7 @@ const COMMANDERS := {
 		"frameWoodRoughness": 0.78,
 		"frameTrimColor": Color("#A3B2BE"),
 		"quote": "\"Giữa màn sương Bắc Cực, pháo binh của chúng chỉ là kẻ mù.\"",
-		"description": "Tung Sương Mù Bắc Cực che khuất mọi dấu vết trên radar địch và làm đường đạn đối phương bị lệch sang ô ngẫu nhiên trong 2 lượt.",
+		"description": "Phủ Sương Mù Bắc Cực che mờ radar & làm lệch đạn đối phương trong 2 lượt, đồng thời xóa sạch dấu vết đạn/trinh sát trong vùng 4x4 chỉ định trên bàn cờ ta.",
 		"story": "Nhiều năm trấn giữ tuyến hải trình băng giá nơi cực Bắc đã tôi luyện Viktor Krane thành bậc thầy tác chiến trong điều kiện khắc nghiệt nhất. Ông phát triển hệ thống tạo màn sương hóa nhiệt kết hợp nhiễu điện từ, nuốt chửng mọi tín hiệu sonar lẫn pháo sáng trinh sát. Giữa cơn bão mù mịt do Viktor triệu hồi, hỏa lực mạnh nhất của kẻ thù cũng chỉ biết bắn lạc vào khoảng không vô định.",
 		"stats": {"difficulty": "Trung bình", "difficultyStars": 3, "attack": 66, "defense": 94, "tactics": 88}
 	}

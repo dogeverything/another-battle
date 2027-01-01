@@ -200,9 +200,52 @@ console.log('===============================================================\n')
   assert.equal(sonarRes.detectedCells.length, 2, 'Sonar must detect both cells of scout');
 
   const pFog = createPlayerBoard('FOG');
-  const fogRes = useFogSkill(pFog, pSonar);
+  placeUnitOnGrid(pFog, 'battleship', 1, 1, 'H'); // (1,1),(2,1),(3,1),(4,1) - unsunk
+  placeUnitOnGrid(pFog, 'scout', 2, 3, 'H'); // (2,3),(3,3) - will be sunk inside 4x4
+  // Mark traces inside 4x4 [1..4, 1..4]
+  resolveFireShot(pSonar, pFog, 'STANDARD', 1, 1); // unsunk HIT inside 4x4
+  resolveFireShot(pSonar, pFog, 'STANDARD', 4, 4); // MISS inside 4x4
+  resolveFireShot(pSonar, pFog, 'STANDARD', 2, 3); // sink scout #1
+  resolveFireShot(pSonar, pFog, 'STANDARD', 3, 3); // sink scout #2
+  pFog.cells[1][2].sonarDetected = true; // inside 4x4 -> MUST clear
+  pFog.cells[1][3].trapTriggered = true; // inside 4x4 -> MUST clear
+  pFog.cells[1][3].trapArmed = true;
+  // Mark traces OUTSIDE 4x4 (e.g. 8,8) -> MUST stay intact!
+  pFog.cells[8][8].sonarDetected = true;
+  pFog.cells[8][8].trapTriggered = true;
+  pFog.cells[8][8].isShot = true;
+
+  const fogRes = useFogSkill(pFog, pSonar, 1, 1);
   assert.equal(fogRes.valid, true);
   assert.equal(pSonar.fogTurnsRemaining, 2, 'Opponent must have 2 turns of fog');
+  assert.equal(fogRes.anchorX, 1);
+  assert.equal(fogRes.anchorY, 1);
+  assert.equal(fogRes.zoneCells.length, 16);
+  // Inside 4x4 checks
+  assert.equal(pFog.cells[4][4].isShot, false, 'MISS inside 4x4 must be cleared');
+  assert.equal(pFog.cells[1][1].isShot, false, 'Unsunk HIT inside 4x4 must be concealed');
+  assert.equal(pFog.cells[1][1].isHit, false);
+  assert.equal(pFog.cells[1][1].hiddenHit, true, 'Unsunk HIT inside 4x4 must become hiddenHit');
+  const fogBship = pFog.units.find((u) => u.id === 'battleship');
+  assert.equal(fogBship.hitCells.length, 1, 'Fog must NOT heal battleship damage');
+  assert.equal(pFog.cells[1][2].sonarDetected, false, 'sonarDetected inside 4x4 must be cleared');
+  assert.equal(pFog.cells[1][3].trapTriggered, false, 'trapTriggered inside 4x4 must be cleared');
+  assert.equal(pFog.cells[1][3].trapArmed, false);
+  // Sunk scout inside 4x4 must stay sunk/visible
+  assert.equal(pFog.cells[3][2].isShot, true, 'Sunk unit cell inside 4x4 must NOT be cleared');
+  assert.equal(pFog.cells[3][2].isHit, true);
+  // Outside 4x4 checks (user requirement: scoped strictly to 4x4!)
+  assert.equal(pFog.cells[8][8].sonarDetected, true, 'sonarDetected outside 4x4 must remain intact');
+  assert.equal(pFog.cells[8][8].trapTriggered, true, 'trapTriggered outside 4x4 must remain intact');
+  assert.equal(pFog.cells[8][8].isShot, true, 'isShot outside 4x4 must remain intact');
+
+  // Verify edge clamping on a fresh FOG board: (8,9) on 10x10 clamps to (6,6)
+  const pFogClamp = createPlayerBoard('FOG');
+  const pFogClampDef = createPlayerBoard('SONAR');
+  const clampRes = useFogSkill(pFogClamp, pFogClampDef, 8, 9);
+  assert.equal(clampRes.valid, true);
+  assert.equal(clampRes.anchorX, 6, 'Fog 4x4 x must clamp to gridWidth-4');
+  assert.equal(clampRes.anchorY, 6, 'Fog 4x4 y must clamp to gridHeight-4');
 
   // Flare is blocked by thick fog
   const blockedFlare = useFlareSkill(pSonar, pFog, 4, 4);
@@ -311,6 +354,27 @@ console.log('===============================================================\n')
   assert.equal(evacSanitized.unitId, undefined);
   assert.equal(evacSanitized.newCells, undefined);
   assert.equal(evacSanitized.oldCells.length, 1);
+
+  // FOG result must strip 4x4 coordinates & clearedCells for opponent while keeping for actor
+  const fogPayload = {
+    valid: true,
+    skill: 'FOG',
+    fogTurnsRemaining: 2,
+    anchorX: 2,
+    anchorY: 3,
+    zoneCells: [{ x: 2, y: 3 }],
+    clearedCells: [{ x: 2, y: 3 }],
+    clearedCount: 1
+  };
+  const fogOpp = sanitizeSkillResultForViewer('FOG', fogPayload, false);
+  assert.equal(fogOpp.anchorX, undefined, 'Opponent must NOT see Fog 4x4 anchorX');
+  assert.equal(fogOpp.anchorY, undefined, 'Opponent must NOT see Fog 4x4 anchorY');
+  assert.equal(fogOpp.zoneCells, undefined);
+  assert.equal(fogOpp.clearedCells, undefined);
+  assert.equal(fogOpp.clearedCount, undefined);
+  assert.equal(fogOpp.fogTurnsRemaining, 2);
+  const fogActor = sanitizeSkillResultForViewer('FOG', fogPayload, true);
+  assert.equal(fogActor.anchorX, 2, 'Actor keeps Fog 4x4 details');
 
   // RoomManager flow: create locked room, reject wrong password, join with right password, quick-match public room updates list
   const mkWs = () => ({ readyState: 1, roomCode: null, playerIndex: -1, messages: [] });

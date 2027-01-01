@@ -53,13 +53,47 @@ func _initialize() -> void:
 	var sr := CommanderSkills.use_sonar_skill(b_sonar, b_fog, 4, 4)
 	_assert(bool(sr.get("valid", false)) and sr["scannedCells"].size() == 9, "Lyra Chen Sonar scans 3x3 (9 cells)")
 
-	var fr := CommanderSkills.use_fog_skill(b_fog, b_sonar)
+	var fr := CommanderSkills.use_fog_skill(b_fog, b_sonar, 1, 1)
 	_assert(bool(fr.get("valid", false)) and int(b_sonar["fogTurnsRemaining"]) == 2, "Viktor Krane Fog sets 2 turns")
 	var blocked_flare := CommanderSkills.use_flare_skill(b_sonar, b_fog, 4, 4)
 	_assert(not bool(blocked_flare.get("valid", false)), "Flare is blocked while under Arctic Fog")
 	var fog_shot := AmmoSystem.resolve_fire_shot(b_sonar, b_fog, GameConstants.AMMO_STANDARD, 4, 4)
 	_assert(bool(fog_shot.get("fogDeflected", false)) and not bool(fog_shot.get("anyHit", true)), "Fog deflects opponent shot to guaranteed MISS")
 	_assert(int(b_sonar["fogTurnsRemaining"]) == 1, "Fog decrements to 1 after deflected shot")
+
+	# 4a0. Viktor Krane FOG 4x4 trace wipe (strictly scoped to 4x4, keeps sunk wrecks, preserves damage, clamps edges)
+	var b_fw := BoardEngine.create_player_board("FOG")
+	var b_fw_opp := BoardEngine.create_player_board("SONAR")
+	BoardEngine.place_unit_on_grid(b_fw, "battleship", 1, 1, "H") # (1,1)..(4,1) unsunk
+	BoardEngine.place_unit_on_grid(b_fw, "scout", 2, 3, "H") # (2,3),(3,3) sunk inside 4x4
+	AmmoSystem.resolve_fire_shot(b_fw_opp, b_fw, GameConstants.AMMO_STANDARD, 1, 1) # unsunk HIT
+	AmmoSystem.resolve_fire_shot(b_fw_opp, b_fw, GameConstants.AMMO_STANDARD, 4, 4) # MISS
+	AmmoSystem.resolve_fire_shot(b_fw_opp, b_fw, GameConstants.AMMO_STANDARD, 2, 3)
+	AmmoSystem.resolve_fire_shot(b_fw_opp, b_fw, GameConstants.AMMO_STANDARD, 3, 3)
+	b_fw["cells"][1][2]["sonarDetected"] = true
+	b_fw["cells"][1][3]["trapTriggered"] = true
+	b_fw["cells"][1][3]["trapArmed"] = true
+	# Outside 4x4 traces must remain intact
+	b_fw["cells"][8][8]["sonarDetected"] = true
+	b_fw["cells"][8][8]["trapTriggered"] = true
+	b_fw["cells"][8][8]["isShot"] = true
+	var fw_res := CommanderSkills.use_fog_skill(b_fw, b_fw_opp, 1, 1)
+	_assert(bool(fw_res.get("valid", false)) and int(fw_res.get("zoneCells", []).size()) == 16, "Fog 4x4 returns 16 zone cells")
+	_assert(not bool(b_fw["cells"][4][4]["isShot"]), "Fog 4x4 clears MISS inside zone")
+	_assert(not bool(b_fw["cells"][1][1]["isShot"]) and bool(b_fw["cells"][1][1]["hiddenHit"]), "Fog 4x4 hides unsunk HIT without erasing damage")
+	_assert(BoardEngine.find_unit(b_fw, "battleship")["hitCells"].size() == 1, "Fog 4x4 does NOT heal damaged ship")
+	_assert(not bool(b_fw["cells"][1][2]["sonarDetected"]) and not bool(b_fw["cells"][1][3]["trapTriggered"]), "Fog 4x4 clears sonarDetected and trapTriggered inside zone")
+	_assert(bool(b_fw["cells"][3][2]["isShot"]) and bool(b_fw["cells"][3][2]["isHit"]), "Fog 4x4 keeps sunk ship wreck visible")
+	_assert(bool(b_fw["cells"][8][8]["sonarDetected"]) and bool(b_fw["cells"][8][8]["trapTriggered"]) and bool(b_fw["cells"][8][8]["isShot"]), "Fog 4x4 leaves traces OUTSIDE zone intact")
+	# Once fog lifts, re-hitting battleship reveals its hiddenHit cleanly without double-counting
+	b_fw_opp["fogTurnsRemaining"] = 0
+	AmmoSystem.resolve_fire_shot(b_fw_opp, b_fw, GameConstants.AMMO_STANDARD, 2, 1)
+	_assert(bool(b_fw["cells"][1][1]["isShot"]) and bool(b_fw["cells"][1][1]["isHit"]) and not bool(b_fw["cells"][1][1]["hiddenHit"]), "Hidden hit from Fog 4x4 reveals when unit is hit again")
+	_assert(BoardEngine.find_unit(b_fw, "battleship")["hitCells"].size() == 2, "Re-hitting unit counts new hit cleanly (2/4, no double-count)")
+	var b_fw_clamp := BoardEngine.create_player_board("FOG")
+	var b_fw_clamp_opp := BoardEngine.create_player_board("SONAR")
+	var fc_res := CommanderSkills.use_fog_skill(b_fw_clamp, b_fw_clamp_opp, 8, 9)
+	_assert(int(fc_res.get("anchorX", -1)) == 6 and int(fc_res.get("anchorY", -1)) == 6, "Fog 4x4 clamps anchor (8,9) -> (6,6) on 10x10")
 
 	# 4a. Universal Flare Recon 3x3 (detects presence only, does not reveal exact cell)
 	var b_fl_atk := BoardEngine.create_player_board("SPLITTER")

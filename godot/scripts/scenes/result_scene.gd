@@ -238,8 +238,10 @@ func _set_review_mode(active: bool) -> void:
 		_stage.enemy_board.configure(true, e_title, true)
 		if GameState.boards[my_idx] is Dictionary and not GameState.boards[my_idx].is_empty():
 			_stage.allied_board.sync_from_board(GameState.boards[my_idx], true, false)
+			_stage.allied_board.show_post_match_tactical_highlights(GameState.boards[my_idx])
 		if GameState.boards[en_idx] is Dictionary and not GameState.boards[en_idx].is_empty():
 			_stage.enemy_board.sync_from_board(GameState.boards[en_idx], true, false)
+			_stage.enemy_board.show_post_match_tactical_highlights(GameState.boards[en_idx])
 
 	if _result_card != null:
 		_result_card.visible = not active

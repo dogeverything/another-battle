@@ -145,7 +145,8 @@ func _notify_initial_triggered_traps() -> void:
 			if bool(c.get("trapTriggered", false)) and not bool(c.get("isShot", false)):
 				triggered_count += 1
 	if triggered_count > 0:
-		_hud.show_event_banner(Loc.pick("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!", "★ SENSOR TRAPS: Detected %d enemy ship cells!") % triggered_count, ThemeHelper.COL_AMBER, 4.0)
+		var trap_en := "★ SENSOR TRAPS: Detected 1 enemy ship cell!" if triggered_count == 1 else ("★ SENSOR TRAPS: Detected %d enemy ship cells!" % triggered_count)
+		_hud.show_event_banner(Loc.pick("★ BẪY CẢM BIẾN: Phát hiện %d ô đơn vị địch đã giẫm bẫy!" % triggered_count, trap_en), ThemeHelper.COL_AMBER, 4.0)
 
 func _process(delta: float) -> void:
 	if _match_ended or _coin_toss_active or _hud == null:
@@ -267,7 +268,7 @@ func _sync_hud() -> void:
 	_hud.sync_hud(my_board, en_board, v_idx, viewer_changed, _is_my_turn(), enemy_turn_vis, _selected_ammo, _skill_mode)
 
 	if _stage != null:
-		var focus_enemy := (not enemy_turn_vis) and _skill_mode != "EVAC_PICK" and _skill_mode != "EVAC_PLACE"
+		var focus_enemy := (not enemy_turn_vis) and _skill_mode != "EVAC_PICK" and _skill_mode != "EVAC_PLACE" and _skill_mode != "FOG_CLEAR"
 		_stage.set_turn_focus(focus_enemy, viewer_changed)
 
 # --- HUD Button Callbacks ---
@@ -326,7 +327,9 @@ func _on_skill_button_pressed() -> void:
 		return
 
 	if cid == "FOG":
-		_execute_skill("FOG", {})
+		_skill_mode = "FOG_CLEAR"
+		_hud.show_event_banner(Loc.pick("☁ SƯƠNG MÙ BẮC CỰC: Click vùng 4x4 bên trái để xóa dấu vết & phủ sương 2 lượt!", "☁ ARCTIC FOG: Click a 4x4 zone on your left board to wipe traces & shroud enemy for 2 turns!"), ThemeHelper.COL_AMBER, 3.0)
+		_sync_hud()
 	elif cid == "SONAR":
 		_skill_mode = "SONAR"
 		_hud.show_event_banner(Loc.pick("📡 QUÉT SONAR: Click vùng biển địch để quét 3x3!", "📡 SONAR SCAN: Click enemy grid for 3x3 scan!"), ThemeHelper.COL_CYAN, 2.6)
@@ -371,11 +374,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_handle_board_left_click(event.position)
 
+func _get_fog_anchor_from_cell(board: Dictionary, cell: Vector2i) -> Vector2i:
+	var gw := BoardEngine.get_grid_width(board)
+	var gh := BoardEngine.get_grid_height(board)
+	return Vector2i(clampi(cell.x - 1, 0, maxi(0, gw - 4)), clampi(cell.y - 1, 0, maxi(0, gh - 4)))
+
 func _handle_board_left_click(screen_pos: Vector2) -> void:
 	if _skill_mode == "SONAR" or _skill_mode == "FLARE":
-		var ec := _stage.raycast_board_cell(screen_pos, _stage.enemy_board)
-		if ec.x >= 0 and ec.y >= 0:
-			_execute_skill(_skill_mode, {"x": ec.x, "y": ec.y})
+		var skill_ec := _stage.raycast_board_cell(screen_pos, _stage.enemy_board)
+		if skill_ec.x >= 0 and skill_ec.y >= 0:
+			_execute_skill(_skill_mode, {"x": skill_ec.x, "y": skill_ec.y})
+		return
+
+	if _skill_mode == "FOG_CLEAR":
+		var ac := _stage.raycast_board_cell(screen_pos, _stage.allied_board)
+		if ac.x >= 0 and ac.y >= 0:
+			var anchor := _get_fog_anchor_from_cell(GameState.boards[_viewer_idx()], ac)
+			_execute_skill("FOG", {"x": anchor.x, "y": anchor.y})
 		return
 
 	if _skill_mode == "EVAC_PICK":
@@ -422,6 +437,20 @@ func _update_hovers() -> void:
 			_stage.allied_board.show_ghost_unit(unit, String(my_board["commanderId"]), _hover_allied_cell.x, _hover_allied_cell.y, _evac_orientation, ok)
 		return
 
+	if _skill_mode == "FOG_CLEAR" and _hover_allied_cell.x >= 0:
+		var my_board: Dictionary = GameState.boards[_viewer_idx()]
+		var gw := BoardEngine.get_grid_width(my_board)
+		var gh := BoardEngine.get_grid_height(my_board)
+		var span_w := mini(4, gw)
+		var span_h := mini(4, gh)
+		var anchor := _get_fog_anchor_from_cell(my_board, _hover_allied_cell)
+		var fog_cells: Array = []
+		for fy in range(anchor.y, anchor.y + span_h):
+			for fx in range(anchor.x, anchor.x + span_w):
+				fog_cells.append({"x": fx, "y": fy})
+		_stage.allied_board.show_hover_cells(fog_cells, Color("#74C7EC"))
+		return
+
 	if _skill_mode == "EVAC_PICK" and _hover_allied_cell.x >= 0:
 		_stage.allied_board.show_hover_cells([{"x": _hover_allied_cell.x, "y": _hover_allied_cell.y}], ThemeHelper.COL_CYAN)
 		return
@@ -461,7 +490,7 @@ func _execute_skill(skill_type: String, params: Dictionary) -> void:
 	var e_idx := _enemy_idx()
 	var res := {}
 	if skill_type == "FOG":
-		res = CommanderSkills.use_fog_skill(GameState.boards[v_idx], GameState.boards[e_idx])
+		res = CommanderSkills.use_fog_skill(GameState.boards[v_idx], GameState.boards[e_idx], int(params.get("x", 0)), int(params.get("y", 0)))
 	elif skill_type == "SONAR":
 		res = CommanderSkills.use_sonar_skill(GameState.boards[v_idx], GameState.boards[e_idx], int(params["x"]), int(params["y"]))
 	elif skill_type == "FLARE":
